@@ -59,7 +59,7 @@ Pictures paintPictures(const char* fontFile) {
     return p;
 }
 Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
-    : tiles(world), canvas(q.samples, 13.4f), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
+    : tiles(world), canvas(q.samples, 11.8f), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
       land{program(std::string(kCommon) + kWorldV, std::string(kCommon) + kWorldF)},
       car{program(kCarV, std::string(kCommon) + kCarF)}, fx{program(std::string(kCommon) + kFxV, kFxF)} {
     tiles.reach = q.reach;

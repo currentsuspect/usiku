@@ -32,6 +32,8 @@ Tiles::~Tiles() {
 void Tiles::work(bool stays) {
     for (int k; !stop && (k = nextBlock++) < blockRow * blockRow;)
         horizon(k);
+    if (stays)
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW); // from here on the driving comes first
     while (stays) {
         Job j;
         {

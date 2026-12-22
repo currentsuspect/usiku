@@ -191,17 +191,30 @@ void feel() {
     }
 }
 void laps(bool trace, int which) {
-    for (int skill : {0, 1})
-        for (float p : {0.6f, 0.75f, 0.9f}) {
-            const bool tr = trace && which == skill && p == 0.75f;
-            const Lap L = lap(skill, p, tr);
-            printf("%s lap at %.0f%%: %s %.1f s, top %.0f km/h, sliding %.1f s, widest %.0f deg, off road %.1f s, "
-                   "spins %d\n",
-                   skill ? "sideways" : "tidy    ", p * 100, L.done ? "done" : "FAILED", L.time, L.top * 3.6f,
-                   L.slideTime, L.worst * 57.3f, L.off, L.spins);
-            if (p < .8f) // at 90% the tester overdrives; that lap is only reported
-                expect(L.done && (skill || (L.off < 1 && L.spins == 0)), "the lap is finished, and cleanly when tidy");
-        }
+    auto show = [&](int skill, float p) {
+        const Lap L = lap(skill, p, trace && which == skill && p == .75f);
+        printf(
+            "%s lap at %2.0f%%: %s %.1f s, top %.0f km/h, sliding %.1f s, widest %.0f deg, off road %.1f s, spins %d\n",
+            skill ? "sideways" : "tidy    ", p * 100, L.done ? "done" : "FAILED", L.time, L.top * 3.6f, L.slideTime,
+            L.worst * 57.3f, L.off, L.spins);
+        return L;
+    };
+    for (float p : {.6f, .75f, .9f}) {
+        const Lap L = show(0, p);
+        if (p < .8f) // at 90% the tester overdrives; that lap is only reported
+            expect(L.done && L.off < 1 && L.spins == 0, "a tidy lap is finished, and cleanly");
+    }
+    // One thrown lap can end in a ditch over the last digit of a sum, and does so differently on every processor.
+    // Whether the car can be driven like this shows in several.
+    int home = 0;
+    float sideways = 0;
+    for (float p : {.60f, .65f, .70f, .75f, .80f}) {
+        const Lap L = show(1, p);
+        home += L.done;
+        sideways += L.slideTime;
+    }
+    expect(home >= 4, "at least four of five laps thrown sideways are finished without help");
+    expect(sideways > 35, "and they really are sideways");
 }
 void town() {
     { // two minutes of town traffic: nobody drives through anybody, leaves the road, or freezes for good

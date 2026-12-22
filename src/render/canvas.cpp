@@ -55,19 +55,21 @@ void Canvas::make(int width, int height) {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
 }
 void Canvas::judge(float ms) {
-    gpuMs += (ms - gpuMs) * (gpuMs <= 0 ? 1.f : ms > gpuMs ? .25f : .06f); // believe bad news sooner than good
+    if (frame < 40) // the first pictures also pay for loading
+        return;
+    if (gpuMs > 0)
+        ms = std::min(ms, gpuMs * 1.5f); // one hiccup is not a slow card
+    gpuMs += (ms - gpuMs) * (gpuMs <= 0 ? 1.f : ms > gpuMs ? .12f : .08f);
     ++calm;
-    // Too slow: get smaller at once. Room to spare for a while: grow a little. The gap between the two stops it
-    // hunting.
+    // Too slow: get smaller. Room to spare: grow, in steps that fit the room. The gap between the two stops it hunting.
     const float want = std::sqrt(budget / std::max(1.f, gpuMs));
-    if (gpuMs > budget * 1.04f && calm > 5) {
-        scale = std::max(kLeast, scale * std::max(.88f, want));
-        calm = 0;
-        gpuMs = budget;
-    } else if (gpuMs < budget * .84f && scale < 1 && calm > 45) {
-        scale = std::min(1.f, scale + .03f);
-        calm = 0;
-    }
+    const bool slow = gpuMs > budget * 1.04f && calm > 8, room = gpuMs < budget * .88f && calm > 25;
+    if (!slow && !(room && scale < 1))
+        return;
+    const float to = std::clamp(scale * std::clamp(want, .88f, 1.06f), kLeast, 1.f);
+    gpuMs *= to * to / (scale * scale); // what it should take from now on
+    scale = to;
+    calm = 0;
 }
 void Canvas::open(int width, int height) {
     if (width != fullW || height != fullH)

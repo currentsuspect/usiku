@@ -323,10 +323,14 @@ void addLand(Site& site, int tx, int tz) {
     const World& w = site.world;
     const float x0 = corner(tx), z0 = corner(tz);
     const bool roads = !w.roadsIn(tx, tz).empty();
-    const int n = site.detail == Detail::Far ? 4 : site.full() ? (roads ? 40 : 28) : 14;
-    const float step = World::kTile / float(n);
     const V3 land = w.biome(x0 + World::kTile / 2, z0 + World::kTile / 2);
     const bool paved = land.x > .5f || std::hypot(x0 + 70 - 3900, z0 + 70 - 900) < 430;
+    const int n = site.detail == Detail::Far ? 4
+                  : !site.full()             ? 14
+                  : paved                    ? 20
+                  : roads                    ? 40
+                                             : 28; // towns are nearly flat
+    const float step = World::kTile / float(n);
     Builder b{site.out.main};
     const unsigned v = unsigned(b.s.v.size());
     auto heightAt = [&](float x, float z) {
