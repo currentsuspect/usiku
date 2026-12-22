@@ -2,6 +2,7 @@
 #include "sim/autopilot.hpp"
 #include "sim/traffic.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,18 +16,27 @@ void expect(bool ok, const char* what) {
     printf("  FAILED: %s\n", what);
     ++failures;
 }
-Track T;
+World W;
+/// The tea-country loop as a closed circuit.
+Route circuit() {
+    const int k = W.roadNamed("Majani Loop");
+    std::vector<Spot> s;
+    for (int i = 0; i < int(W.roads[size_t(k)].p.size()); ++i)
+        s.push_back({k, i, 0});
+    return Route(W, s, true);
+}
+Route T;
 struct Run {
     Car c;
     Hands h;
     float t = 0;
     explicit Run(int at = 10) {
-        c.place(T, at);
+        c.place(W, T.at(at).p, T.at(at).dir);
         for (int i = 0; i < 400; ++i)
-            c.step(T, {}, dt);
+            c.step(W, {}, dt);
     }
     void tick(const Keys& k) {
-        c.step(T, h(k, c, dt), dt);
+        c.step(W, h(k, c, dt), dt);
         t += dt;
     }
 };
@@ -47,9 +57,9 @@ Lap lap(int skill, float push, bool trace = false) {
     bool in = false;
     while (r.t < 400) {
         Car& c = r.c;
-        const int here = c.hint;
+        const int here = T.nearest(c.pos, last);
         int d = here - last;
-        const int n = int(T.pts.size());
+        const int n = int(T.p.size());
         if (d > n / 2)
             d -= n;
         if (d < -n / 2)
@@ -67,8 +77,7 @@ Lap lap(int skill, float push, bool trace = false) {
         L.top = std::max(L.top, c.speed());
         if (b > 0.21f && c.speed() > 8)
             L.slideTime += dt;
-        int h = c.hint;
-        const Ground g = T.ground(c.pos.x, c.pos.z, h);
+        const Ground g = W.ground(c.pos.x, c.pos.z);
         if (!g.road)
             L.off += dt;
         const bool spun = b > 1.35f || c.ahead() < -2;
@@ -92,16 +101,15 @@ Lap lap(int skill, float push, bool trace = false) {
     L.time = r.t;
     return L;
 }
-int main(int argc, char** argv) {
-    const bool trace = argc > 1 && !strcmp(argv[1], "-v");
+void feel() {
     {
         Run r;
         const V3 p = r.c.pos;
         for (int i = 0; i < 2000; ++i)
             r.tick({});
         printf("standing still: moved %.3f m in 5 s, rides at %.2f m, wheels loaded %.0f %.0f %.0f %.0f N\n",
-               len(r.c.pos - p), r.c.pos.y - T.at(r.c.hint).p.y, r.c.w[0].load, r.c.w[1].load, r.c.w[2].load,
-               r.c.w[3].load);
+               len(r.c.pos - p), r.c.pos.y - W.height(r.c.pos.x, r.c.pos.z), r.c.w[0].load, r.c.w[1].load,
+               r.c.w[2].load, r.c.w[3].load);
         expect(len(r.c.pos - p) < .02f, "a parked car stays where it is");
     }
     {
@@ -181,9 +189,11 @@ int main(int argc, char** argv) {
             expect(back > 0 && back < 2.6f && -over < .26f, "letting go straightens it without fishtailing");
         }
     }
+}
+void laps(bool trace, int which) {
     for (int skill : {0, 1})
         for (float p : {0.6f, 0.75f, 0.9f}) {
-            const bool tr = trace && argc > 2 && atoi(argv[2]) == skill && p == 0.75f;
+            const bool tr = trace && which == skill && p == 0.75f;
             const Lap L = lap(skill, p, tr);
             printf("%s lap at %.0f%%: %s %.1f s, top %.0f km/h, sliding %.1f s, widest %.0f deg, off road %.1f s, "
                    "spins %d\n",
@@ -192,36 +202,94 @@ int main(int argc, char** argv) {
             if (p < .8f) // at 90% the tester overdrives; that lap is only reported
                 expect(L.done && (skill || (L.off < 1 && L.spins == 0)), "the lap is finished, and cleanly when tidy");
         }
-    { // two minutes in traffic: nobody may drive through anybody, leave the road or freeze, however they get hit
-        Run r;
+}
+void town() {
+    { // two minutes of town traffic: nobody drives through anybody, leaves the road, or freezes for good
         Traffic f;
-        f.fill(T, 14, 10);
-        Autopilot bot{.push = .6f};
-        float hits = 0, wide = 0, slowest = 99, was = 0;
-        int horns = 0;
-        bool bad = false;
-        std::vector<float> went(14, 0.f);
-        while (r.t < 120) {
-            const Keys k = bot(T, r.c, dt);
-            r.tick(k);
-            f.step(T, r.c, dt);
-            if (f.hit > was + .05f)
-                ++hits;
-            was = f.hit;
-            for (size_t i = 0; i < f.all.size(); ++i) {
-                const Mover& m = f.all[i];
-                went[i] += m.v * dt;
-                wide = std::max(wide, std::fabs(m.lane + m.off));
-                horns += m.horn > 0 && m.horn < dt * 1.5f;
-                bad |= !std::isfinite(m.pos.x + m.v);
+        const auto drive = W.path({W.roadNamed("Uhuru Avenue"), 60, 0}, {W.roadNamed("Harambee Avenue"), 700, 0});
+        const Route route(W, drive, false);
+        Car c;
+        c.place(W, route.at(4).p - route.at(4).right * 2.5f, route.at(4).dir);
+        Hands h;
+        Autopilot bot{.push = .45f, .lane = -2.5f};
+        std::vector<Car*> cars{&c};
+        int horns = 0, knocks = 0, overlap = 0, lost = 0, still = 0;
+        size_t most = 0, seen = 0;
+        float was = 0;
+        bool sane = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int tick = 0; tick < 120 * 400; ++tick) {
+            c.step(W, h(bot.at > int(route.p.size()) - 20 ? Keys{.brake = c.speed() > 1} : bot(route, c, dt), c, dt),
+                   dt);
+            if (tick % 4)
+                continue;
+            f.step(W, cars, dt * 4);
+            knocks += c.crash > was + .05f;
+            was = c.crash;
+            most = std::max(most, f.all.size());
+            for (const Mover& m : f.all) {
+                horns += m.horn > 0 && m.horn < dt * 6;
+                sane &= std::isfinite(m.pos.x + m.v);
             }
+            if (tick % 400 == 0 && tick > 4000)
+                for (size_t i = 0; i < f.all.size(); ++i) {
+                    ++seen;
+                    const Mover& m = f.all[i];
+                    lost += W.clear(m.pos.x, m.pos.z) > 2.5f;
+                    still += m.waited > 30;
+                    for (size_t k = i + 1; k < f.all.size(); ++k)
+                        overlap += len(m.pos - f.all[k].pos) < std::max(m.half, f.all[k].half) * 1.6f;
+                }
         }
-        for (float w : went)
-            slowest = std::min(slowest, w);
-        printf("traffic for 2 min: %.0f knocks, %d hoots, widest %.1f m from the middle, least travelled %.0f m, my "
-               "car %s, numbers %s\n",
-               hits, horns, wide, slowest, std::isfinite(r.c.pos.x) ? "fine" : "LOST", bad ? "BROKEN" : "fine");
-        expect(!bad && std::isfinite(r.c.pos.x) && wide < 7.6f, "traffic stays on the road and in one piece");
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        printf("town for 2 min: up to %zu around, %d knocks, %d hoots; of %zu looks %d were inside another, %d off the "
+               "road, %d stuck; %.1f%% of a core; I went %d m\n",
+               most, knocks, horns, seen, overlap, lost, still, ms / 1200, bot.at * 2);
+        expect(sane && std::isfinite(c.pos.x), "numbers stay sane");
+        expect(most > 20, "the town is busy");
+        expect(float(overlap + lost) < .02f * float(seen), "traffic stays apart and on the road");
+        expect(float(still) < .02f * float(seen), "nobody is stuck for half a minute");
+        expect(horns < 40, "they are patient");
     }
+}
+void wall() {
+    { // into a building at 70 km/h: stop, stay outside, and stay in one piece
+        const Thing* wall = nullptr;
+        for (const Thing& t : W.things(W.tileOf(60), W.tileOf(60)))
+            if (t.kind == ThingKind::Block || t.kind == ThingKind::Tower)
+                wall = &t;
+        expect(wall, "there is a building in the middle of town");
+        if (wall) {
+            const V3 z{std::sin(wall->face), 0, std::cos(wall->face)};
+            Car c;
+            c.place(W, wall->o + z * (wall->d + 9), z * -1.f);
+            c.vel = z * -19.4f;
+            for (Wheel& w : c.w)
+                w.spin = 19.4f / c.s.radius;
+            float hard = 0;
+            for (int i = 0; i < 800; ++i) {
+                c.step(W, {}, dt);
+                hard = std::max(hard, c.crash);
+            }
+            const float gap = dot(c.pos - wall->o, z) - wall->d;
+            printf("into a wall at 70: knock %.2f, ends %.1f m in front of it, still doing %.0f km/h, upright %.2f\n",
+                   hard, gap, c.speed() * 3.6f, c.up().y);
+            expect(hard > .8f && gap > .7f && c.speed() < 6 && c.up().y > .9f, "a wall stops the car");
+        }
+    }
+}
+/// drive [feel|laps|town|wall|trace <0|1>]: no name runs everything. Tests run the parts side by side.
+int main(int argc, char** argv) {
+    T = circuit();
+    const std::string part = argc > 1 ? argv[1] : "all";
+    const bool all = part == "all";
+    if (all || part == "feel")
+        feel();
+    if (all || part == "laps" || part == "trace")
+        laps(part == "trace", argc > 2 ? atoi(argv[2]) : 0);
+    if (all || part == "town")
+        town();
+    if (all || part == "wall")
+        wall();
     return failures != 0;
 }

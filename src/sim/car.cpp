@@ -8,20 +8,21 @@ float torqueCurve(float rpm) {
     return 0.42f + 0.58f * smooth(1000, 3600, rpm) - 0.30f * smooth(5400, 7600, rpm);
 }
 } // namespace
-void Car::place(const Track& t, int at) {
-    const RoadPoint& r = t.at(at);
-    const float a = std::atan2(-r.dir.x, -r.dir.z);
-    q = Quat::yaw(a);
+void Car::place(const World& world, V3 at, V3 dir) {
+    q = Quat::yaw(std::atan2(-dir.x, -dir.z));
     vel = om = {};
-    pos = r.p + V3{0, 0.49f, 0};
+    pos = {at.x, world.height(at.x, at.z) + .49f, at.z};
+    near.clear();
+    nearAt = {1e9f, 0, 0};
+    crash = water = 0;
     for (auto& x : w)
         x = Wheel{};
     rpm = s.idle;
     boost = load = steer = shifting = limiter = clutchHold = scrape = 0;
     gear = 1;
-    hint = -1;
+    here = world.nearest(pos.x, pos.z);
 }
-void Car::step(const Track& t, const Controls& c, float dt) {
+void Car::step(const World& world, const Controls& c, float dt) {
     const V3 U = up(), F = fwd(), R = right();
     V3 force{0, -9.81f * s.mass, 0}, torque{};
     const float v = speed();
@@ -72,7 +73,7 @@ void Car::step(const Track& t, const Controls& c, float dt) {
     for (int i = 0; i < 4; ++i) {
         const bool f = i < 2;
         hard[i] = pos + q.rot({(i & 1) ? s.track : -s.track, s.hub, f ? -s.front : s.rear});
-        gr[i] = t.ground(hard[i].x, hard[i].z, w[i].hint);
+        gr[i] = world.ground(hard[i].x, hard[i].z);
         was[i] = w[i].comp;
         const float drop = (hard[i].y - gr[i].height) * gr[i].normal.y / std::max(0.35f, dot(U, gr[i].normal));
         w[i].comp = s.rest - (drop - s.radius);
@@ -81,6 +82,7 @@ void Car::step(const Track& t, const Controls& c, float dt) {
             w[i].comp = 0;
         w[i].road = gr[i].road;
         w[i].ground = gr[i].grip;
+        w[i].surface = gr[i].surface;
     }
     for (int i = 0; i < 4; ++i) {
         Wheel& x = w[i];
@@ -119,8 +121,7 @@ void Car::step(const Track& t, const Controls& c, float dt) {
             x.slip = m;
             x.slipX = x.spin * s.radius - vx;
             x.slipY = vy;
-            const V3 push3 =
-                d * (fx - x.load * (x.road ? 0.012f : 0.05f) * std::clamp(vx, -1.f, 1.f)) + side * fy + n * x.load;
+            const V3 push3 = d * (fx - x.load * gr[i].drag * std::clamp(vx, -1.f, 1.f)) + side * fy + n * x.load;
             force += push3;
             torque += cross(arm, push3);
         } else {
@@ -148,11 +149,10 @@ void Car::step(const Track& t, const Controls& c, float dt) {
     torque += om * -220;
     for (int i = 0; i < 8; ++i) {
         const V3 a = q.rot({(i & 1) ? 0.86f : -0.86f, (i & 2) ? 0.80f : -0.30f, (i & 4) ? 2.0f : -2.1f}), p = pos + a;
-        int h = hint;
-        const Ground g = t.ground(p.x, p.z, h);
-        const float in = g.height - p.y;
-        if (in <= 0)
+        if (world.height(p.x, p.z) - p.y <= 0)
             continue;
+        const Ground g = world.ground(p.x, p.z);
+        const float in = g.height - p.y;
         const V3 cv = vel + cross(om, a);
         const float up = std::max(0.f, in * 90000 - dot(cv, g.normal) * 5000);
         const V3 slide = cv - g.normal * dot(cv, g.normal);
@@ -160,20 +160,53 @@ void Car::step(const Track& t, const Controls& c, float dt) {
         force += f;
         torque += cross(a, f);
     }
-    scrape = std::max(0.f, scrape - dt * 9); // the rails: they push back and grate, but never catch you from behind
+    water = 0;
+    for (const Ground& g : gr)
+        water += g.water / 4;
+    if (water > .05f)
+        force += V3{vel.x, 0, vel.z} * (-water * (260 + 90 * v));
+    scrape = std::max(0.f, scrape - dt * 9);
+    rails(world, force, torque);
+    vel += force * (dt / s.mass);
+    V3 L = q.inv(torque), o = q.inv(om);
+    L = L - cross(o, V3{s.ix * o.x, s.iy * o.y, s.iz * o.z});
+    om += q.rot({L.x / s.ix * dt, L.y / s.iy * dt, L.z / s.iz * dt});
+    pos += vel * dt;
+    q.spin(om, dt);
+    here = world.nearest(pos.x, pos.z, 40);
+    crash = std::max(0.f, crash - dt * 5);
+    walls(world);
+}
+/// The steel beside the road: it pushes back and grates, but never catches you from behind.
+void Car::rails(const World& world, V3& force, V3& torque) {
+    if (here.road < 0)
+        return;
+    const Road& road = world.roads[size_t(here.road)];
+    if (road.isStreet() || road.kind == RoadKind::Track)
+        return;
+    const int n = int(road.p.size());
     for (int i = 0; i < 4; ++i) {
         const V3 a = q.rot({(i & 1) ? 0.92f : -0.92f, 0.05f, (i & 2) ? 2.05f : -2.05f}), p = pos + a;
-        float lat, fr;
-        const int k = t.nearest(p.x, p.z, hint, lat, fr);
-        const unsigned char r = t.rail[size_t(k)];
-        const float sd = lat < 0 ? -1.f : 1.f, in = std::fabs(lat) - (kRail - 0.10f);
-        if (!(r & (lat < 0 ? 1 : 2)) || in <= 0 || in > 1.1f)
+        int k = here.i;
+        float best = 1e9f;
+        for (int e = -3; e <= 3; ++e) {
+            const V3 o = road.at(here.i + e).p;
+            const float d = (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z);
+            if (d < best)
+                best = d, k = here.i + e;
+        }
+        const RoadPoint& r = road.at(k);
+        const V3 right3 = norm(V3{r.right.x, 0, r.right.z});
+        const float lat = dot(p - r.p, right3), sd = lat < 0 ? -1.f : 1.f,
+                    in = std::fabs(lat) - (road.railGap() - 0.10f);
+        const int side = road.rail[size_t(road.loop ? ((k % n) + n) % n : std::clamp(k, 0, n - 1))];
+        if (!(side & (lat < 0 ? 1 : 2)) || in <= 0 || in > 1.1f)
             continue;
-        const V3 n = norm(V3{t.at(k).right.x, 0, t.at(k).right.z}) * -sd, cv = vel + cross(om, a);
-        const float vn = dot(cv, n), push = std::max(0.f, in * 110000 - vn * 9000);
-        V3 along = cv - n * vn;
+        const V3 nn = right3 * -sd, cv = vel + cross(om, a);
+        const float vn = dot(cv, nn), push = std::max(0.f, in * 110000 - vn * 9000);
+        V3 along = cv - nn * vn;
         along.y = 0;
-        const V3 f = n * push - norm(along) * (push * 0.16f * std::min(1.f, len(along)));
+        const V3 f = nn * push - norm(along) * (push * 0.16f * std::min(1.f, len(along)));
         force += f;
         torque += cross(V3{a.x, a.y * 0.3f, a.z}, f);
         if (push > 400 && len(along) > 2) {
@@ -181,14 +214,121 @@ void Car::step(const Track& t, const Controls& c, float dt) {
             scrapeAt = p;
         }
     }
-    vel += force * (dt / s.mass);
-    V3 L = q.inv(torque), o = q.inv(om);
-    L = L - cross(o, V3{s.ix * o.x, s.iy * o.y, s.iz * o.z});
-    om += q.rot({L.x / s.ix * dt, L.y / s.iy * dt, L.z / s.iz * dt});
-    pos += vel * dt;
-    q.spin(om, dt);
-    float l, fr;
-    hint = t.nearest(pos.x, pos.z, hint, l, fr);
+}
+/// One knock at a point on the body: stops it going further in, and spins the car by how far off centre it was.
+void Car::knock(V3 arm, V3 n, float depth, float bounce) {
+    pos += n * depth;
+    arm.y *= .25f;
+    const V3 cv = vel + cross(om, arm);
+    const float vn = dot(cv, n);
+    if (vn >= 0)
+        return;
+    const V3 turn = cross(arm, n);
+    const V3 local = q.inv(turn);
+    const float give = 1 / s.mass + local.x * local.x / s.ix + local.y * local.y / s.iy + local.z * local.z / s.iz;
+    const float j = -(1 + bounce) * vn / give;
+    V3 along = cv - n * vn;
+    along.y = 0;
+    const V3 impulse = n * j - norm(along) * std::min(j * .35f, len(along) * s.mass * .3f);
+    vel += impulse * (1 / s.mass);
+    const V3 L = q.inv(cross(arm, impulse));
+    om += q.rot({L.x / s.ix, L.y / s.iy, L.z / s.iz});
+    if (-vn > 1.2f) {
+        crash = std::max(crash, std::min(1.f, -vn / 14));
+        crashAt = pos + arm;
+    } else if (len(along) > 2) {
+        scrape = std::max(scrape, .5f);
+        scrapeAt = pos + arm;
+    }
+}
+/// Buildings, trees and posts.
+void Car::walls(const World& world) {
+    if (std::hypot(pos.x - nearAt.x, pos.z - nearAt.z) > 3) {
+        world.solids(pos, 8, near);
+        nearAt = pos;
+    }
+    const V3 F = norm(V3{fwd().x, 0, fwd().z}), R{-F.z, 0, F.x};
+    constexpr float wide = .92f, longSide = 2.12f;
+    for (const Solid& o : near) {
+        if (pos.y > o.top + .3f)
+            continue;
+        const V3 to{o.o.x - pos.x, 0, o.o.z - pos.z};
+        if (o.round) { // nearest point of the car's outline to the post
+            const float x = dot(to, R), z = dot(to, F);
+            const float cx = std::clamp(x, -wide, wide), cz = std::clamp(z, -longSide, longSide);
+            V3 n = R * (cx - x) + F * (cz - z);
+            float d = len(n);
+            if (d >= o.w)
+                continue;
+            if (d < 1e-3f)
+                n = norm(to) * -1.f, d = 1;
+            knock(R * cx + F * cz, n * (1 / d), std::min(.2f, o.w - d), .12f);
+            continue;
+        }
+        const V3 spots[] = {F * longSide + R * wide,
+                            F * longSide - R * wide,
+                            F * -longSide + R * wide,
+                            F * -longSide - R * wide,
+                            F * longSide,
+                            F * -longSide,
+                            R * wide,
+                            R * -wide};
+        for (const V3& a : spots) { // points of the car inside the building
+            const V3 p = a - to;
+            const float x = dot(p, o.x), z = dot(p, o.z), dx = o.w - std::fabs(x), dz = o.d - std::fabs(z);
+            if (dx <= 0 || dz <= 0)
+                continue;
+            const V3 n = dx < dz ? o.x * (x < 0 ? -1.f : 1.f) : o.z * (z < 0 ? -1.f : 1.f);
+            knock(a, n, std::min(.25f, std::min(dx, dz)), .1f);
+        }
+        for (float sx : {-1.f, 1.f})
+            for (float sz : {-1.f, 1.f}) { // corners of the building inside the car
+                const V3 c = to + o.x * (o.w * sx) + o.z * (o.d * sz);
+                const float x = dot(c, R), z = dot(c, F), dx = wide - std::fabs(x), dz = longSide - std::fabs(z);
+                if (dx <= 0 || dz <= 0)
+                    continue;
+                const V3 n = dx < dz ? R * (x < 0 ? 1.f : -1.f) : F * (z < 0 ? 1.f : -1.f);
+                knock(c, n, std::min(.25f, std::min(dx, dz)), .1f);
+            }
+    }
+}
+/// Two cars meeting, as two boxes seen from above. Works for any pair with real physics.
+void collide(Car& a, Car& b) {
+    const V3 gap = b.pos - a.pos;
+    if (std::fabs(gap.x) + std::fabs(gap.z) > 7 || std::fabs(gap.y) > 1.6f)
+        return;
+    constexpr float wide = .92f, longSide = 2.12f;
+    auto flat = [](V3 v) { return norm(V3{v.x, 0, v.z}); };
+    for (int turn = 0; turn < 2; ++turn) {
+        Car &p = turn ? b : a, &o = turn ? a : b; // corners of p inside o
+        const V3 pf = flat(p.fwd()), pr{-pf.z, 0, pf.x}, of = flat(o.fwd()), oR{-of.z, 0, of.x};
+        for (float sx : {-1.f, 1.f})
+            for (float sz : {-1.f, 0.f, 1.f}) {
+                const V3 arm = pr * (wide * sx) + pf * (longSide * sz), at = p.pos + arm - o.pos;
+                const float x = dot(at, oR), z = dot(at, of), dx = wide - std::fabs(x), dz = longSide - std::fabs(z);
+                if (dx <= 0 || dz <= 0)
+                    continue;
+                const V3 n = dx < dz ? oR * (x < 0 ? -1.f : 1.f) : of * (z < 0 ? -1.f : 1.f);
+                const V3 rel = p.vel + cross(p.om, arm) - o.vel - cross(o.om, at);
+                const float vn = dot(rel, n), depth = std::min(.12f, std::min(dx, dz));
+                p.pos += n * (depth * .5f);
+                o.pos += n * (depth * -.5f);
+                if (vn >= 0)
+                    continue;
+                const float ta = cross(arm, n).y, tb = cross(at, n).y;
+                const float j = -1.15f * vn / (1 / p.s.mass + 1 / o.s.mass + ta * ta / p.s.iy + tb * tb / o.s.iy);
+                p.vel += n * (j / p.s.mass);
+                o.vel += n * (-j / o.s.mass);
+                p.om.y += ta * j / p.s.iy;
+                o.om.y -= tb * j / o.s.iy;
+                const float hard = std::min(1.f, -vn / 11);
+                for (Car* c : {&p, &o})
+                    if (hard > c->crash) {
+                        c->crash = hard;
+                        c->crashAt = p.pos + arm;
+                    }
+            }
+    }
 }
 static constexpr float kDamp = 0.20f;
 Controls Hands::operator()(const Keys& k, const Car& c, float dt) {

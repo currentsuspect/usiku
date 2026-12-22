@@ -2,18 +2,51 @@
 #include "sim/car.hpp"
 
 #include <vector>
-/// Everyone else on the road. They keep left, slow down in the village, brake for you, and hoot.
+enum class Ride : uint8_t { Matatu, Boda, Lorry, Saloon, TukTuk };
+/// Someone else on the road. They follow lines made of points two metres apart, and always know the next 60 m or more.
 struct Mover {
-    int kind = 0, look = 0;
-    float s = 0, dir = 1, lane = 0, v = 0, cruise = 14, half = .9f, longHalf = 2.4f,
-          mass = 1800; // kind: 0 matatu, 1 boda boda, 2 lorry
-    float off = 0, offV = 0, yaw = 0, yawV = 0, brake = 0, horn = 0, calm = 0, turn = 0;
-    V3 pos, vel, fwd, up;
+    struct Node {
+        V3 p;
+        int gate = -1;    // the junction that starts here, if one does
+        int release = -1; // the junction that ends here
+    };
+    Ride ride = Ride::Saloon;
+    int look = 0;
+    float half = .9f, longHalf = 2.2f, mass = 1300, cruise = 14;
+    std::vector<Node> line;
+    float along = 0;              // metres travelled past line[0]
+    int road = 0, i = 0, dir = 1; // where the line has been planned up to
+    float v = 0, off = 0, offV = 0, yaw = 0, yawV = 0, brake = 0, horn = 0, calm = 0, turn = 0, waited = 0;
+    V3 pos, vel, fwd{0, 0, -1}, up{0, 1, 0};
 };
-struct Traffic {
+/// Everyone else. They keep left, stop at red lights, give way, slow down for bends and shops, brake for you, and hoot.
+/// Only the ones near the player exist: they are made out of sight and forgotten far behind.
+class Traffic {
+public:
     std::vector<Mover> all;
-    float hit = 0;
+    float hit = 0; // how hard the last knock with the player was, fading
     V3 hitAt;
-    void fill(const Track& t, int count, int clear);
-    void step(const Track& t, Car& c, float dt);
+    /// `cars` are the ones with real physics; the first is the player's.
+    void step(const World& world, std::vector<Car*>& cars, float dt);
+    void clear() {
+        all.clear();
+        holds.clear();
+    }
+    bool green(int junction, bool northSouth) const; // what a traffic light shows
+    float density = 1, clock = 0;
+
+private:
+    struct Hold {
+        int axis = -1;
+        float until = -1;
+    };
+    std::vector<Hold> holds;
+    unsigned seed = 9173;
+    float spawnWait = 0;
+    float random();
+    void spawn(const World& world, const Car& player);
+    bool plan(const World& world, Mover& m);
+    float wanted(const World& world, Mover& m, size_t self, const std::vector<Car*>& cars);
+    void move(Mover& m, float dt);
+    void meet(Mover& m, Car& c);
 };
