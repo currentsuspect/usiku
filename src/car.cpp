@@ -6,7 +6,7 @@ float torqueCurve(float rpm) { return 0.42f + 0.58f * smooth(1000, 3600, rpm) - 
 }
 void Car::place(const Track& t, int at) {
     const RoadPoint& r = t.at(at); const float a = std::atan2(-r.dir.x, -r.dir.z); q = Quat::yaw(a); vel = om = {}; pos = r.p + V3{0, 0.49f, 0};
-    for (auto& x : w) x = Wheel{}; rpm = s.idle; boost = load = steer = shifting = limiter = clutchHold = 0; gear = 1; hint = -1;
+    for (auto& x : w) x = Wheel{}; rpm = s.idle; boost = load = steer = shifting = limiter = clutchHold = scrape = 0; gear = 1; hint = -1;
 }
 void Car::step(const Track& t, const Controls& c, float dt) {
     const V3 U = up(), F = fwd(), R = right(); V3 force{0, -9.81f * s.mass, 0}, torque{}; const float v = speed();
@@ -63,6 +63,9 @@ void Car::step(const Track& t, const Controls& c, float dt) {
         const V3 a = q.rot({(i & 1) ? 0.86f : -0.86f, (i & 2) ? 0.80f : -0.30f, (i & 4) ? 2.0f : -2.1f}), p = pos + a; int h = hint; const Ground g = t.ground(p.x, p.z, h); const float in = g.height - p.y; if (in <= 0) continue;
         const V3 cv = vel + cross(om, a); const float up = std::max(0.f, in * 90000 - dot(cv, g.normal) * 5000); const V3 slide = cv - g.normal * dot(cv, g.normal); const V3 f = g.normal * up - norm(slide) * (up * 0.4f * std::min(1.f, len(slide))); force += f; torque += cross(a, f);
     }
+    scrape = std::max(0.f, scrape - dt * 9); // the rails: they push back and grate, but never catch you from behind
+    for (int i = 0; i < 4; ++i) { const V3 a = q.rot({(i & 1) ? 0.92f : -0.92f, 0.05f, (i & 2) ? 2.05f : -2.05f}), p = pos + a; float lat, fr; const int k = t.nearest(p.x, p.z, hint, lat, fr); const unsigned char r = t.rail[size_t(k)]; const float sd = lat < 0 ? -1.f : 1.f, in = std::fabs(lat) - (kRail - 0.10f); if (!(r & (lat < 0 ? 1 : 2)) || in <= 0 || in > 1.1f) continue;
+        const V3 n = norm(V3{t.at(k).right.x, 0, t.at(k).right.z}) * -sd, cv = vel + cross(om, a); const float vn = dot(cv, n), push = std::max(0.f, in * 110000 - vn * 9000); V3 along = cv - n * vn; along.y = 0; const V3 f = n * push - norm(along) * (push * 0.16f * std::min(1.f, len(along))); force += f; torque += cross(V3{a.x, a.y * 0.3f, a.z}, f); if (push > 400 && len(along) > 2) { scrape = std::min(1.f, 0.35f + push / 30000); scrapeAt = p; } }
     vel += force * (dt / s.mass); V3 L = q.inv(torque), o = q.inv(om); L = L - cross(o, V3{s.ix * o.x, s.iy * o.y, s.iz * o.z});
     om += q.rot({L.x / s.ix * dt, L.y / s.iy * dt, L.z / s.iz * dt}); pos += vel * dt; q.spin(om, dt); float l, fr; hint = t.nearest(pos.x, pos.z, hint, l, fr);
 }

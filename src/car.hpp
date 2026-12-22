@@ -21,7 +21,7 @@ struct Wheel {
 };
 struct Car {
     CarSpec s; V3 pos, vel, om; Quat q; Wheel w[4]; // front left, front right, rear left, rear right
-    float rpm = 900, boost = 0, load = 0, steer = 0, clutchHold = 0, limiter = 0; int gear = 1; float shifting = 0; int hint = -1;
+    float rpm = 900, boost = 0, load = 0, steer = 0, clutchHold = 0, limiter = 0; int gear = 1; float shifting = 0; int hint = -1; float scrape = 0; V3 scrapeAt;
     void place(const Track& t, int at);
     void step(const Track& t, const Controls& c, float dt);
     V3 fwd() const { return q.rot({0, 0, -1}); } V3 right() const { return q.rot({1, 0, 0}); } V3 up() const { return q.rot({0, 1, 0}); }

@@ -15,6 +15,8 @@ public:
     int nearest(float x, float z, int hint, float& lateral, float& frac) const;
     std::vector<RoadPoint> pts;
     static constexpr float kStep = 2, kHalf = 4.6f, kShoulder = 1.4f;
+    std::vector<unsigned char> rail; // per step: 1 left, 2 right
+    std::vector<float> village;      // per step: 0 open country .. 1 shops both sides
     float length() const { return float(pts.size()) * kStep; }
     const RoadPoint& at(int i) const { const int n = int(pts.size()); return pts[size_t(((i % n) + n) % n)]; }
     static constexpr float kCell = 5, kMargin = 420;
@@ -22,3 +24,4 @@ public:
     float minX = 0, maxX = 0, minZ = 0, maxZ = 0;
 };
 float hills(float x, float z);
+constexpr float kRail = 7.6f; // how far from the middle the steel stands

@@ -49,7 +49,12 @@ Track::Track() {
         const V3 flat = norm(cross(r.dir, {0, 1, 0})); r.right = norm(flat - V3{0, 1, 0} * r.bank); // right edge drops when turning right
         minX = std::min(minX, r.p.x); maxX = std::max(maxX, r.p.x); minZ = std::min(minZ, r.p.z); maxZ = std::max(maxZ, r.p.z);
     }
-    bake();
+    bake(); rail.assign(pts.size(), 0); village.assign(pts.size(), 0);
+    for (int i = 0; i < m; ++i) { // steel on the outside of every tight corner, starting before it and ending after
+        float worst = 0; for (int k = -9; k <= 9; ++k) if (std::fabs(at(i + k).curve) > std::fabs(worst)) worst = at(i + k).curve;
+        if (std::fabs(worst) > 1 / 75.f) rail[size_t(i)] = worst > 0 ? 1 : 2;
+        const float d = float(i) * kStep; village[size_t(i)] = std::max(smooth(60, 110, d) * smooth(330, 280, d), smooth(3310, 3350, d) * smooth(3480, 3440, d));
+    }
 }
 void Track::bake() {
     minX -= kMargin; minZ -= kMargin; maxX += kMargin; maxZ += kMargin; gw = int((maxX - minX) / kCell) + 2; gh = int((maxZ - minZ) / kCell) + 2;

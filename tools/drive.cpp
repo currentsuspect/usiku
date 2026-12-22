@@ -1,5 +1,6 @@
 // Drives the car with on/off keys only and prints what a tester would write down.
 #include "../src/autopilot.hpp"
+#include "../src/traffic.hpp"
 #include <cstdio>
 #include <functional>
 #include <cstring>
@@ -33,4 +34,7 @@ int main(int argc, char** argv) {
           const float held = std::fabs(r.c.drift()); t0 = r.t; float back = -1, over = 0; const float sg = r.c.drift() > 0 ? 1.f : -1.f; while (r.t < t0 + 3) { r.tick({}); const float b = r.c.drift() * sg; over = std::min(over, b); if (back < 0 && b < 0.07f) back = r.t - t0; }
           printf("thrown in at %.0f km/h: peaks %.0f deg, never under %.0f, holds %.0f; let go: straight in %.2f s, swings %.0f the other way\n", v0 * 3.6f, peak * 57.3f, lo * 57.3f, held * 57.3f, back, -over * 57.3f); } }
     for (int skill : {0, 1}) for (float p : {0.6f, 0.75f, 0.9f}) { const bool tr = trace && argc > 2 && atoi(argv[2]) == skill && p == 0.75f; const Lap L = lap(skill, p, tr); printf("%s lap at %.0f%%: %s %.1f s, top %.0f km/h, sliding %.1f s, widest %.0f deg, off road %.1f s, spins %d\n", skill ? "sideways" : "tidy    ", p * 100, L.done ? "done" : "FAILED", L.time, L.top * 3.6f, L.slideTime, L.worst * 57.3f, L.off, L.spins); }
+    { // two minutes in traffic: nobody may drive through anybody, leave the road or freeze, however they get hit
+      Run r; Traffic f; f.fill(T, 14, 10); Autopilot bot{.push = .6f}; float hits = 0, wide = 0, slowest = 99, was = 0; int horns = 0; bool bad = false; std::vector<float> went(14, 0.f); while (r.t < 120) { const Keys k = bot(T, r.c, dt); r.tick(k); f.step(T, r.c, dt); if (f.hit > was + .05f) ++hits; was = f.hit; for (size_t i = 0; i < f.all.size(); ++i) { const Mover& m = f.all[i]; went[i] += m.v * dt; wide = std::max(wide, std::fabs(m.lane + m.off)); horns += m.horn > 0 && m.horn < dt * 1.5f; bad |= !std::isfinite(m.pos.x + m.v); } }
+      for (float w : went) slowest = std::min(slowest, w); printf("traffic for 2 min: %.0f knocks, %d hoots, widest %.1f m from the middle, least travelled %.0f m, my car %s, numbers %s\n", hits, horns, wide, slowest, std::isfinite(r.c.pos.x) ? "fine" : "LOST", bad ? "BROKEN" : "fine"); }
 }
