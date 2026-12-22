@@ -516,7 +516,7 @@ Ground World::ground(float x, float z) const {
     if (o.water > .05f) {
         o.surface = Surface::Water;
         o.grip = .58f;
-        o.drag = .05f + .28f * std::min(1.f, o.water);
+        o.drag = .03f + .16f * std::min(1.f, o.water);
     }
     return o;
 }

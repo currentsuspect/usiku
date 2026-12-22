@@ -24,11 +24,20 @@ find_package(Threads REQUIRED)
 
 # The car, the world and the sound know nothing about graphics, so tests can drive without a window.
 add_library(usiku_core STATIC src/world/world.cpp src/world/heights.cpp src/world/route.cpp
-  src/world/scatter.cpp src/sim/car.cpp src/sim/traffic.cpp src/audio/sound.cpp)
+  src/world/scatter.cpp src/sim/car.cpp src/sim/traffic.cpp src/audio/sound.cpp
+  src/game/career.cpp src/game/events.cpp src/game/race.cpp
+  src/game/game.cpp)
 target_include_directories(usiku_core PUBLIC src libs/aestra-sound/include)
 target_link_libraries(usiku_core PUBLIC Threads::Threads)
 set_source_files_properties(src/audio/sound.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
-foreach(tool drive listen world_check)
+# Making the land's shapes needs no graphics card either, so it is tested with the rest.
+add_library(usiku_shapes STATIC src/render/shapes.cpp src/render/carshape.cpp src/render/buildings.cpp
+  src/render/nature.cpp src/render/ground.cpp)
+target_link_libraries(usiku_shapes PUBLIC usiku_core)
+add_executable(tile_check tools/tile_check.cpp)
+target_link_libraries(tile_check usiku_shapes)
+
+foreach(tool drive listen world_check race_check)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} usiku_core)
 endforeach()
@@ -37,10 +46,12 @@ if(USIKU_GAME)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
   pkg_check_modules(FT REQUIRED IMPORTED_TARGET freetype2)
-  add_executable(usiku src/app/main.cpp src/render/shapes.cpp src/render/art.cpp src/render/life.cpp)
-  target_link_libraries(usiku usiku_core PkgConfig::SDL3 PkgConfig::FT)
+  add_executable(usiku src/app/main.cpp src/app/hud.cpp src/app/menu.cpp src/render/scene.cpp
+    src/render/effects.cpp src/render/crowd.cpp src/render/tiles.cpp src/render/gpu.cpp
+    src/render/art.cpp src/render/facades.cpp src/render/logo.cpp)
+  target_link_libraries(usiku usiku_shapes PkgConfig::SDL3 PkgConfig::FT)
   target_compile_definitions(usiku PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
-  add_executable(art_check tools/art_check.cpp src/render/art.cpp)
+  add_executable(art_check tools/art_check.cpp src/render/art.cpp src/render/facades.cpp)
   target_include_directories(art_check PRIVATE src)
   target_link_libraries(art_check PkgConfig::FT)
   target_compile_definitions(art_check PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
@@ -51,5 +62,7 @@ add_test(NAME world COMMAND world_check)
 foreach(part feel laps town wall)
   add_test(NAME drive_${part} COMMAND drive ${part})
 endforeach()
+add_test(NAME races COMMAND race_check)
+add_test(NAME tiles COMMAND tile_check)
 add_test(NAME sound COMMAND listen ${CMAKE_BINARY_DIR}/listen.wav)
 add_test(NAME guard_file_size COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_SOURCE_DIR}/tools/guards/file_size.cmake)

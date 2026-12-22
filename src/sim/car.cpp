@@ -164,7 +164,7 @@ void Car::step(const World& world, const Controls& c, float dt) {
     for (const Ground& g : gr)
         water += g.water / 4;
     if (water > .05f)
-        force += V3{vel.x, 0, vel.z} * (-water * (260 + 90 * v));
+        force += V3{vel.x, 0, vel.z} * (-water * (120 + 22 * v));
     scrape = std::max(0.f, scrape - dt * 9);
     rails(world, force, torque);
     vel += force * (dt / s.mass);

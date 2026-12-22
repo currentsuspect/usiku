@@ -25,6 +25,7 @@ struct Road {
     float half = 4.6f;
     std::vector<RoadPoint> p;
     std::vector<uint8_t> rail, bridge;
+    std::vector<int> poles;  // samples with a wire pole beside them, always on the right
     std::vector<float> town; // rail: 1 left, 2 right. town: 0 open .. 1 shops both sides
     bool loop = false;
     float railGap() const { return half + 3; } // how far from the middle the steel stands
@@ -117,6 +118,8 @@ public:
     std::vector<Spot> path(Spot from, Spot to) const;
     /// The next junction met on a road going up (dir 1) or down (-1) from a sample. Returns -1 when there is none.
     int junctionAhead(int road, int i, int dir, int& at) const;
+    /// (sample, junction) for every junction along a road, in order.
+    const std::vector<std::pair<int, int>>& junctionsOn(int road) const { return meets[size_t(road)]; }
     int roadNamed(const std::string& n) const;
     int gw = 0;
     std::vector<float> g;

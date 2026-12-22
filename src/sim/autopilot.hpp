@@ -21,7 +21,8 @@ struct Autopilot {
         k = {};
         // Fastest speed from which every bend ahead can still be made
         float limit = 99;
-        for (int a = 0; a < 90; ++a) {
+        const int far = std::clamp(int(v * v / 14 / World::kStep) + 20, 40, 260); // as far as it takes to stop
+        for (int a = 0; a < far; ++a) {
             const float bend = std::fabs(route.at(at + a).curve), grip = 10.6f * push;
             const float there = std::sqrt(grip / std::max(bend, 1e-4f));
             limit = std::min(limit, std::sqrt(there * there + 2 * 7.f * float(a) * World::kStep));

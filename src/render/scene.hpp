@@ -1,0 +1,55 @@
+#pragma once
+#include "render/effects.hpp"
+#include "render/tiles.hpp"
+#include "sim/traffic.hpp"
+
+#include <memory>
+/// How much the graphics card is asked to do. See `quality()`.
+struct Quality {
+    int samples = 4;
+    Tiles::Reach reach;
+};
+Quality quality(int level); // 0 light, 1 balanced, 2 rich
+struct Beacon {             // a light the game puts in the world: race gates, rivals' markers
+    V3 p, colour;
+    float size = 3;
+};
+/// One moment of the game, ready to be drawn.
+struct Moment {
+    View view;
+    float time = 0;
+    std::vector<Pose> cars; // the player first
+    std::vector<float> hues, brakes;
+    const Traffic* traffic = nullptr;
+    std::vector<Beacon> beacons;
+    bool hideOwnCar = false;
+};
+/// The big textures, painted in code. Slow enough to be made on another thread while the logo is up.
+struct Pictures {
+    std::vector<unsigned char> livery, fronts, noise;
+};
+Pictures paintPictures(const char* fontFile);
+class Scene {
+public:
+    Scene(const World& world, const Pictures& pictures);
+    void draw(const Moment& now, int width, int height);
+    Tiles tiles;
+    Effects effects;
+    int triangles = 0;
+
+private:
+    const World& w;
+    Prog sky, land, car, fx;
+    Mesh body, wheels[2], ride[5][4], alive;
+    GLuint noise = 0, art = 0, walls = 0, nothing = 0;
+    Stream<FxV> stream;
+    Shape living;
+    std::vector<Lamp> flames;
+    float flashIn = 14, flashAge = 9, flashSize = 0, last = 0, wet = 0;
+    void textures(const Pictures& p);
+    void drawCars(const Moment& now);
+    void drawTraffic(const Moment& now);
+    void lightsInTheAir(const Moment& now);
+    void glow(const View& v, V3 p, float size, V3 colour, float heart);
+    void streak(const View& v, V3 p, float ground, float width, V3 colour);
+};

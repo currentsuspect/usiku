@@ -185,8 +185,11 @@ struct Scatter {
                 const bool lit = town || R.town[size_t(i)] > .3f;
                 if (!lit && w.biome(p.p.x, p.p.z).y > .5f)
                     continue;
-                put(lit ? ThingKind::Lamp : ThingKind::Pole, p.p + rt * (sd * (R.half + (town ? 1.1f : 3.6f))), face,
-                    .2f, .2f, 7.5f, town ? .6f : 2.6f, false);
+                const bool stands =
+                    put(lit ? ThingKind::Lamp : ThingKind::Pole, p.p + rt * (sd * (R.half + (town ? 1.1f : 3.6f))),
+                        face, .2f, .2f, 7.5f, town ? .6f : 2.6f, false);
+                if (stands && !lit)
+                    R.poles.push_back(i);
             }
             if (town || R.kind == RoadKind::Track)
                 continue;
