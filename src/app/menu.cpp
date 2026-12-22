@@ -135,13 +135,20 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
     Text& t = h.t;
     // Words need a quiet ground: the picture stays bright on the right and falls into night on the left
     const float wide = page == Page::Races || page == Page::Result ? h.X : h.X * .62f;
-    for (int b = 0; b < 16; ++b) {
-        const float a = float(b) / 16, c = (page == Page::Races    ? .86f
-                                            : page == Page::Result ? .70f
-                                                                   : .84f) *
-                                           (page == Page::Races || page == Page::Result ? 1 : 1 - a * a) * in;
-        t.rect(std::floor(wide * a), 0, std::floor(wide * (a + .0625f)) - std::floor(wide * a), h.Y,
-               ink::Night.fade(c));
+    const bool page2 = page == Page::Races || page == Page::Result;
+    const float dark = (page == Page::Races ? .86f : page == Page::Result ? .70f : .88f) * in;
+    auto put = [&](float x, float y, float a) {
+        t.s.v.push_back({x, y, -1, -1, {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], a}});
+    };
+    for (int b = 0; b < 8; ++b) {
+        const float a0 = float(b) / 8, a1 = float(b + 1) / 8, d0 = dark * (page2 ? 1 : 1 - a0 * a0 * (3 - 2 * a0)),
+                    d1 = dark * (page2 ? 1 : 1 - a1 * a1 * (3 - 2 * a1));
+        put(wide * a0, 0, d0);
+        put(wide * a1, 0, d1);
+        put(wide * a1, h.Y, d1);
+        put(wide * a0, 0, d0);
+        put(wide * a1, h.Y, d1);
+        put(wide * a0, h.Y, d0);
     }
     const float x = 72 * k;
     if (page == Page::Races)
@@ -262,7 +269,7 @@ void Menu::settings(Hud& h, const Game& g) {
         t.text(t.mid, x + 200 * k, top + float(i) * row, all[i].second, i == pick ? ink::Hot : ink::Dim);
     }
     if (pick == 0)
-        t.text(t.small, x, top + 4 * row, "Edge smoothing changes the next time the game starts.", ink::Dim);
+        t.text(t.small, x, top + 4 * row, "Rich smooths edges better, from the next time the game starts.", ink::Dim);
 }
 void Menu::result(Hud& h, const Game& g) {
     if (!g.race)

@@ -23,9 +23,34 @@ void Hud::end() {
     glBindTexture(GL_TEXTURE_2D, t.tex);
     t.s.draw();
 }
+/// Flat shapes bring their own soft edge, one pixel wide, so the screen itself never needs smoothing.
 void Hud::quad(V3 a, V3 b, V3 c, V3 d, const Ink& i) {
-    const float q[4][2] = {{a.x, a.y}, {b.x, b.y}, {c.x, c.y}, {d.x, d.y}};
-    t.poly(q, nullptr, i);
+    const V3 p[4] = {a, b, c, d};
+    V3 in[4], out[4];
+    float turn = 0;
+    for (int n = 0; n < 4; ++n)
+        turn += cross(p[(n + 1) % 4] - p[n], p[(n + 2) % 4] - p[(n + 1) % 4]).z;
+    for (int n = 0; n < 4; ++n) { // push each corner out along both its edges
+        V3 e = p[n] - p[(n + 3) % 4], f = p[(n + 1) % 4] - p[n];
+        const float le = std::hypot(e.x, e.y), lf = std::hypot(f.x, f.y), s = turn > 0 ? .5f : -.5f;
+        e = le > .01f ? e * (s / le) : f * (s / std::max(.01f, lf));
+        f = lf > .01f ? f * (s / lf) : e;
+        const V3 push{e.y + f.y, -e.x - f.x, 0};
+        in[n] = p[n] - push * .5f;
+        out[n] = p[n] + push;
+    }
+    auto put = [&](V3 q, float k) { t.s.v.push_back({q.x, q.y, -1, -1, {i.c[0], i.c[1], i.c[2], i.c[3] * k}}); };
+    for (int n : {0, 1, 2, 0, 2, 3})
+        put(in[n], 1);
+    for (int n = 0; n < 4; ++n) {
+        const int m = (n + 1) % 4;
+        put(in[n], 1);
+        put(in[m], 1);
+        put(out[m], 0);
+        put(in[n], 1);
+        put(out[m], 0);
+        put(out[n], 0);
+    }
 }
 void Hud::line(V3 a, V3 b, float width, const Ink& i) {
     const V3 d = b - a;
@@ -36,10 +61,23 @@ void Hud::line(V3 a, V3 b, float width, const Ink& i) {
     quad(a - s - e, b - s + e, b + s + e, a + s - e, i);
 }
 void Hud::disc(V3 at, float r, const Ink& i) {
-    for (int n = 0; n < 6; ++n) {
-        const float a = 1.0471976f * float(n), b = a + .5235988f, c = b + .5235988f;
-        quad(at, at + V3{std::cos(a), std::sin(a), 0} * r, at + V3{std::cos(b), std::sin(b), 0} * r,
-             at + V3{std::cos(c), std::sin(c), 0} * r, i);
+    auto put = [&](float a, float far, float k) {
+        t.s.v.push_back(
+            {at.x + std::cos(a) * far, at.y + std::sin(a) * far, -1, -1, {i.c[0], i.c[1], i.c[2], i.c[3] * k}});
+    };
+    constexpr int N = 12;
+    for (int n = 0; n < N; ++n) {
+        const float a = 6.2831853f * float(n) / N, b = 6.2831853f * float(n + 1) / N, in = std::max(0.f, r - .5f),
+                    out = r + .7f;
+        put(0, 0, 1);
+        put(a, in, 1);
+        put(b, in, 1);
+        put(a, in, 1);
+        put(b, in, 1);
+        put(b, out, 0);
+        put(a, in, 1);
+        put(b, out, 0);
+        put(a, out, 0);
     }
 }
 void Hud::slab(float x, float y, float w, float h, const Ink& i) {
@@ -191,13 +229,20 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
         const float ka = rim(a), kb = rim(b), dx = b.x - a.x, dy = b.y - a.y, l = std::hypot(dx, dy);
         if (ka + kb <= 0 || l < 1e-3f)
             return;
-        const float nx = -dy / l * w * k, ny = dx / l * w * k, ex = dx / l * .6f, ey = dy / l * .6f;
-        const HudV v[4] = {{a.x - ex - nx, a.y - ey - ny, -1, -1, {c.c[0], c.c[1], c.c[2], c.c[3] * ka}},
-                           {b.x + ex - nx, b.y + ey - ny, -1, -1, {c.c[0], c.c[1], c.c[2], c.c[3] * kb}},
-                           {b.x + ex + nx, b.y + ey + ny, -1, -1, {c.c[0], c.c[1], c.c[2], c.c[3] * kb}},
-                           {a.x - ex + nx, a.y - ey + ny, -1, -1, {c.c[0], c.c[1], c.c[2], c.c[3] * ka}}};
-        for (int n : {0, 1, 2, 0, 2, 3})
-            t.s.v.push_back(v[n]);
+        const float nx = -dy / l, ny = dx / l, core = std::max(.2f, w * k - .5f), rim2 = w * k + .7f;
+        auto put = [&](V3 p, float side, float alpha) {
+            t.s.v.push_back({p.x + nx * side, p.y + ny * side, -1, -1, {c.c[0], c.c[1], c.c[2], alpha}});
+        };
+        const float pa = c.c[3] * ka, pb = c.c[3] * kb;
+        const float edges[3][4] = {{-rim2, 0, -core, 1}, {-core, 1, core, 1}, {core, 1, rim2, 0}};
+        for (auto& e : edges) {
+            put(a, e[0], pa * e[1]);
+            put(b, e[0], pb * e[1]);
+            put(b, e[2], pb * e[3]);
+            put(a, e[0], pa * e[1]);
+            put(b, e[2], pb * e[3]);
+            put(a, e[2], pa * e[3]);
+        }
     };
     const World& w = g.world;
     const float reach = rad / zoom;
@@ -275,6 +320,6 @@ void Hud::chart(const World& w, const Route& route, float x, float y, float widt
         for (int i = 0; i < (route.loop ? n : n - 1); i += stride)
             line(on(route.at(i).p), on(route.at(i + stride).p), (pass ? 2.2f : 4.4f) * k,
                  pass ? ink::Hot : ink::Night.fade(.7f));
-    disc(on(route.at(14).p), 6 * k, ink::Night);
-    disc(on(route.at(14).p), 4 * k, ink::Paper);
+    disc(on(route.at(kStartLine).p), 6 * k, ink::Night);
+    disc(on(route.at(kStartLine).p), 4 * k, ink::Paper);
 }

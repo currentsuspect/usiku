@@ -38,7 +38,7 @@ public:
     int place() const;                            // the player's, from 1
     int lap() const;
     float whole() const {
-        return float(route.p.size()) * float(route.loop ? event.laps : 1) - (route.loop ? 0.f : 26.f);
+        return float(route.p.size()) * float(route.loop ? event.laps : 1) - (route.loop ? 0.f : float(kStartLine + 12));
     }
     float share() const { return std::clamp(all[0].done / whole(), 0.f, 1.f); }
     bool won() const;

@@ -1,8 +1,8 @@
 #include "game/game.hpp"
 Game::Game(const World& w) : world(w) {
     for (const Event& e : events()) {
-        const Spot s = w.nearest(e.stops[0].first, e.stops[0].second, 420);
-        starts.push_back(s.road < 0 ? V3{} : w.at(s).p);
+        const Route r = raceRoute(w, e);
+        starts.push_back(r.p.empty() ? V3{} : r.at(kStartLine).p);
     }
     home();
 }

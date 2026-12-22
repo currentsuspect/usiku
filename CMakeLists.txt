@@ -47,7 +47,7 @@ if(USIKU_GAME)
   pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
   pkg_check_modules(FT REQUIRED IMPORTED_TARGET freetype2)
   add_executable(usiku src/app/main.cpp src/app/hud.cpp src/app/menu.cpp src/render/scene.cpp
-    src/render/effects.cpp src/render/crowd.cpp src/render/tiles.cpp src/render/gpu.cpp
+    src/render/effects.cpp src/render/crowd.cpp src/render/tiles.cpp src/render/gpu.cpp src/render/canvas.cpp
     src/render/art.cpp src/render/facades.cpp src/render/logo.cpp)
   target_link_libraries(usiku usiku_shapes PkgConfig::SDL3 PkgConfig::FT)
   target_compile_definitions(usiku PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")

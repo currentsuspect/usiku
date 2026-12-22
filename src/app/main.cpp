@@ -9,8 +9,8 @@ namespace {
 const std::string kAssets = USIKU_ROOT "/assets";
 struct Options {
     bool demo = false, windowed = false, empty = false;
-    int skill = 0, cam = 0, quality = -1, at = 0;
-    float bench = 0, shotAt = 0;
+    int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
+    float bench = 0, shotAt = 0, scale = 0, night = -1;
     const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr;
     bool offline() const { return shot || bench > 0; }
 };
@@ -40,6 +40,12 @@ Options read(int argc, char** argv) {
             o.cam = std::clamp(int(number()), 0, 2);
         else if (a == "--quality")
             o.quality = std::clamp(int(number()), 0, 2);
+        else if (a == "--size")
+            o.width = std::max(160, int(number())); // with --bench or --shot, always 16 by 9
+        else if (a == "--scale")
+            o.scale = std::clamp(number(), .3f, 1.f); // hold the picture at one sharpness
+        else if (a == "--night")
+            o.night = clamp01(number());
         else if (a == "--window")
             o.windowed = true;
         else if (a == "--empty")
@@ -168,11 +174,7 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-    if (q.samples > 1) {
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1);
-        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, q.samples);
-    }
-    int W = 1366, H = 768;
+    int W = o.width, H = o.width == 1366 ? 768 : o.width * 9 / 16;
     const bool window = o.windowed || offline || !past.fullscreen;
     SDL_Window* win =
         SDL_CreateWindow("Usiku", W, H, SDL_WINDOW_OPENGL | (window ? SDL_WINDOW_RESIZABLE : SDL_WINDOW_FULLSCREEN));
@@ -209,8 +211,11 @@ int main(int argc, char** argv) {
         waitScreen(.4f * (1 - std::exp(-since() * .9f)), "Raising the land");
     const std::unique_ptr<World> world = worldComing.get();
     const Pictures pictures = paintComing.get();
-    Scene scene(*world, pictures);
-    scene.tiles.reach = q.reach;
+    Scene scene(*world, pictures, q);
+    if (o.scale > 0)
+        scene.canvas.scale = o.scale, scene.canvas.fixed = true;
+    else
+        scene.canvas.fixed = o.shot != nullptr;
     Game game(*world);
     game.me = past;
     game.home();
@@ -252,7 +257,7 @@ int main(int argc, char** argv) {
     Camera camera;
     camera.seat = o.cam;
     camera.cut(Pose(game.car, 0));
-    std::vector<float> frames;
+    std::vector<float> frames, handed; // whole frames, and the processor's share of them
     float t = 0, sinceSave = 0, fade = 1, over = 0;
     unsigned bangs = 0;
     Game::Mode was = game.mode;
@@ -375,6 +380,7 @@ int main(int argc, char** argv) {
         Moment now;
         const float ahead = game.leftover();
         now.time = t;
+        now.night = o.night >= 0 ? o.night : game.night();
         for (Car* c : game.cars())
             now.cars.push_back(Pose(*c, ahead));
         now.hues.push_back(game.me.hue);
@@ -409,12 +415,12 @@ int main(int argc, char** argv) {
                     }
         if (game.race && game.mode == Game::Mode::Race) { // and where it ends
             const Route& r = game.race->route;
-            const RoadPoint& p = r.at(r.loop ? 14 : int(r.p.size()) - 12);
+            const RoadPoint& p = r.at(r.loop ? kStartLine : int(r.p.size()) - 12);
             if (len(p.p - me.p) < 600)
                 for (float s : {-1.f, 1.f})
                     for (float h : {.6f, 1.8f, 3.f})
                         now.beacons.push_back(
-                            {p.p + p.right * (s * (r.width(14) + .6f)) + V3{0, h, 0}, {.9f, .36f, .12f}, 1.5f});
+                            {p.p + p.right * (s * (r.width(kStartLine) + .6f)) + V3{0, h, 0}, {.9f, .36f, .12f}, 1.5f});
         }
         if (speaker) {
             listen(speaker->hear, game, now.hideOwnCar,
@@ -444,6 +450,7 @@ int main(int argc, char** argv) {
                    glGetError());
         }
         if (o.bench > 0) {
+            handed.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
             glFinish();
             frames.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
             if (getenv("SLOW") && frames.back() > 18)
@@ -459,6 +466,11 @@ int main(int argc, char** argv) {
         float sum = 0;
         for (float f : frames)
             sum += f;
+        std::sort(handed.begin(), handed.end());
+        printf("picture at %.0f%% sharpness, graphics card %.1f ms\n", double(scene.canvas.scale * 100),
+               double(scene.canvas.gpuMs));
+        printf("processor %.1f ms of each frame, slowest 1%% %.1f ms\n", double(handed[handed.size() / 2]),
+               double(handed[handed.size() * 99 / 100]));
         printf("%zu frames at %dx%d: middle %.1f ms, slowest 1%% %.1f ms, worst %.1f ms, mean %.1f ms (budget 16.7)\n",
                frames.size(), W, H, double(frames[frames.size() / 2]), double(frames[frames.size() * 99 / 100]),
                double(frames.back()), double(sum / float(frames.size())));

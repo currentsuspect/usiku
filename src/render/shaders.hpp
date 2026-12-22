@@ -2,24 +2,28 @@
 // One light for the whole world: a sun just gone behind the hills, the sky it left, and the car's own lamps.
 inline const char* kCommon = R"(#version 330 core
 uniform vec3 uEye, uSun; uniform float uTime; uniform sampler2D uNoise;
-uniform mat4 uCar, uCarInv; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[8]; uniform vec3 uPoolC[8]; uniform float uWet;
+uniform mat4 uCar, uCarInv; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[8]; uniform vec3 uPoolC[8]; uniform float uWet; uniform vec4 uPoolAll; uniform float uNight, uCity;
 vec3 sky(vec3 d) {
     float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
     vec3 c = mix(vec3(0.52, 0.235, 0.165), vec3(0.135, 0.115, 0.235), smoothstep(0.0, 0.20, h)); c = mix(c, vec3(0.035, 0.05, 0.13), smoothstep(0.12, 0.75, h));
-    c += vec3(0.95, 0.36, 0.10) * pow(s, 7.0) * exp(-h * 6.0) * 0.8 + vec3(1.0, 0.6, 0.3) * pow(s, 60.0) * exp(-h * 9.0) * 0.6; return c; }
+    c += vec3(0.95, 0.36, 0.10) * pow(s, 7.0) * exp(-h * 6.0) * 0.8 + vec3(1.0, 0.6, 0.3) * pow(s, 60.0) * exp(-h * 9.0) * 0.6;
+    vec3 n = mix(vec3(0.050, 0.046, 0.105), vec3(0.009, 0.013, 0.040), smoothstep(0.0, 0.45, h)) + mix(vec3(0.030, 0.014, 0.030), vec3(0.30, 0.125, 0.10), uCity) * exp(-h * 7.0); // night, with a town's glow under it
+    return mix(c, n, uNight); }
+vec4 haze(vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; return vec4(sky(normalize(vec3(v.x, max(v.y, 0.02), v.z))) * 0.82, 1.0 - exp(-l * 0.00055 - l * l * 0.00000022)); }
 vec3 air(vec3 c, vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; float f = 1.0 - exp(-l * 0.00055 - l * l * 0.00000022); return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.02) , v.z))) * 0.82, f); }
 float lampCone(vec3 p, vec3 o, vec3 n) { vec3 d = p - o; float l = length(d); d /= l; float a = dot(d, uLampDir); float side = smoothstep(0.80, 0.985, a) + 1.5 * smoothstep(0.965, 0.998, a); float cut = 1.0 - smoothstep(-0.012, 0.035, d.y - uLampDir.y); return side * (0.15 + 0.85 * cut) * (0.25 + 0.75 * max(dot(n, -d), 0.0)) * 26.0 / (12.0 + l * l * 0.045) * smoothstep(0.2, 1.2, l) * smoothstep(220.0, 170.0, l); }
 // The car's own shadow, worked out from its shape instead of drawn into a map.
 float shade(vec3 p) { if (dot(p - uCar[3].xyz, p - uCar[3].xyz) > 60.0) return 1.0; vec3 q = (uCarInv * vec4(p, 1.0)).xyz; if (dot(q, q) > 60.0) return 1.0; float drop = max(-q.y - 0.05, 0.0);
     vec2 e = abs(q.xz - vec2(0.0, 0.05)) - vec2(0.78, 2.0); float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); return mix(0.13, 1.0, smoothstep(-0.38, 0.42 + drop * 0.6, d)); }
 vec3 light(vec3 alb, vec3 n, vec3 p, float gloss, float open) {
-    vec3 amb = mix(vec3(0.085, 0.060, 0.070), vec3(0.235, 0.215, 0.345), n.y * 0.5 + 0.5) + uFlash * 0.5; amb += vec3(0.62, 0.29, 0.13) * pow(max(dot(n, normalize(vec3(uSun.x, 0.25, uSun.z))), 0.0), 1.5) * 0.75;
-    vec3 c = alb * amb * open; vec3 far = p - uLampL; if (dot(far, uLampDir) > 0.0 && dot(far, far) < 48400.0) c += alb * vec3(1.0, 0.90, 0.72) * (lampCone(p, uLampL, n) + lampCone(p, uLampR, n)) * 0.62;
-    if (dot(far, far) < 900.0) { vec3 back = (uCar * vec4(0.0, 0.25, 2.25, 1.0)).xyz; vec3 bd = back - p; c += alb * vec3(1.0, 0.06, 0.03) * (0.05 + uBrake * 0.5) * max(dot(n, normalize(bd)), 0.0) / (0.4 + dot(bd, bd)) * step(0.0, dot(-bd, (uCar * vec4(0.0, 0.0, 1.0, 0.0)).xyz)); }
-    if (dot(p - uEye, p - uEye) < 12000.0) for (int i = 0; i < 8; ++i) { vec3 q = uPool[i].xyz - p; float d2 = dot(q, q), w = uPool[i].w; if (d2 < w * w * 36.0) { float x = 1.0 - d2 / (w * w * 36.0); c += alb * uPoolC[i] * (x * x * w * w * (0.35 + 0.65 * max(dot(n, q) / sqrt(d2), 0.0)) / (d2 + w * w * 0.45)); } } // lamps along the street
+    vec3 amb = mix(vec3(0.085, 0.060, 0.070), vec3(0.235, 0.215, 0.345), n.y * 0.5 + 0.5) + uFlash * 0.5; float low = max(dot(n, normalize(vec3(uSun.x, 0.25, uSun.z))), 0.0); amb += vec3(0.62, 0.29, 0.13) * low * sqrt(low) * 0.75; amb = mix(amb, amb * vec3(0.30, 0.34, 0.50) + vec3(0.020, 0.010, 0.016) * uCity, uNight);
+    vec3 c = alb * amb * open, far = p - uLampL; float d2 = dot(far, far), along = dot(far, uLampDir);
+    if (along > 0.0 && d2 < 48400.0 && along * along > d2 * 0.55) c += alb * vec3(1.0, 0.90, 0.72) * (d2 < 400.0 ? lampCone(p, uLampL, n) + lampCone(p, uLampR, n) : 2.0 * lampCone(p, (uLampL + uLampR) * 0.5, n)) * 0.62;
+    if (d2 < 80.0) { vec3 bd = (uCar * vec4(0.0, 0.25, 2.25, 1.0)).xyz - p; c += alb * vec3(1.0, 0.06, 0.03) * (0.05 + uBrake * 0.5) * max(dot(n, normalize(bd)), 0.0) / (0.4 + dot(bd, bd)) * step(0.0, dot(-bd, (uCar * vec4(0.0, 0.0, 1.0, 0.0)).xyz)); }
+    if (dot(p - uPoolAll.xyz, p - uPoolAll.xyz) < uPoolAll.w) for (int i = 0; i < 8; ++i) { vec3 q = uPool[i].xyz - p; float e = dot(q, q), w = uPool[i].w, x = 1.0 - e / (w * 36.0); if (x > 0.0) c += alb * uPoolC[i] * (x * x * w * (0.35 + 0.65 * max(dot(n, q) * inversesqrt(e), 0.0)) / (e + w * 0.45)); } // lamps along the street, w: size squared
     if (gloss <= 0.0) return c; vec3 v = normalize(uEye - p); float f = pow(1.0 - max(dot(n, v), 0.0), 5.0); c += sky(reflect(-v, n)) * gloss * (0.04 + 0.96 * f) * open; return c; }
 // Street lamps sliding along anything shiny
-vec3 lampShine(vec3 p, vec3 r, float sharp) { vec3 sc = vec3(0.0); for (int i = 0; i < 8; ++i) { vec3 q = uPool[i].xyz - p; float d = length(q); sc += uPoolC[i] * pow(max(dot(r, q / d), 0.0), sharp) * 6.0 / (1.0 + d * 0.22); } return sc; }
+vec3 lampShine(vec3 p, vec3 r, float sharp) { vec3 sc = vec3(0.0); for (int i = 0; i < 5; ++i) { vec3 q = uPool[i].xyz - p; float d = length(q); sc += uPoolC[i] * pow(max(dot(r, q / d), 0.0), sharp) * 6.0 / (1.0 + d * 0.22); } return sc; }
 vec3 film(vec3 c) { c *= 1.5; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
 )";
 inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & "
@@ -27,29 +31,30 @@ inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2
 inline const char* kSkyF = R"(in vec2 q; out vec4 o; uniform vec3 uF, uR, uU; uniform vec2 uTan;
 void main() { vec3 d = normalize(uF + uR * q.x * uTan.x + uU * q.y * uTan.y); vec3 c = sky(d);
     if (d.y > 0.01) { vec2 u = d.xz / (d.y + 0.12); float n = texture(uNoise, u * 0.055 + uTime * 0.0004).r * 0.6 + texture(uNoise, u * vec2(0.21, 0.13)).r * 0.4; float cl = smoothstep(0.50, 0.78, n) * smoothstep(0.0, 0.12, d.y);
-        c = mix(c, mix(vec3(0.13, 0.10, 0.17), vec3(0.95, 0.40, 0.22), pow(max(dot(d, uSun), 0.0), 3.0) * 0.8 + 0.12), cl * 0.6);
-        vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(0.8, 0.85, 1.0) * step(0.9975, h) * smoothstep(0.25, 0.7, d.y) * (1.0 - cl) * 0.5; }
+        c = mix(c, mix(vec3(0.13, 0.10, 0.17), vec3(0.95, 0.40, 0.22), pow(max(dot(d, uSun), 0.0), 3.0) * 0.8 + 0.12) * mix(1.0, 0.16, uNight), cl * 0.6);
+        vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(0.8, 0.85, 1.0) * step(0.9975, h) * smoothstep(0.25, 0.7, d.y) * (1.0 - cl) * mix(0.5, 1.1, uNight);
+        vec3 md = d - normalize(vec3(0.42, 0.40, -0.81)); float mr = length(md); c += uNight * (vec3(0.95, 0.90, 0.80) * smoothstep(0.034, 0.031, mr) * (0.75 + 0.35 * texture(uNoise, md.xy * 9.0).r) + vec3(0.10, 0.10, 0.16) * exp(-mr * 9.0)) * (1.0 - cl * 0.7); }
     float az = atan(d.x, -d.z), up = d.y; c += uFlash * (0.5 + texture(uNoise, vec2(az * 0.4, up)).r) * exp(-abs(up - 0.12) * 7.0);
     float mt = 0.155 - 0.30 * pow(abs(az + 0.95), 1.15) + 0.006 * texture(uNoise, vec2(az * 1.9, 0.3)).r; mt = min(mt, 0.118 + 0.007 * texture(uNoise, vec2(az * 3.1, 0.7)).r); // the old volcano, flat on top, a little snow left
-    if (up < mt) { float snow = smoothstep(0.004, -0.004, mt - 0.030 - up + 0.030 * (texture(uNoise, vec2(az * 4.7, 0.2)).r - 0.5) - 0.012); vec3 rock = mix(c, vec3(0.115, 0.085, 0.155), 0.62 * smoothstep(-0.02, 0.10, up) + 0.25); c = mix(rock, vec3(0.62, 0.42, 0.42), snow * 0.75); }
-    for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k), 0.75); }
+    if (up < mt) { float snow = smoothstep(0.004, -0.004, mt - 0.030 - up + 0.030 * (texture(uNoise, vec2(az * 4.7, 0.2)).r - 0.5) - 0.012); float dim = mix(1.0, 0.30, uNight); vec3 rock = mix(c, vec3(0.115, 0.085, 0.155) * dim, 0.62 * smoothstep(-0.02, 0.10, up) + 0.25); c = mix(rock, vec3(0.62, 0.42, 0.42) * dim, snow * 0.75); }
+    for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k) * mix(1.0, 0.26, uNight), 0.75); }
     o = vec4(film(c), 1.0); })";
-inline const char* kWorldV = R"(#version 330 core
-layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
-uniform mat4 uVP; uniform float uTime; uniform vec3 uGust; out vec3 p, n; out vec4 c; out vec2 u;
+inline const char* kWorldV =
+    R"(layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
+uniform mat4 uVP; uniform vec3 uGust; out vec3 p, n; out vec4 c, fog; out vec2 u;
 void main() { p = aP;
     if (aC.a > 0.35 && aC.a < 0.45 && aU.x > 0.0) { // leaves, grass and flags move in the wind, and in the draught of the car
         float t = uTime * 1.7 + aP.x * 0.11 + aP.z * 0.07; p.xz += vec2(0.8, 0.5) * aU.x * (sin(t) + 0.45 * sin(t * 2.9 + aP.x));
         vec3 q = aP - uGust; float w = exp(-dot(q, q) * 0.045); p.xz += normalize(q.xz + 0.001) * w * aU.x * 2.2; }
-    n = aN; c = vec4(aC.rgb * aC.rgb * 4.0, aC.a); u = aU; gl_Position = uVP * vec4(p, 1.0); })";
+    n = aN; c = vec4(aC.rgb * aC.rgb * 4.0, aC.a); u = aU; fog = haze(p); gl_Position = uVP * vec4(p, 1.0); })";
 // The numbers in c.a are named in shapes.hpp. On tarmac the colour carries the road's half width, how strongly its
 // lines are painted, and its type: 0 earth, 1 one lane each way, 2 an avenue.
 inline const char* kWorldF =
-    R"(in vec3 p, n; in vec4 c; in vec2 u; out vec4 o; uniform sampler2D uArt; uniform sampler2DArray uWalls;
+    R"(in vec3 p, n; in vec4 c, fog; in vec2 u; out vec4 o; uniform sampler2D uArt; uniform sampler2DArray uWalls;
 float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
     float k = c.a, gloss = 0.0, far = length(p - uEye); vec3 N = normalize(n), a = c.rgb, glow = vec3(0.0);
-    if (k > 0.85 && k < 0.95) { o = vec4(film(air(a, p)), 1.0); return; } // lit from inside
+    if (k > 0.85 && k < 0.95) { o = vec4(film(mix(a, fog.rgb, fog.a)), 1.0); return; } // lit from inside
     if (k < 0.2) { // land
         float g = texture(uNoise, p.xz * 0.11).r, f = texture(uNoise, p.xz * 0.9).g, rows = k * 10.0; a *= (0.6 + 0.8 * g) * (0.75 + 0.5 * f);
         if (rows > 0.05) { float r = abs(fract(p.y * 0.62 + g * 0.25) - 0.5) * 2.0; a = mix(a, mix(vec3(0.05, 0.035, 0.02), a * 1.25, smoothstep(0.12, 0.4, r)), rows * exp(-far * 0.006)); }
@@ -72,15 +77,15 @@ void main() {
         vec2 q = p.xz * 0.045; float a1 = texture(uNoise, q + uTime * vec2(0.010, 0.006)).r, a2 = texture(uNoise, q * 3.1 - uTime * vec2(0.016, 0.011)).r, a3 = texture(uNoise, q * 9.0 + uTime * 0.03).r;
         float calm = 1.0 / (1.0 + far * 0.012); N = normalize(vec3((a1 - 0.5) * 0.5 + (a2 - 0.5) * 0.35, 1.0, (a2 - 0.5) * 0.5 + (a3 - 0.5) * 0.4) * vec3(calm, 1.0, calm)); gloss = 1.6; glow = vec3(0.30, 0.20, 0.17) * smoothstep(0.66, 0.74, a3 * 0.5 + a2 * 0.5) * 0.35 * calm;
     } else if (k > 0.62 && k < 0.72) { // painted fronts, paving and signs
-        float layer = floor(k * 255.0 + 0.5) - 160.0; vec4 t = texture(uWalls, vec3(u, layer)); vec3 s = pow(t.rgb, vec3(2.2));
-        if (layer > 15.5) { bool tube = layer < 17.5; o = vec4(film(air(s * (tube ? 0.25 + 3.2 * t.a : 0.75 + t.a), p)), 1.0); return; }
+        float layer = floor(k * 255.0 + 0.5) - 160.0; vec4 t = texture(uWalls, vec3(u, layer)); vec3 s = t.rgb;
+        if (layer > 15.5) { bool tube = layer < 17.5; o = vec4(film(mix(s * (tube ? 0.25 + 3.2 * t.a : 0.75 + t.a), fog.rgb, fog.a)), 1.0); return; }
         a *= s; if (layer == 13.0) { float g = texture(uNoise, p.xz * 0.013).r; gloss = 0.7 * smoothstep(0.62 - 0.4 * uWet, 0.8 - 0.4 * uWet, g) * uWet; a *= 1.0 - 0.3 * gloss; }
         else if (t.a > 0.02) { vec2 cell = floor(u * 4.0); float h = hash(cell + layer), far2 = smoothstep(0.5, 1.6, max(fwidth(u.x), fwidth(u.y)) * 4.0);
             float on = mix(step(0.56, h), 0.42, far2); if (layer == 7.0) on = 1.0; vec3 tone = mix(vec3(1.0, 0.62, 0.28), vec3(0.72, 0.85, 1.0), step(0.86, h)); tone = mix(tone, vec3(0.45, 0.85, 1.0), step(0.96, h));
-            float room = 0.75 + 0.5 * fract(u.y * 4.0); glow = tone * on * t.a * room * (0.55 + 0.7 * fract(h * 37.0)); gloss = t.a * 0.9; a *= 1.0 - 0.6 * t.a; }
-    } else if (k > 0.55 && k < 0.62) { a = pow(texture(uArt, u).rgb, vec3(2.2)) * 1.5; glow = a * 0.3; }
+            float room = 0.75 + 0.5 * fract(u.y * 4.0); glow = tone * tone * on * t.a * room * (0.30 + 0.45 * fract(h * 37.0)) * (0.7 + 0.6 * s); gloss = t.a * 0.9; a *= 1.0 - 0.6 * t.a; }
+    } else if (k > 0.55 && k < 0.62) { a = texture(uArt, u).rgb * 1.5; glow = a * 0.3; }
     else if (k > 0.45 && k < 0.55) gloss = 0.45;
-    vec3 l = light(a, N, p, gloss, shade(p)) + glow; o = vec4(film(air(l, p)), 1.0); })";
+    vec3 l = light(a, N, p, gloss, shade(p)) + glow; o = vec4(film(mix(l, fog.rgb, fog.a)), 1.0); })";
 inline const char* kCarV =
     "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 "
     "aC; layout(location=3) in vec2 aU;\nuniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; out vec2 uv; void "
@@ -97,7 +102,7 @@ void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on),
     if (k < 0.1) { // the painted body
         float dz = min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), arch = length(vec2(dz, q.y - uAxle.z)); if (abs(q.x) > 0.58 && arch < 0.385) discard; if (!gl_FrontFacing) { o = vec4(film(air(vec3(0.004), p)), 1.0); return; }
         float u = (q.z + 2.2) / 4.4; vec3 sideC = texture(uArt, vec2(q.x < 0.0 ? u : 1.0 - u, (q.x < 0.0 ? 0.0 : 0.25) + (1.0 - y / 1.1) * 0.25)).rgb, topC = texture(uArt, vec2(u, 0.5 + (q.x + 0.9625) / 1.925 * 0.4375)).rgb;
-        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); a = repaint(pow(a, vec3(2.2))); gloss = 0.9; bool flank = abs(O.x) > 0.45;
+        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); a = repaint(a); gloss = 0.9; bool flank = abs(O.x) > 0.45;
         a *= 1.0 - 0.85 * smoothstep(0.405, 0.385, arch) * step(0.55, abs(q.x)); // arch lip
         if (flank && y < 0.86) { float cut = line(q.z + 0.60 + (y - 0.5) * 0.12, 0.004) + line(q.z - 0.66, 0.004) + line(y - 0.235, 0.004) * step(-0.62, q.z) * step(q.z, 0.66); a *= 1.0 - 0.8 * min(cut, 1.0);
             vec2 h = abs(vec2(q.z - 0.50, y - 0.735)) - vec2(0.065, 0.010); float hd = length(max(h, 0.0)); a = mix(a, vec3(0.012), smoothstep(0.012, 0.006, hd));
@@ -112,13 +117,13 @@ void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on),
     else if (k > 0.45 && k < 0.55 && uFast > 0.5) { float r = length(q.yz), t = atan(q.z, q.y); a *= 0.55 + 0.35 * sin(r * 95.0) * 0.3 + 0.25 * texture(uNoise, vec2(r * 2.3, t * 0.03)).r; gloss = 0.35; if (!gl_FrontFacing) a *= 0.3; }
     else { if (k < 0.3) { gloss = 1.0; // glass: seats and a wheel as shadows inside, a painted band on the screen
             float seat = smoothstep(0.04, 0.0, abs(abs(q.x) - 0.34) - 0.15) * smoothstep(1.09, 1.05, y) * step(0.1, q.z) * step(q.z, 0.75); a = vec3(0.014, 0.016, 0.024) + vec3(0.030, 0.020, 0.024) * seat; if (y > 1.165 && q.z < 0.0) { a = vec3(0.03, 0.24, 0.25); gloss = 0.5; } }
-        else if (k > 0.62 && k < 0.72) { a *= pow(texture(uWalls, vec3(uv, floor(k * 255.0 + 0.5) - 160.0)).rgb, vec3(2.2)); glow = a * 0.12; gloss = 0.5; }
+        else if (k > 0.62 && k < 0.72) { a *= texture(uWalls, vec3(uv, floor(k * 255.0 + 0.5) - 160.0)).rgb; glow = a * 0.12; gloss = 0.5; }
         else if (k > 0.95) gloss = 0.75; else if (k > 0.45 && k < 0.6) gloss = 0.55; }
     float under = smoothstep(-0.55, 0.05, q.y); vec3 l = light(a, N, p, 0.0, mix(0.35, 1.0, under)); float f = pow(1.0 - max(dot(N, v), 0.0), 5.0); vec3 r = reflect(-v, N);
     if (gloss > 0.0) { vec3 env = mix(vec3(0.028, 0.024, 0.032), sky(normalize(vec3(r.x, max(r.y, 0.0), r.z))), smoothstep(-0.10, 0.06, r.y)); vec3 tint = k > 0.95 ? a * 3.0 : vec3(1.0); l += env * tint * gloss * (0.075 + 0.925 * f) * (k > 0.95 ? 3.2 : 1.35);
         l += lampShine(p, r, 60.0) * gloss * 0.55;
-        vec3 h = normalize(v + normalize(vec3(uSun.x, 0.12, uSun.z))); l += vec3(1.0, 0.5, 0.25) * smoothstep(0.55, 0.75, pow(max(dot(N, h), 0.0), 60.0)) * gloss * 0.55; }
-    l += vec3(0.42, 0.24, 0.30) * pow(1.0 - max(dot(N, v), 0.0), 3.0) * 0.16 * under; // a drawn rim of light
+        vec3 h = normalize(v + normalize(vec3(uSun.x, 0.12, uSun.z))); l += vec3(1.0, 0.5, 0.25) * (1.0 - uNight) * smoothstep(0.55, 0.75, pow(max(dot(N, h), 0.0), 60.0)) * gloss * 0.55; }
+    l += mix(vec3(0.42, 0.24, 0.30), vec3(0.20, 0.22, 0.42), uNight) * pow(1.0 - max(dot(N, v), 0.0), 3.0) * 0.16 * under; // a drawn rim of light
     o = vec4(film(air(l + glow, p)), 1.0); })";
 // Marks and smoke. Smoke covers a lot of screen, so its light is worked out at the corners only.
 inline const char* kFxV =

@@ -48,5 +48,15 @@ your own ghost on every route, new events, weather and rivals each night.
 - `build/listen out.wav` renders the sound of a scripted drive. `build/usiku --shot f.ppm 6 --demo` takes a picture and
   `--bench 9` times frames, both without a window when `SDL_VIDEODRIVER=offscreen`.
 
+## How the land gets on screen
+- `World` (no graphics) knows heights, roads, water and where everything stands. `buildTile` turns one 140 m square of it
+  into shapes on a worker thread. `Tiles` keeps full squares near the car, simpler ones to 700 m, and the whole horizon.
+- Building fronts are painted in code into one texture with layers. Window glass is marked in the paint, so any window can
+  be lit.
+- `Canvas` draws the picture smaller than the screen when the graphics card needs it, by its own timing. Text and map are
+  drawn after, at full sharpness.
+- `Game` runs an evening without graphics. `race_check` puts a computer driver in the player's seat for every event, so a
+  race that cannot be finished never ships.
+
 ## Budget
 HD Graphics 4000, two cores, 1366x768, 60 frames a second: 16.7 ms a frame.

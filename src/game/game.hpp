@@ -29,6 +29,11 @@ public:
     int levelBefore = 1;
     bool best = false;
     float gas = 0, brake = 0, time = 0;
+    /// 0 just after sunset, 1 deep night, back towards 0 before dawn; one round takes 40 minutes.
+    float night() const {
+        const float t = std::fmod(time + 200, 2400.f) / 2400;
+        return smooth(0, .22f, t) * smooth(1, .82f, t);
+    }
     V3 startOf(const Event& e) const;
     std::vector<Car*> cars();
     static constexpr float kStep = 1 / 400.f;

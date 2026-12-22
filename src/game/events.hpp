@@ -13,6 +13,8 @@ struct Event {
 };
 const std::vector<Event>& events();
 const char* kindName(Kind k);
+/// The start line sits this many samples along a route, so the grid fits behind it.
+constexpr int kStartLine = 22;
 /// The line a race follows, by the shortest roads between its places.
 Route raceRoute(const World& w, const Event& e);
 /// Seconds a driver daring `push` of the grip needs for a route, from its bends alone.

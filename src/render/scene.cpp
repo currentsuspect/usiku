@@ -47,7 +47,7 @@ Quality quality(int level) {
     if (level == 0)
         q = {0, {150, 500, 2600, 60}};
     else if (level == 1)
-        q = {2, {190, 700, 3600, 90}};
+        q = {0, {190, 700, 3600, 90}};
     return q;
 }
 Pictures paintPictures(const char* fontFile) {
@@ -58,10 +58,11 @@ Pictures paintPictures(const char* fontFile) {
     p.livery = cars.get();
     return p;
 }
-Scene::Scene(const World& world, const Pictures& pictures)
-    : tiles(world), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
-      land{program(kWorldV, std::string(kCommon) + kWorldF)}, car{program(kCarV, std::string(kCommon) + kCarF)},
-      fx{program(std::string(kCommon) + kFxV, kFxF)} {
+Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
+    : tiles(world), canvas(q.samples, 13.4f), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
+      land{program(std::string(kCommon) + kWorldV, std::string(kCommon) + kWorldF)},
+      car{program(kCarV, std::string(kCommon) + kCarF)}, fx{program(std::string(kCommon) + kFxV, kFxF)} {
+    tiles.reach = q.reach;
     textures(pictures);
     const CarSpec s;
     body = upload(carBody());
@@ -88,13 +89,13 @@ void Scene::textures(const Pictures& p) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, art);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kArt, kArt, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.livery.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, kArt, kArt, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.livery.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D_ARRAY, walls);
-    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, face::kSize, face::kSize, face::Count, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                 p.fronts.data());
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8, face::kSize, face::kSize, face::Count, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, p.fronts.data());
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glActiveTexture(GL_TEXTURE0);
@@ -118,6 +119,9 @@ void Scene::draw(const Moment& now, int width, int height) {
     const V3 place = w.biome(me.p.x, me.p.z);
     wet += (mix(.55f, 1.f, place.x) * (1 - place.y) - wet) * (t < .5f ? 1 : 1 - std::exp(-dt * .5f));
 
+    const float middleOfTown = smooth(2600, 500, std::hypot(v.eye.x, v.eye.z)),
+                oldTown = smooth(1600, 300, std::hypot(v.eye.x - 3850, v.eye.z - 920));
+    city += (std::max(middleOfTown, oldTown * .7f) - city) * (t < .5f ? 1 : 1 - std::exp(-dt * .7f));
     // The eight lamps nearest to the car light things properly; the rest only glow.
     flames.clear();
     for (V3 f : tiles.fires)
@@ -142,19 +146,29 @@ void Scene::draw(const Moment& now, int width, int height) {
         for (const Lamp& l : flames)
             offer(l);
         for (int i = 0; i < 8; ++i) {
-            pool[i][3] = .01f;
+            pool[i][3] = .0001f;
             pool[i][1] = -9999;
             if (const Lamp* l = best[i].second) {
                 const float fade = smooth(130, 95, best[i].first) * flicker(*l, t);
                 pool[i][0] = l->p.x;
                 pool[i][1] = l->p.y;
                 pool[i][2] = l->p.z;
-                pool[i][3] = l->size;
+                pool[i][3] = l->size * l->size;
                 for (int k = 0; k < 3; ++k)
-                    poolC[i][k] = l->c[k] * fade * 1.05f;
+                    poolC[i][k] = l->c[k] * fade * (1.05f + .55f * now.night);
             }
         }
     }
+    // One ball round everything the eight lamps can reach, so most of the picture need not ask about them
+    V3 middle;
+    float lit = 0, reach = 0;
+    for (auto& q : pool)
+        if (q[1] > -9000)
+            middle += V3{q[0], q[1], q[2]}, ++lit;
+    middle = lit > 0 ? middle * (1 / lit) : V3{};
+    for (auto& q : pool)
+        if (q[1] > -9000)
+            reach = std::max(reach, len(V3{q[0], q[1], q[2]} - middle) + 6 * std::sqrt(q[3]));
     const M4 mine = basis(me.r, me.u, -me.f, me.p);
     M4 inverse;
     {
@@ -180,12 +194,15 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform3f(p["uLampDir"], beam.x, beam.y, beam.z);
         glUniform1f(p["uBrake"], now.brakes[0]);
         glUniform1f(p["uWet"], wet);
+        glUniform1f(p["uNight"], now.night);
+        glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
         glUniform3f(p["uGust"], me.p.x, me.p.y, me.p.z);
+        glUniform4f(p["uPoolAll"], middle.x, middle.y, middle.z, reach * reach);
         glUniform4fv(p["uPool"], 8, pool[0]);
         glUniform3fv(p["uPoolC"], 8, poolC[0]);
     };
-    glViewport(0, 0, width, height);
+    canvas.open(width, height);
     glDepthMask(GL_TRUE);
     glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
@@ -264,6 +281,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         stream.draw();
     }
     glDepthMask(GL_TRUE);
+    canvas.close();
     triangles = tiles.triangles;
 }
 void Scene::drawCars(const Moment& now) {

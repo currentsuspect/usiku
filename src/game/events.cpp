@@ -151,6 +151,31 @@ const char* kindName(Kind k) {
     static const char* n[] = {"Circuit", "Sprint", "Duel", "Drift", "Against the clock"};
     return n[int(k)];
 }
+/// Moves the beginning of a route to where the grid and the first hundred metres are straightest.
+static Route startOnStraight(Route r) {
+    constexpr int kBefore = kStartLine, kAfter = 40;
+    const int n = int(r.p.size()), last = r.loop ? n : std::min(n - 200, 160); // a sprint may only lose a little
+    int best = 0;
+    float least = 1e9f;
+    for (int from = 0; from < last; ++from) {
+        float bend = 0;
+        for (int i = 0; i < kBefore + kAfter; ++i)
+            bend += std::fabs(r.at(from + i).curve);
+        bend += r.loop ? 0 : float(from) * .0004f; // given the choice, start where the race says it does
+        if (bend < least - 1e-4f) {
+            least = bend;
+            best = from;
+        }
+    }
+    if (r.loop) {
+        std::rotate(r.p.begin(), r.p.begin() + best, r.p.end());
+        std::rotate(r.half.begin(), r.half.begin() + best, r.half.end());
+    } else {
+        r.p.erase(r.p.begin(), r.p.begin() + best);
+        r.half.erase(r.half.begin(), r.half.begin() + best);
+    }
+    return r;
+}
 Route raceRoute(const World& w, const Event& e) {
     std::vector<Spot> at, all;
     for (auto& [x, z] : e.stops)
@@ -163,7 +188,7 @@ Route raceRoute(const World& w, const Event& e) {
         const int n = int(r.p.size());
         for (int i = 0; i < n; ++i)
             all.push_back({at[0].road, (at[0].i + i) % n, 0});
-        return Route(w, all, true);
+        return startOnStraight(Route(w, all, true));
     }
     const bool closed = e.kind == Kind::Circuit;
     for (size_t k = 0; k + 1 < at.size() + (closed ? 1 : 0); ++k) {
@@ -199,7 +224,7 @@ Route raceRoute(const World& w, const Event& e) {
             cut = true;
         }
     }
-    return Route(w, all, closed);
+    return startOnStraight(Route(w, all, closed));
 }
 float pace(const Route& r, float push, int laps) {
     const int n = int(r.p.size());

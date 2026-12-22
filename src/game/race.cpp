@@ -1,6 +1,5 @@
 #include "game/race.hpp"
 namespace {
-constexpr int kLine = 14; // the start line sits this many samples along, so the grid fits behind it
 const char* kNames[] = {"Wanjiku", "Baraka", "Otieno", "Zawadi", "Juma",
                         "Achieng", "Kamau",  "Neema",  "Farouk", "Atieno"};
 } // namespace
@@ -12,8 +11,8 @@ Race::Race(const World& world, const Event& e, Car& player) : event(e), route(ra
         seed = seed * 31 + unsigned(*c);
     // Two by two behind the line, the player last: places have to be earned
     auto stand = [&](Car& c, int slot, float& lane) {
-        const RoadPoint& q = route.at(kLine - 3 - slot * 3);
-        lane = std::min(route.width(kLine) * .5f, 2.4f) * (slot & 1 ? 1.f : -1.f);
+        const RoadPoint& q = route.at(kStartLine - 3 - slot * 3);
+        lane = std::min(route.width(kStartLine) * .5f, 2.4f) * (slot & 1 ? 1.f : -1.f);
         c.place(world, q.p + q.right * lane, q.dir);
     };
     float lane = 0;
@@ -33,8 +32,8 @@ Race::Race(const World& world, const Event& e, Car& player) : event(e), route(ra
     stand(player, e.rivals, lane);
     all.resize(rivals.size() + 1);
     for (size_t k = 0; k < all.size(); ++k) {
-        all[k].at = kLine - 3 - int(k ? k - 1 : rivals.size()) * 3;
-        all[k].done = float(all[k].at - kLine);
+        all[k].at = kStartLine - 3 - int(k ? k - 1 : rivals.size()) * 3;
+        all[k].done = float(all[k].at - kStartLine);
         if (route.loop && all[k].at < 0)
             all[k].at += int(route.p.size());
     }

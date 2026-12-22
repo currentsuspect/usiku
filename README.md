@@ -3,9 +3,16 @@
 A night racing game set in East Africa. Drive a rear-wheel-drive coupe that slides like a real car, on a keyboard,
 through streets, highlands, desert and coast drawn in our own painted style. The name is a working title.
 
-**Early.** You can drive; there is no career yet. See [DESIGN.md](DESIGN.md) for where it is going.
+**Early, but it is a game.** Twelve kilometres of land to drive in, thirteen races against rivals who are driving real
+cars too, money, a garage, and a night that goes on around you. See [DESIGN.md](DESIGN.md) for where it is going.
 
-![First drive](first-drive.png)
+![On the grid downtown](docs/grid.jpg)
+
+- **Jiji**, the city: avenues, towers, shops, neon, matatus, lorries, motorbikes and tuk-tuks that keep left and hoot
+- **Mji Mkongwe**, a coral-stone town by the sea
+- **Majani**, the tea highlands, and the road down the wall of the Rift
+- **Jangwa and Chumvi**, desert and salt pan
+- Rivers you can drive through, and tracks that go up a volcano
 
 ## Build
 Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
@@ -14,12 +21,17 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
     cmake --build build
     ./build/usiku
 
-Arrow keys or WASD to drive, space for the handbrake, C for the camera, R to reset.
+Arrow keys or WASD to drive, space for the handbrake, C for the camera, R to be put back on the road, Enter at a pair of
+violet flares to race, Esc for the menu.
+
+    ctest --test-dir build        # drives, crashes, races and measures without a window
 
 ## It has to run on your PC
 The game is built and measured on a 2013 laptop with integrated graphics (Intel HD 4000), aiming for 60 pictures a
-second there. If it is slow on yours, that is a bug: open an issue with your graphics card's name.
+second there. The picture times your graphics card and adjusts its own sharpness to stay there, while words and the map stay sharp.
+If it is slow on yours, that is a bug: open an issue with your graphics card's name.
 
 ## Licence
 The code is [GPL-3.0](LICENSE). The Archivo typeface is under the [Open Font License](assets/OFL.txt).
-`libs/aestra-sound` is shared with the Aestra music software by the same author.
+The Aestra mark in `assets/aestra-mark.svg` belongs to Aestra Studios and is not under the GPL; replace it in your own
+versions. `libs/aestra-sound` is shared with the Aestra music software by the same author.

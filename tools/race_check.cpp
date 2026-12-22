@@ -42,6 +42,10 @@ Report run(const World& w, const Event& e) {
     for (size_t k = 0; k < r.all.size(); ++k) {
         const Car& c = k ? r.rivals[k - 1]->car : me;
         need(w.ground(c.pos.x, c.pos.z).road, "someone starts off the road");
+        need(dot(c.fwd(), r.route.at(kStartLine + 20).dir) > .93f,
+             "someone on the grid does not face the way they will go");
+        for (size_t j = 0; j < k; ++j)
+            need(len(c.pos - (j ? r.rivals[j - 1]->car : me).pos) > 4.5f, "two cars start on top of each other");
     }
     int backs = 0;
     Hands h;

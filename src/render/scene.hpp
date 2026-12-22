@@ -1,4 +1,5 @@
 #pragma once
+#include "render/canvas.hpp"
 #include "render/effects.hpp"
 #include "render/tiles.hpp"
 #include "sim/traffic.hpp"
@@ -17,8 +18,8 @@ struct Beacon {             // a light the game puts in the world: race gates, r
 /// One moment of the game, ready to be drawn.
 struct Moment {
     View view;
-    float time = 0;
-    std::vector<Pose> cars; // the player first
+    float time = 0, night = 0; // night: 0 just after sunset, 1 the middle of it
+    std::vector<Pose> cars;    // the player first
     std::vector<float> hues, brakes;
     const Traffic* traffic = nullptr;
     std::vector<Beacon> beacons;
@@ -31,10 +32,11 @@ struct Pictures {
 Pictures paintPictures(const char* fontFile);
 class Scene {
 public:
-    Scene(const World& world, const Pictures& pictures);
+    Scene(const World& world, const Pictures& pictures, const Quality& quality);
     void draw(const Moment& now, int width, int height);
     Tiles tiles;
     Effects effects;
+    Canvas canvas;
     int triangles = 0;
 
 private:
@@ -45,7 +47,7 @@ private:
     Stream<FxV> stream;
     Shape living;
     std::vector<Lamp> flames;
-    float flashIn = 14, flashAge = 9, flashSize = 0, last = 0, wet = 0;
+    float flashIn = 14, flashAge = 9, flashSize = 0, last = 0, wet = 0, city = 0;
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
     void drawTraffic(const Moment& now);
