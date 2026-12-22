@@ -20,7 +20,8 @@ vec3 light(vec3 alb, vec3 n, vec3 p, float gloss, float open) {
     if (gloss <= 0.0) return c; vec3 v = normalize(uEye - p); float f = pow(1.0 - max(dot(n, v), 0.0), 5.0); c += sky(reflect(-v, n)) * gloss * (0.04 + 0.96 * f) * open; return c; }
 vec3 film(vec3 c) { c *= 1.5; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
 )";
-inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0; gl_Position = vec4(q, 0.99999, 1.0); }";
+inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & "
+                           "2) * 2.0 - 1.0; gl_Position = vec4(q, 0.99999, 1.0); }";
 inline const char* kSkyF = R"(in vec2 q; out vec4 o; uniform vec3 uF, uR, uU; uniform vec2 uTan;
 void main() { vec3 d = normalize(uF + uR * q.x * uTan.x + uU * q.y * uTan.y); vec3 c = sky(d);
     if (d.y > 0.01) { vec2 u = d.xz / (d.y + 0.12); float n = texture(uNoise, u * 0.055 + uTime * 0.0004).r * 0.6 + texture(uNoise, u * vec2(0.21, 0.13)).r * 0.4; float cl = smoothstep(0.50, 0.78, n) * smoothstep(0.0, 0.12, d.y);
@@ -31,7 +32,13 @@ void main() { vec3 d = normalize(uF + uR * q.x * uTan.x + uU * q.y * uTan.y); ve
     if (up < mt) { float snow = smoothstep(0.004, -0.004, mt - 0.030 - up + 0.030 * (texture(uNoise, vec2(az * 4.7, 0.2)).r - 0.5) - 0.012); vec3 rock = mix(c, vec3(0.115, 0.085, 0.155), 0.62 * smoothstep(-0.02, 0.10, up) + 0.25); c = mix(rock, vec3(0.62, 0.42, 0.42), snow * 0.75); }
     for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k), 0.75); }
     o = vec4(film(c), 1.0); })";
-inline const char* kWorldV = "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;\nuniform mat4 uVP; uniform float uTime; uniform vec3 uGust; out vec3 p, n; out vec4 c; out vec2 u; void main(){ p = aP; if (aC.a > 0.35 && aC.a < 0.45 && aU.x > 0.0) { float t = uTime * 1.7 + aP.x * 0.11 + aP.z * 0.07; p.xz += vec2(0.8, 0.5) * aU.x * (sin(t) + 0.45 * sin(t * 2.9 + aP.x)); vec3 q = aP - uGust; float w = exp(-dot(q, q) * 0.045); p.xz += normalize(q.xz + 0.001) * w * aU.x * 2.2; } n = aN; c = aC; u = aU; gl_Position = uVP * vec4(p, 1.0); }";
+inline const char* kWorldV =
+    "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; "
+    "layout(location=3) in vec2 aU;\nuniform mat4 uVP; uniform float uTime; uniform vec3 uGust; out vec3 p, n; out "
+    "vec4 c; out vec2 u; void main(){ p = aP; if (aC.a > 0.35 && aC.a < 0.45 && aU.x > 0.0) { float t = uTime * 1.7 + "
+    "aP.x * 0.11 + aP.z * 0.07; p.xz += vec2(0.8, 0.5) * aU.x * (sin(t) + 0.45 * sin(t * 2.9 + aP.x)); vec3 q = aP - "
+    "uGust; float w = exp(-dot(q, q) * 0.045); p.xz += normalize(q.xz + 0.001) * w * aU.x * 2.2; } n = aN; c = aC; u = "
+    "aU; gl_Position = uVP * vec4(p, 1.0); }";
 // aC.a says what it is: 0 land, 0.4 plain, 1 road
 inline const char* kWorldF = R"(in vec3 p, n; in vec4 c; in vec2 u; out vec4 o; uniform sampler2D uArt;
 void main() { vec3 N = normalize(n), a = c.rgb; float gloss = 0.0; if (c.a > 0.85 && c.a < 0.95) { o = vec4(film(air(a, p)), 1.0); return; } float far = length(p - uEye);
@@ -46,9 +53,14 @@ void main() { vec3 N = normalize(n), a = c.rgb; float gloss = 0.0; if (c.a > 0.8
     else if (c.a < 0.2) { float g = texture(uNoise, p.xz * 0.11).r, f = texture(uNoise, p.xz * 0.9).g; float rows = c.a * 10.0; a *= (0.6 + 0.8 * g) * (0.75 + 0.5 * f);
         if (rows > 0.05) { float r = abs(fract(p.y * 0.62 + g * 0.25) - 0.5) * 2.0; a = mix(a, mix(vec3(0.05, 0.035, 0.02), a * 1.25, smoothstep(0.12, 0.4, r)), rows * exp(-far * 0.006)); } }
     float s = shade(p); vec3 l = light(a, N, p, gloss, s); if (c.a > 0.55 && c.a < 0.65) l += a * 0.30; o = vec4(film(air(l, p)), 1.0); })";
-inline const char* kCarV = "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC;\nuniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; void main(){ q = aP; on = aN; p = (uM * vec4(aP, 1.0)).xyz; n = mat3(uM) * aN; c = aC; gl_Position = uVP * vec4(p, 1.0); }";
-// aC.a: 0 painted body, 0.25 glass, 0.4 plain, 0.5 plain and glossy (or a wheel at speed, when uFast is 1), 0.75 matt, 0.9 lit from inside, 1 metal
-inline const char* kCarF = R"(in vec3 p, n, q, on; in vec4 c; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast; uniform sampler2D uArt;
+inline const char* kCarV =
+    "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 "
+    "aC;\nuniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; void main(){ q = aP; on = aN; p = (uM * vec4(aP, "
+    "1.0)).xyz; n = mat3(uM) * aN; c = aC; gl_Position = uVP * vec4(p, 1.0); }";
+// aC.a: 0 painted body, 0.25 glass, 0.4 plain, 0.5 plain and glossy (or a wheel at speed, when uFast is 1), 0.75 matt,
+// 0.9 lit from inside, 1 metal
+inline const char* kCarF =
+    R"(in vec3 p, n, q, on; in vec4 c; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast; uniform sampler2D uArt;
 float line(float d, float w) { float f = fwidth(d) + 0.0015; return smoothstep(w + f, w - f * 0.3, abs(d)); }
 void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
     if (k > 0.85 && k < 0.95) { o = vec4(film(air(a * (a.r > a.g * 4.0 ? 0.4 + 1.6 * uLit : 1.0), p)), 1.0); return; }
@@ -78,7 +90,8 @@ void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on),
     l += vec3(0.42, 0.24, 0.30) * pow(1.0 - max(dot(N, v), 0.0), 3.0) * 0.16 * under; // a drawn rim of light
     o = vec4(film(air(l + glow, p)), 1.0); })";
 // Marks and smoke. Smoke covers a lot of screen, so its light is worked out at the corners only.
-inline const char* kFxV = R"(layout(location=0) in vec3 aP; layout(location=1) in vec4 aC; layout(location=2) in vec2 aU;
+inline const char* kFxV =
+    R"(layout(location=0) in vec3 aP; layout(location=1) in vec4 aC; layout(location=2) in vec2 aU;
 uniform mat4 uVP; uniform float uSoft; out vec3 p, l; out vec4 c; out vec2 u;
 void main() { p = aP; c = aC; u = aU; vec3 q = vec3(0.010); if (uSoft > 0.5) { q = light(vec3(0.62), vec3(0.0, 1.0, 0.0), p, 0.0, 1.0); vec3 back = (uCar * vec4(0.0, 0.2, 2.3, 1.0)).xyz - p; q = (q + vec3(1.0, 0.08, 0.04) * (0.04 + 0.35 * uBrake) / (0.6 + dot(back, back))) * c.b; }
     l = film(air(q, p)); gl_Position = uVP * vec4(aP, 1.0); })";
@@ -88,5 +101,9 @@ void main() { if (uSoft > 1.5) { float d = length(u); if (d > 1.0) discard; floa
     if (uSoft < 0.5) { o = vec4(l, c.a * smoothstep(1.0, 0.55, abs(u.x)) * (0.55 + 0.6 * texture(uNoise, p.xz * 1.7).g)); return; }
     float r = length(u); if (r > 1.35) discard; float g = texture(uNoise, u * 0.13 + c.rg).r - 0.5, e = r + g * 0.95; // drawn smoke: a clean edge, one shadow shape, fading by breaking up
     float w = fwidth(e) + 0.05, body = smoothstep(0.78 + w, 0.78 - w, e); float lit = smoothstep(-0.10, 0.10, u.y * 0.55 - u.x * 0.25 + g * 1.3 + 0.10); o = vec4(l * mix(vec3(0.50, 0.42, 0.62), vec3(1.10, 1.02, 0.98), lit), body * c.a * mix(0.75, 1.0, lit)); })";
-inline const char* kHudV = "#version 330 core\nlayout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; uniform vec2 uSize; out vec2 u; out vec4 c; void main(){ u = aU; c = aC; gl_Position = vec4(aP / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); }";
-inline const char* kHudF = "#version 330 core\nin vec2 u; in vec4 c; out vec4 o; uniform sampler2D uFont; void main(){ o = vec4(c.rgb, c.a * (u.x < 0.0 ? 1.0 : texture(uFont, u).r)); }";
+inline const char* kHudV =
+    "#version 330 core\nlayout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; "
+    "uniform vec2 uSize; out vec2 u; out vec4 c; void main(){ u = aU; c = aC; gl_Position = vec4(aP / uSize * "
+    "vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); }";
+inline const char* kHudF = "#version 330 core\nin vec2 u; in vec4 c; out vec4 o; uniform sampler2D uFont; void main(){ "
+                           "o = vec4(c.rgb, c.a * (u.x < 0.0 ? 1.0 : texture(uFont, u).r)); }";
