@@ -6,10 +6,11 @@
 #include <cstdio>
 #include <vector>
 int main(int argc, char** argv) {
-    Track T;
+    static World world;
     Car c;
     Hands h;
-    c.place(T, 10);
+    const RoadPoint& start = world.at({world.roadNamed("Majani Loop"), 10, 0});
+    c.place(world, start.p, start.dir);
     CarSound s(48000);
     Hear e;
     constexpr float dt = 1 / 400.f;
@@ -43,7 +44,7 @@ int main(int argc, char** argv) {
             ms = pk = 0;
             n = 0;
         }
-        c.step(T, h(plan[m].k, c, dt), dt);
+        c.step(world, h(plan[m].k, c, dt), dt);
         e.from(c, h.gas);
         const auto a = std::chrono::steady_clock::now();
         s.render(e, buf.data(), 120);

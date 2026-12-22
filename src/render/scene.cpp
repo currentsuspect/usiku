@@ -1,0 +1,468 @@
+#include "render/scene.hpp"
+
+#include "render/art.hpp"
+#include "render/carshape.hpp"
+#include "render/crowd.hpp"
+#include "render/facades.hpp"
+#include "render/shaders.hpp"
+
+#include <future>
+namespace {
+const V3 kSun = norm({-.55f, .015f, -.83f});
+constexpr float kFire = 2.2f; // the size that marks a lamp as a flickering fire
+float flicker(const Lamp& l, float t) {
+    return l.size == kFire ? .72f + .28f * std::sin(t * 13 + l.p.x) * std::sin(t * 7.1f) : 1;
+}
+const float kQuad[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+std::vector<unsigned char> noisePicture() { // two channels: a soft one and a fine one, both tile
+    std::vector<unsigned char> px(256 * 256 * 2);
+    auto h = [](int x, int y, int s) {
+        unsigned v = unsigned(x) * 374761393u + unsigned(y) * 668265263u + unsigned(s) * 974711u;
+        v = (v ^ (v >> 13)) * 1274126177u;
+        return float((v ^ (v >> 16)) & 0xffff) / 65535;
+    };
+    auto octave = [&](float x, float y, int cells, int s) {
+        x *= float(cells);
+        y *= float(cells);
+        const int i = int(x), j = int(y);
+        float a = x - float(i), b = y - float(j);
+        a = a * a * (3 - 2 * a);
+        b = b * b * (3 - 2 * b);
+        return mix(mix(h(i % cells, j % cells, s), h((i + 1) % cells, j % cells, s), a),
+                   mix(h(i % cells, (j + 1) % cells, s), h((i + 1) % cells, (j + 1) % cells, s), a), b);
+    };
+    for (int y = 0; y < 256; ++y)
+        for (int x = 0; x < 256; ++x) {
+            const float u = float(x) / 256, v = float(y) / 256;
+            const float a = octave(u, v, 8, 1) * .5f + octave(u, v, 16, 2) * .25f + octave(u, v, 32, 3) * .15f +
+                            octave(u, v, 64, 4) * .10f;
+            px[size_t(y * 256 + x) * 2] = (unsigned char)(clamp01((a - .5f) * 1.7f + .5f) * 255);
+            px[size_t(y * 256 + x) * 2 + 1] = (unsigned char)(h(x, y, 9) * 255);
+        }
+    return px;
+}
+} // namespace
+Quality quality(int level) {
+    Quality q;
+    if (level == 0)
+        q = {0, {150, 500, 2600, 60}};
+    else if (level == 1)
+        q = {0, {190, 700, 3600, 90}};
+    return q;
+}
+Pictures paintPictures(const char* fontFile) {
+    auto cars = std::async(std::launch::async, paintArt, fontFile);
+    Pictures p;
+    p.fronts = paintFacades(fontFile);
+    p.noise = noisePicture();
+    p.livery = cars.get();
+    return p;
+}
+Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
+    : tiles(world), canvas(q.samples, 11.8f), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
+      land{program(std::string(kCommon) + kWorldV, std::string(kCommon) + kWorldF)},
+      car{program(kCarV, std::string(kCommon) + kCarF)}, fx{program(std::string(kCommon) + kFxV, kFxF)} {
+    tiles.reach = q.reach;
+    textures(pictures);
+    const CarSpec s;
+    body = upload(carBody());
+    wheels[0] = upload(carWheel(s, false));
+    wheels[1] = upload(carWheel(s, true));
+    for (int k = 0; k < kRides; ++k)
+        for (int l = 0; l < kLooks; ++l)
+            ride[k][l] = upload(vehicle(Ride(k), l));
+    alive = upload(Shape{{Vtx{}}, {0, 0, 0}});
+    stream.make(90000, {3, 4, 2});
+    glGenVertexArrays(1, &nothing);
+}
+void Scene::textures(const Pictures& p) {
+    GLuint made[3];
+    glGenTextures(3, made);
+    noise = made[0];
+    art = made[1];
+    walls = made[2];
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, noise);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, 256, 256, 0, GL_RG, GL_UNSIGNED_BYTE, p.noise.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, art);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, kArt, kArt, 0, GL_RGBA, GL_UNSIGNED_BYTE, p.livery.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, walls);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_SRGB8_ALPHA8, face::kSize, face::kSize, face::Count, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, p.fronts.data());
+    glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glActiveTexture(GL_TEXTURE0);
+}
+void Scene::draw(const Moment& now, int width, int height) {
+    const View& v = now.view;
+    const Pose& me = now.cars[0];
+    const float t = now.time, dt = std::clamp(t - last, 0.f, .1f);
+    last = t;
+    tiles.triangles = 0;
+    // Sheet lightning, far off
+    flashIn -= dt;
+    flashAge += dt;
+    if (flashIn < 0) {
+        flashSize = hash2(int(t * 10), 5);
+        flashIn = 9 + 16 * hash2(int(t * 10), 6);
+        flashAge = 0;
+    }
+    const float flash =
+        flashAge < .5f ? std::max(0.f, std::sin(flashAge * 31)) * std::exp(-flashAge * 6) * (.4f + .4f * flashSize) : 0;
+    const V3 place = w.biome(me.p.x, me.p.z);
+    wet += (mix(.55f, 1.f, place.x) * (1 - place.y) - wet) * (t < .5f ? 1 : 1 - std::exp(-dt * .5f));
+
+    const float middleOfTown = smooth(2600, 500, std::hypot(v.eye.x, v.eye.z)),
+                oldTown = smooth(1600, 300, std::hypot(v.eye.x - 3850, v.eye.z - 920));
+    city += (std::max(middleOfTown, oldTown * .7f) - city) * (t < .5f ? 1 : 1 - std::exp(-dt * .7f));
+    // The eight lamps nearest to the car light things properly; the rest only glow.
+    flames.clear();
+    for (V3 f : tiles.fires)
+        flames.push_back({f + V3{0, .45f, 0}, {1, .38f, .08f}, kFire, f.y});
+    float pool[8][4] = {}, poolC[8][3] = {};
+    {
+        std::pair<float, const Lamp*> best[8];
+        for (auto& b : best)
+            b = {1e9f, nullptr};
+        const V3 mid = me.p + v.dir * 12;
+        auto offer = [&](const Lamp& l) {
+            const float d = len(l.p - mid);
+            if (d > 130 || d >= best[7].first)
+                return;
+            int k = 7;
+            for (; k > 0 && best[k - 1].first > d; --k)
+                best[k] = best[k - 1];
+            best[k] = {d, &l};
+        };
+        for (const Lamp* l : tiles.lamps)
+            offer(*l);
+        for (const Lamp& l : flames)
+            offer(l);
+        for (int i = 0; i < 8; ++i) {
+            pool[i][3] = .0001f;
+            pool[i][1] = -9999;
+            if (const Lamp* l = best[i].second) {
+                const float fade = smooth(130, 95, best[i].first) * flicker(*l, t);
+                pool[i][0] = l->p.x;
+                pool[i][1] = l->p.y;
+                pool[i][2] = l->p.z;
+                pool[i][3] = l->size * l->size;
+                for (int k = 0; k < 3; ++k)
+                    poolC[i][k] = l->c[k] * fade * (1.05f + .55f * now.night);
+            }
+        }
+    }
+    // One ball round everything the eight lamps can reach, so most of the picture need not ask about them
+    V3 middle;
+    float lit = 0, reach = 0;
+    for (auto& q : pool)
+        if (q[1] > -9000)
+            middle += V3{q[0], q[1], q[2]}, ++lit;
+    middle = lit > 0 ? middle * (1 / lit) : V3{};
+    for (auto& q : pool)
+        if (q[1] > -9000)
+            reach = std::max(reach, len(V3{q[0], q[1], q[2]} - middle) + 6 * std::sqrt(q[3]));
+    const M4 mine = basis(me.r, me.u, -me.f, me.p);
+    M4 inverse;
+    {
+        const V3 b = -me.f;
+        inverse = {{me.r.x, me.u.x, b.x, 0, me.r.y, me.u.y, b.y, 0, me.r.z, me.u.z, b.z, 0, -dot(me.r, me.p),
+                    -dot(me.u, me.p), -dot(b, me.p), 1}};
+    }
+    const V3 beam = norm(me.f - me.u * .045f), nose = me.p + me.f * 2.05f + me.u * .11f, left = nose - me.r * .58f,
+             right = nose + me.r * .58f;
+    auto common = [&](Prog& p) {
+        glUseProgram(p.id);
+        glUniform3f(p["uEye"], v.eye.x, v.eye.y, v.eye.z);
+        glUniform3f(p["uSun"], kSun.x, kSun.y, kSun.z);
+        glUniform1f(p["uTime"], t);
+        glUniform1i(p["uNoise"], 0);
+        glUniform1i(p["uArt"], 1);
+        glUniform1i(p["uWalls"], 2);
+        glUniformMatrix4fv(p["uVP"], 1, GL_FALSE, v.vp.m);
+        glUniformMatrix4fv(p["uCar"], 1, GL_FALSE, mine.m);
+        glUniformMatrix4fv(p["uCarInv"], 1, GL_FALSE, inverse.m);
+        glUniform3f(p["uLampL"], left.x, left.y, left.z);
+        glUniform3f(p["uLampR"], right.x, right.y, right.z);
+        glUniform3f(p["uLampDir"], beam.x, beam.y, beam.z);
+        glUniform1f(p["uBrake"], now.brakes[0]);
+        glUniform1f(p["uWet"], wet);
+        glUniform1f(p["uNight"], now.night);
+        glUniform1f(p["uCity"], city);
+        glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
+        glUniform3f(p["uGust"], me.p.x, me.p.y, me.p.z);
+        glUniform4f(p["uPoolAll"], middle.x, middle.y, middle.z, reach * reach);
+        glUniform4fv(p["uPool"], 8, pool[0]);
+        glUniform3fv(p["uPoolC"], 8, poolC[0]);
+    };
+    canvas.open(width, height);
+    glDepthMask(GL_TRUE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDisable(GL_BLEND);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, noise);
+    // Cars, then the land, then the sky behind them: near things first saves the most work.
+    common(car);
+    glDisable(GL_CULL_FACE);
+    drawCars(now);
+    if (now.traffic)
+        drawTraffic(now);
+    glEnable(GL_CULL_FACE);
+    living.v.clear();
+    living.i.clear();
+    drawPeople(tiles.people, v.eye, me.p, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, living);
+    drawBirds(v.eye, t, living);
+    glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
+    glBindVertexArray(alive.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, alive.vb);
+    glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(living.v.size() * sizeof(Vtx)), living.v.data(), GL_STREAM_DRAW);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(living.i.size() * 4), living.i.data(), GL_STREAM_DRAW);
+    glDrawElements(GL_TRIANGLES, GLsizei(living.i.size()), GL_UNSIGNED_INT, nullptr);
+    tiles.triangles += int(living.i.size() / 3);
+    common(land);
+    tiles.drawClose(v);
+    tiles.draw(v);
+    common(sky);
+    glUniform3f(sky["uF"], v.dir.x, v.dir.y, v.dir.z);
+    glUniform3f(sky["uR"], v.right.x, v.right.y, v.right.z);
+    glUniform3f(sky["uU"], v.up.x, v.up.y, v.up.z);
+    glUniform2f(sky["uTan"], v.tanX, v.tanY);
+    glBindVertexArray(nothing);
+    glDisable(GL_CULL_FACE);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    // See-through things, furthest from solid first: marks on the ground, smoke, light in the air, drawn strokes
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    common(fx);
+    glUniform1f(fx["uSoft"], 0);
+    stream.v.clear();
+    effects.marks(v, stream.v);
+    auto shadow = [&](V3 o, V3 r, V3 f, float a) {
+        const V3 c[4] = {o - r - f, o + r - f, o + r + f, o - r + f};
+        for (int k : {0, 1, 2, 0, 2, 3})
+            stream.v.push_back({c[k], {0, 0, 0, a}, kQuad[k][0], 0});
+    };
+    if (now.traffic)
+        for (const Mover& m : now.traffic->all)
+            if (len(m.pos - v.eye) < 200)
+                shadow(m.pos + m.up * .05f, norm(cross(m.fwd, m.up)) * (m.half * 1.25f), m.fwd * (m.longHalf * 1.02f),
+                       m.ride == Ride::Boda ? .45f : .80f);
+    for (size_t k = 1; k < now.cars.size(); ++k)
+        if (len(now.cars[k].p - v.eye) < 200)
+            shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * 1.15f, now.cars[k].f * 2.25f, .8f);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-2, -8);
+    stream.draw();
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glUniform1f(fx["uSoft"], 1);
+    stream.v.clear();
+    effects.smoke(v, stream.v);
+    stream.draw();
+    glBlendFunc(GL_ONE, GL_ONE);
+    glUniform1f(fx["uSoft"], 2);
+    stream.v.clear();
+    lightsInTheAir(now);
+    stream.draw();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (!now.hideOwnCar) {
+        glUniform1f(fx["uSoft"], 3);
+        stream.v.clear();
+        effects.strokes(v, me, stream.v);
+        stream.draw();
+    }
+    glDepthMask(GL_TRUE);
+    canvas.close();
+    triangles = tiles.triangles;
+}
+void Scene::drawCars(const Moment& now) {
+    for (size_t n = 0; n < now.cars.size(); ++n) {
+        if (n == 0 && now.hideOwnCar)
+            continue;
+        const Pose& at = now.cars[n];
+        const Car& c = *at.car;
+        if (!now.view.sees(at.p, 3) || len(at.p - now.view.eye) > 700)
+            continue;
+        glUniform4f(car["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, 0);
+        glUniform1f(car["uHue"], now.hues[n]);
+        glUniform1f(car["uBrake"], now.brakes[n]);
+        glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(at.r, at.u, -at.f, at.p).m);
+        glUniform1f(car["uFast"], 0);
+        glBindVertexArray(body.vao);
+        glDrawElements(GL_TRIANGLES, body.n, GL_UNSIGNED_INT, nullptr);
+        tiles.triangles += body.n / 3;
+        for (int i = 0; i < 4; ++i) {
+            const Wheel& wh = c.w[i];
+            const bool front = i < 2, right = i & 1;
+            const float st = front ? c.steer : 0;
+            const V3 o = at.p + at.r * (right ? .80f : -.80f) + at.u * (c.s.hub - (c.s.rest - wh.comp)) +
+                         at.f * (front ? c.s.front : -c.s.rear);
+            const V3 f = at.f * std::cos(st) + at.r * std::sin(st), r = at.r * std::cos(st) - at.f * std::sin(st),
+                     x = right ? r : -r;
+            const V3 y = at.u * std::cos(wh.turn) + f * std::sin(wh.turn);
+            const bool fast = std::fabs(wh.spin) > 24;
+            glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(x, y, cross(x, y), o).m);
+            glUniform1f(car["uFast"], fast);
+            glBindVertexArray(wheels[fast].vao);
+            glDrawElements(GL_TRIANGLES, wheels[fast].n, GL_UNSIGNED_INT, nullptr);
+        }
+        glUniform1f(car["uFast"], 0);
+    }
+}
+void Scene::drawTraffic(const Moment& now) {
+    for (const Mover& m : now.traffic->all) {
+        if (len(m.pos - now.view.eye) > 520 || !now.view.sees(m.pos, 5))
+            continue;
+        const V3 r = norm(cross(m.fwd, m.up));
+        const float roll = m.ride == Ride::Boda ? 0 : .015f * std::sin(now.time * 6 + m.cruise * 3);
+        const float bob = .012f * std::sin(m.turn * .7f) * std::min(1.f, m.v / 8);
+        glUniformMatrix4fv(car["uM"], 1, GL_FALSE,
+                           basis(norm(r + m.up * roll), norm(m.up - r * roll), -m.fwd, m.pos + m.up * bob).m);
+        glUniform1f(car["uLit"], m.brake);
+        const Mesh& q = ride[int(m.ride)][m.look & 3];
+        glBindVertexArray(q.vao);
+        glDrawElements(GL_TRIANGLES, q.n, GL_UNSIGNED_INT, nullptr);
+        tiles.triangles += q.n / 3;
+    }
+    glUniform1f(car["uLit"], 0);
+}
+void Scene::glow(const View& v, V3 p, float size, V3 c, float heart) {
+    const V3 d = p - v.eye;
+    const float l = len(d);
+    if (l > 900 || !v.sees(p, size))
+        return;
+    const float f = std::exp(-l * .0018f);
+    p = p - d * (std::min(.6f, l * .1f) / l);
+    for (int j : {0, 1, 2, 0, 2, 3})
+        stream.v.push_back({p + v.right * (kQuad[j][0] * size) + v.up * (kQuad[j][1] * size),
+                            {c.x * f, c.y * f, c.z * f, heart},
+                            kQuad[j][0],
+                            kQuad[j][1]});
+}
+/// The long reflection a light leaves on a wet road.
+void Scene::streak(const View& v, V3 p, float ground, float width, V3 c) {
+    const V3 d{p.x - v.eye.x, 0, p.z - v.eye.z};
+    const float l = len(d);
+    if (l > 160 || l < 3 || dot(d, v.dir) < 0)
+        return;
+    const float he = std::max(.3f, v.eye.y - ground), hp = std::max(.1f, p.y - ground), k = l * he / (he + hp);
+    const V3 dn = d * (1 / l), side = {-dn.z, 0, dn.x}, m{v.eye.x + dn.x * k, 0, v.eye.z + dn.z * k};
+    if (!v.sees({m.x, ground, m.z}, 4 + k * .2f))
+        return;
+    const Ground g = w.ground(m.x, m.z);
+    if (!g.road || g.surface == Surface::Murram)
+        return;
+    const float longWay = 1.2f + k * .22f, s = .35f + .85f * wet;
+    for (int j : {0, 1, 2, 0, 2, 3}) {
+        const V3 o = side * (kQuad[j][0] * width) + dn * (kQuad[j][1] * longWay);
+        const float y = g.height + .06f - (g.normal.x * o.x + g.normal.z * o.z) / g.normal.y;
+        stream.v.push_back({{m.x + o.x, y, m.z + o.z}, {c.x * s, c.y * s, c.z * s, 0}, kQuad[j][0], kQuad[j][1]});
+    }
+}
+void Scene::lightsInTheAir(const Moment& now) {
+    const View& v = now.view;
+    const float t = now.time;
+    auto lamp = [&](const Lamp& l) {
+        const float d = len(l.p - v.eye), k = flicker(l, t);
+        if (d > 800)
+            return;
+        glow(v, l.p, l.size * .62f, V3{l.c[0] * .34f, l.c[1] * .30f, l.c[2] * .34f} * k, l.size > 4 ? 1.f : .15f);
+        streak(v, l.p, l.ground, .42f, {l.c[0] * .42f, l.c[1] * .36f, l.c[2] * .36f});
+    };
+    for (const Lamp* l : tiles.lamps)
+        lamp(*l);
+    for (const Lamp& l : flames)
+        lamp(l);
+    if (now.traffic) {
+        for (const Signal& s : tiles.signals)
+            if (len(s.p - v.eye) < 320 && dot(s.p - v.eye, s.facing) < 0) {
+                const bool go = now.traffic->green(s.junction, s.northSouth);
+                glow(v, s.p + V3{0, go ? -.3f : .3f, 0}, .75f, go ? V3{.05f, .9f, .45f} : V3{1, .10f, .04f}, 1);
+                streak(v, s.p, w.height(s.p.x, s.p.z), .4f, go ? V3{.02f, .38f, .18f} : V3{.42f, .03f, .015f});
+            }
+        for (const Mover& m : now.traffic->all) {
+            if (!v.sees(m.pos, 6))
+                continue;
+            const V3 rr = norm(cross(m.fwd, m.up));
+            const bool boda = m.ride == Ride::Boda || m.ride == Ride::TukTuk;
+            const float ahead = dot(norm(v.eye - m.pos), m.fwd), y = boda ? .80f : m.ride == Ride::Lorry ? .93f : .68f;
+            for (float e : {-1.f, 1.f}) {
+                if (boda && e > 0)
+                    continue;
+                const V3 x = rr * (boda ? 0 : e * (m.half - .3f)), up = m.up * y, on = m.fwd * (m.longHalf + .05f);
+                if (ahead > 0) {
+                    glow(v, m.pos + on + x + up, .5f + 1.5f * ahead * ahead, V3{.62f, .52f, .34f} * ahead, 1);
+                    streak(v, m.pos + on + x + up, m.pos.y, .30f, V3{.5f, .42f, .28f} * ahead);
+                } else {
+                    const float k = .25f + .55f * m.brake;
+                    glow(v, m.pos - on + x * 1.2f + up, .42f, {k, .02f, .015f}, .5f);
+                    streak(v, m.pos - on + x * 1.2f + up, m.pos.y, .22f, {k * .6f, .012f, .01f});
+                }
+            }
+        }
+    }
+    for (size_t n = now.hideOwnCar ? 1 : 0; n < now.cars.size(); ++n) {
+        const Pose& c = now.cars[n];
+        const float ahead = dot(norm(v.eye - c.p), c.f), k = .16f + .5f * now.brakes[n], much = n ? 1.8f : .8f;
+        for (float e : {-1.f, 1.f})
+            if (ahead < .2f) {
+                const V3 b = c.p - c.f * 2.24f + c.r * (e * .56f) + c.u * .24f;
+                glow(v, b, .42f, {k, .012f, .008f}, 0);
+                streak(v, b, c.p.y - .48f, .26f, {k * .5f, .01f, .006f});
+            } else {
+                const V3 b = c.p + c.f * 2.05f + c.r * (e * .60f) + c.u * .10f;
+                glow(v, b, much * ahead, {.5f, .42f, .3f}, .6f);
+                if (n)
+                    streak(v, b, c.p.y - .48f, .30f, V3{.5f, .42f, .28f} * ahead);
+            }
+    }
+    const Pose& me = now.cars[0];
+    if (const float f = effects.flame; f > 0 && !now.hideOwnCar)
+        for (float e : {-1.f, 1.f}) {
+            const V3 o = me.p - me.f * 2.32f + me.r * (e * .50f) - me.u * .19f;
+            for (int i = 0; i < 4; ++i) {
+                const float k = float(i);
+                glow(v, o - me.f * (.10f + .13f * k * f), (.17f - .028f * k) * (1 + f),
+                     V3{.9f, .50f - .10f * k, .30f - .09f * k} * f, i ? 0.f : 1.f);
+            }
+            glow(v, o, .9f, V3{.32f, .15f, .05f} * f, 0);
+        }
+    for (const Effects::Spark& q : effects.sparks)
+        if (q.age < .6f)
+            glow(v, q.p, .07f, {1 - q.age, .55f - q.age * .8f, .15f}, 1);
+    for (V3 f : tiles.fires)
+        if (len(f - v.eye) < 120)
+            for (int i = 0; i < 4; ++i) {
+                const float k = float(i), a = std::fmod(t * 1.7f + k * .25f, 1.f);
+                glow(v, f + V3{.10f * std::sin(t * 9 + k * 2), .15f + .7f * a, .08f * std::cos(t * 8 + k)},
+                     .30f * (1 - a * .7f), V3{.9f, .38f, .06f} * (1 - a), 0);
+            }
+    for (const Beacon& b : now.beacons) {
+        glow(v, b.p, b.size, b.colour, 1);
+        streak(v, b.p, b.p.y - 1, .5f, b.colour * .8f);
+    }
+    const V3 place = w.biome(v.eye.x, v.eye.z);
+    if (place.x > .4f || place.y > .5f)
+        return;
+    for (int i = 0; i < 70; ++i) { // fireflies: each belongs to a place, wanders there and blinks in its own time
+        auto h = [&](int k) { return hash2(i, k); };
+        const float cell = 90, blink = std::pow(std::max(0.f, std::sin(t * (1.1f + h(5)) + h(6) * 9)), 6.f);
+        if (blink < .03f)
+            continue;
+        float x = h(1) * cell, z = h(2) * cell;
+        x += cell * std::round((v.eye.x + v.dir.x * 35 - x) / cell) + 1.6f * std::sin(t * .5f + h(3) * 9);
+        z += cell * std::round((v.eye.z + v.dir.z * 35 - z) / cell) + 1.6f * std::cos(t * .43f + h(4) * 9);
+        if (w.clear(x, z) < 3)
+            continue;
+        glow(v, {x, w.height(x, z) + .5f + 1.3f * h(7), z}, .16f, V3{.45f, .62f, .12f} * blink, 1);
+    }
+}

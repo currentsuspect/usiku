@@ -1,6 +1,6 @@
 # No source file may grow past the limit. Files that were already bigger are listed with their size and may only shrink.
 set(LIMIT 800)
-set(OLDER "src/app/main.cpp=1200")
+set(OLDER "")
 file(GLOB_RECURSE FILES RELATIVE ${ROOT} ${ROOT}/src/*.cpp ${ROOT}/src/*.hpp ${ROOT}/tools/*.cpp)
 set(BAD 0)
 foreach(f ${FILES})

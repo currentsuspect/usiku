@@ -1,5 +1,5 @@
 #pragma once
-#include "world/track.hpp"
+#include "world/world.hpp"
 // The car, as a real one: four sprung wheels, tyres that build grip as they slip, an engine with weight, a clutch,
 // a gearbox and a limited-slip differential. Nothing in here fakes a drift; the keyboard help is all in `Hands`.
 struct Controls {
@@ -26,7 +26,7 @@ struct Wheel {
     V3 contact;
     float ground = 1;
     bool touching = false, road = true;
-    int hint = -1;
+    Surface surface = Surface::Tarmac;
 };
 struct Car {
     CarSpec s;
@@ -36,14 +36,17 @@ struct Car {
     float rpm = 900, boost = 0, load = 0, steer = 0, clutchHold = 0, limiter = 0;
     int gear = 1;
     float shifting = 0;
-    int hint = -1;
+    Spot here;                  // the nearest bit of road
+    float water = 0, crash = 0; // crash: how hard the last knock was, 0..1, fading
+    V3 crashAt;
     float scrape = 0;
     V3 scrapeAt;
-    void place(const Track& t, int at);
-    void step(const Track& t, const Controls& c, float dt);
+    void place(const World& world, V3 at, V3 dir);
+    void step(const World& world, const Controls& c, float dt);
     V3 fwd() const { return q.rot({0, 0, -1}); }
     V3 right() const { return q.rot({1, 0, 0}); }
     V3 up() const { return q.rot({0, 1, 0}); }
+    void knock(V3 arm, V3 n, float depth, float bounce);
     float speed() const { return len(vel); }
     float ahead() const { return dot(vel, fwd()); }
     /// Angle between where the car points and where it goes, + when the nose is left of its path.
@@ -52,7 +55,14 @@ struct Car {
         return speed() < 3 ? 0 : std::atan2(dot(vel, right()), std::fabs(a));
     }
     float ratio(int g) const { return (g == 6 ? s.top : s.gears[g + 1]) * s.final; }
+
+private:
+    std::vector<Solid> near;
+    V3 nearAt{1e9f, 0, 0};
+    void rails(const World& world, V3& force, V3& torque);
+    void walls(const World& world);
 };
+void collide(Car& a, Car& b);
 struct Keys {
     bool gas = false, brake = false, left = false, right = false, hand = false, up = false, down = false;
 };
