@@ -71,7 +71,8 @@ void main() {
             float lanes = c.b > 1.5 ? smoothstep(0.06 + w, 0.06 - w * 0.5, abs(x - H * 0.5)) * dash : 0.0;
             a = mix(a, vec3(0.62, 0.60, 0.55), max(edge, lanes) * wear); a = mix(a, vec3(0.70, 0.52, 0.20), centre * wear);
             float damp = smoothstep(0.66 - 0.45 * uWet, 0.80 - 0.42 * uWet, big * 0.7 + g * 0.3) * uWet; gloss = mix(0.16, 0.85, damp); a *= mix(1.0, 0.62, damp);
-            float verge = smoothstep(H + 0.02, H + 0.35, x + (g - 0.5) * 0.35); a = mix(a, earth, verge); gloss *= 1.0 - verge;
+            float verge = smoothstep(H + 0.02, H + 0.35, x + (g - 0.5) * 0.35); // the shoulder is made of what lies beside it; the pan is the one World::biome describes
+            float pan = smoothstep(1050.0, 760.0, length(vec2((p.x + 4700.0) * 0.85, p.z - 1500.0))); a = mix(a, mix(earth, vec3(0.50, 0.45, 0.43), pan * 0.85), verge); gloss *= 1.0 - verge;
             if (damp > 0.02 && far < 90.0) { vec3 r = reflect(normalize(p - uEye), normalize(N + vec3(g - 0.5, 0.0, fine - 0.5) * 0.10)); glow = lampShine(p, r, 22.0) * damp * 0.10; } }
     } else if (k > 0.78 && k < 0.83) { // water
         vec2 q = p.xz * 0.045; float a1 = texture(uNoise, q + uTime * vec2(0.010, 0.006)).r, a2 = texture(uNoise, q * 3.1 - uTime * vec2(0.016, 0.011)).r, a3 = texture(uNoise, q * 9.0 + uTime * 0.03).r;

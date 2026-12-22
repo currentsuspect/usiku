@@ -254,6 +254,9 @@ void smallThings(const Stretch& s, Dice& r) {
     // Blades along the verge: they are what makes speed visible
     for (int i = s.from; i < s.to; ++i) {
         const RoadPoint& q = s.road.at(i);
+        if (site.world.ground(q.p.x + flat(q.right).x * (s.road.half + 6), q.p.z + flat(q.right).z * (s.road.half + 6))
+                .surface == Surface::Salt)
+            continue; // nothing grows on salt
         const V3 land = site.world.biome(q.p.x, q.p.z);
         const int count =
             int(24 * (1 - s.road.town[size_t(i % int(s.road.town.size()))] * .8f) * (land.y > .5f ? .14f : 1));
