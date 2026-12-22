@@ -1,0 +1,101 @@
+#include "car.hpp"
+namespace {
+// Grip against slip: rises to 1 at the peak, then lets go gently. The gentle part is what makes a slide holdable.
+float gripCurve(float s, float slide) { return s < 1 ? s * (1.5f - 0.5f * s * s) : slide + (1 - slide) * std::exp(-(s - 1) * 0.55f); }
+float torqueCurve(float rpm) { return 0.42f + 0.58f * smooth(1000, 3600, rpm) - 0.30f * smooth(5400, 7600, rpm); }
+}
+void Car::place(const Track& t, int at) {
+    const RoadPoint& r = t.at(at); const float a = std::atan2(-r.dir.x, -r.dir.z); q = Quat::yaw(a); vel = om = {}; pos = r.p + V3{0, 0.49f, 0};
+    for (auto& x : w) x = Wheel{}; rpm = s.idle; boost = load = steer = shifting = limiter = clutchHold = 0; gear = 1; hint = -1;
+}
+void Car::step(const Track& t, const Controls& c, float dt) {
+    const V3 U = up(), F = fwd(), R = right(); V3 force{0, -9.81f * s.mass, 0}, torque{}; const float v = speed();
+    steer = c.steer;
+    // Gearbox: a change takes a moment, with the clutch open.
+    if (c.gear != gear && shifting <= 0) { gear = c.gear; shifting = 0.13f; } shifting = std::max(0.f, shifting - dt);
+    const float r = gear == 0 ? 0 : ratio(gear);
+    // Engine
+    float th = c.throttle; if (rpm > s.redline) limiter = 0.055f; limiter -= dt; if (limiter > 0) th = 0; if (shifting > 0) th *= 0.15f;
+    boost += (th * smooth(1500, 3900, rpm) - boost) * dt * (th > boost ? 2.8f : 7.f);
+    const float idleHelp = std::clamp((s.idle - rpm) / 250, 0.f, 1.f) * 0.5f; load = std::max(th, idleHelp);
+    const float push = s.torque * torqueCurve(rpm) * load * (0.62f + 0.38f * boost), hold = (18 + 0.0075f * rpm) * (1 - 0.6f * load);
+    float we = rpm * 0.104719755f; we = std::max(20.f, we + (push - hold) / s.engineI * dt);
+    // Clutch: solved as one step so it can't ring. It slips to pull away and is shut otherwise.
+    const float wd = r * (w[2].spin + w[3].spin) / 2, share = r * r / (2 * s.wheelI);
+    float bite = shifting > 0 || c.clutch || gear == 0 ? 0 : smooth(s.idle * 1.08f, 2500, std::max(rpm, std::fabs(wd) * 9.5493f)); if (c.handbrake > 0.3f) bite = 0;
+    if (shifting > 0 && gear != 0) we = toward(we, std::max(s.idle * 0.1047f, std::fabs(wd)), 1500 * dt); // blip or lift so the new gear drops in
+    clutchHold = shifting > 0 ? 0 : std::min(1.f, clutchHold + dt / 0.12f); // then the clutch comes up, not bangs
+    const float cap = 760 * bite * clutchHold, Tc = std::clamp((we - wd) / (dt * (1 / s.engineI + share)), -cap, cap);
+    we -= Tc / s.engineI * dt; rpm = we * 9.5493f; const float axle = Tc * r;
+    const float lock = std::clamp((w[2].spin - w[3].spin) * s.wheelI / (2 * dt), -(s.lsdPre + s.lsd * std::fabs(axle) / 2), s.lsdPre + s.lsd * std::fabs(axle) / 2);
+    // Springs first, both ends of each axle, so the anti-roll bars can compare them.
+    V3 hard[4]; Ground gr[4]; float was[4];
+    for (int i = 0; i < 4; ++i) {
+        const bool f = i < 2; hard[i] = pos + q.rot({(i & 1) ? s.track : -s.track, s.hub, f ? -s.front : s.rear}); gr[i] = t.ground(hard[i].x, hard[i].z, w[i].hint);
+        was[i] = w[i].comp; const float drop = (hard[i].y - gr[i].height) * gr[i].normal.y / std::max(0.35f, dot(U, gr[i].normal)); w[i].comp = s.rest - (drop - s.radius); w[i].touching = w[i].comp > 0; if (!w[i].touching) w[i].comp = 0;
+        w[i].road = gr[i].road; w[i].ground = gr[i].grip;
+    }
+    for (int i = 0; i < 4; ++i) {
+        Wheel& x = w[i]; const bool f = i < 2; const V3 n = gr[i].normal; const float mu0 = (f ? s.muF : s.muR) * x.ground;
+        float fx = 0;
+        if (x.touching) {
+            const float rate = (x.comp - was[i]) / dt, bar = (f ? s.barF : s.barR) * (x.comp - w[i ^ 1].comp), over = std::max(0.f, x.comp - s.travel);
+            x.load = std::max(0.f, (f ? s.kF : s.kR) * x.comp + std::clamp((f ? s.cF : s.cR) * rate, -4500.f, 9000.f) + bar + over * 160000);
+            x.contact = hard[i] - U * (s.rest - x.comp + s.radius); const V3 arm = x.contact - pos, cv = vel + cross(om, arm);
+            V3 d = f ? F * std::cos(steer) + R * std::sin(steer) : F; d = norm(d - n * dot(d, n)); const V3 side = cross(d, n);
+            const float vx = dot(cv, d), vy = dot(cv, side), av = std::fabs(vx), sx = 0.28f, sy = 0.38f;
+            // The tyre is a spring that has to wind up: that lag is what weight feels like, and it lets the car stand still.
+            x.lagX = (x.lagX + (x.spin * s.radius - vx) * dt) / (1 + av / sx * dt); x.lagY = (x.lagY - vy * dt) / (1 + av / sy * dt);
+            float a = x.lagX / sx / s.peakSlip, b = x.lagY / sy / s.peakAngle, m = std::hypot(a, b); if (m > 6) { x.lagX *= 6 / m; x.lagY *= 6 / m; a *= 6 / m; b *= 6 / m; m = 6; }
+            const float mu = mu0 * (1 - 0.05f * (x.load / 3300 - 1)), g = m > 1e-4f ? mu * x.load * gripCurve(m, x.road ? s.slideGrip : 0.92f) / m : 0;
+            const float calm = 1 - smooth(1, 5, av); fx = g * a + calm * (x.spin * s.radius - vx) * 260; const float fy = g * b - calm * vy * 420;
+            x.slip = m; x.slipX = x.spin * s.radius - vx; x.slipY = vy;
+            const V3 push3 = d * (fx - x.load * (x.road ? 0.012f : 0.05f) * std::clamp(vx, -1.f, 1.f)) + side * fy + n * x.load; force += push3; torque += cross(arm, push3);
+        } else { x.load = 0; x.slip = x.lagX = x.lagY = 0; x.contact = hard[i] - U * (s.rest + s.radius); }
+        float T = -fx * s.radius; if (!f) T += axle / 2 + ((i & 1) ? lock : -lock); x.spin += T / s.wheelI * dt;
+        float stop = c.brake * s.brake * (f ? s.brakeFront : 1 - s.brakeFront) / 2 * (f ? 1.f : 0.9f) + (f ? 0 : c.handbrake * s.hand / 2);
+        if (c.brake > 0 && c.handbrake < 0.1f && x.touching && std::fabs(vel.x) + std::fabs(vel.z) > 4) { const float k = -x.lagX / 0.28f / s.peakSlip; if (k > 0.15f) stop *= 1 - 0.95f * (f ? smooth(0.85f, 1.35f, x.slip) : smooth(0.55f, 1.0f, x.slip)); } // anti-lock
+        x.spin = toward(x.spin, 0, stop / s.wheelI * dt); x.turn += x.spin * dt;
+    }
+    // Air, and the body itself if it ever lands on something.
+    force += vel * (-s.drag * v); force += U * (-s.lift * v * v); torque += om * -220;
+    for (int i = 0; i < 8; ++i) {
+        const V3 a = q.rot({(i & 1) ? 0.86f : -0.86f, (i & 2) ? 0.80f : -0.30f, (i & 4) ? 2.0f : -2.1f}), p = pos + a; int h = hint; const Ground g = t.ground(p.x, p.z, h); const float in = g.height - p.y; if (in <= 0) continue;
+        const V3 cv = vel + cross(om, a); const float up = std::max(0.f, in * 90000 - dot(cv, g.normal) * 5000); const V3 slide = cv - g.normal * dot(cv, g.normal); const V3 f = g.normal * up - norm(slide) * (up * 0.4f * std::min(1.f, len(slide))); force += f; torque += cross(a, f);
+    }
+    vel += force * (dt / s.mass); V3 L = q.inv(torque), o = q.inv(om); L = L - cross(o, V3{s.ix * o.x, s.iy * o.y, s.iz * o.z});
+    om += q.rot({L.x / s.ix * dt, L.y / s.iy * dt, L.z / s.iz * dt}); pos += vel * dt; q.spin(om, dt); float l, fr; hint = t.nearest(pos.x, pos.z, hint, l, fr);
+}
+static constexpr float kDamp = 0.20f;
+Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
+    Controls o; const float v = c.speed(), fwd = c.ahead(), beta = c.drift();
+    // Feet: a tapped key is a quick press, not a switch.
+    const bool rev = gear < 0; const bool go = rev ? k.brake : k.gas, stop = rev ? k.gas : k.brake;
+    gas = toward(gas, go ? 1.f : 0.f, dt * (go ? 5.5f : 9.f)); brk = toward(brk, stop ? 1.f : 0.f, dt * (stop ? 5.f : 10.f)); hand = toward(hand, k.hand ? 1.f : 0.f, dt * 10);
+    // Hands: the key asks for a tyre slip angle, not a wheel angle. With no key the wheels follow the way the car is
+    // really going, as a wheel does through your fingers, so a slide is caught by letting go and steered by leaning on it.
+    const float want = float(k.right) - float(k.left), quick = 5.2f - 2.4f * smooth(15, 60, v);
+    wheel = toward(wheel, want, dt * (want * wheel < 0 || want == 0 ? quick * 1.7f : quick));
+    // On top of that they chase the turn rate the corner needs, which damps the car: it settles instead of fishtailing.
+    const float path = v < 2.5f ? 0 : std::atan2(dot(c.vel, c.right()), std::max(1.f, std::fabs(fwd))), turning = -dot(c.om, c.up());
+    const float corner = 10.5f / std::max(v, 9.f), slow = 0.60f, fast = c.s.peakAngle * 1.0f, lean = mix(slow, fast, smooth(3, 16, v)), help = fwd > 0 ? smooth(4, 10, v) : 0;
+    o.steer = std::clamp(path * help * 0.96f + wheel * lean + help * kDamp * (wheel * corner - turning), -0.80f, 0.80f);
+    steer = toward(steer, o.steer, dt * 7.5f); o.steer = steer; // arms are only so fast
+    // Throttle foot: no pointless wheelspin in a straight line, and it eases off before a slide becomes a spin.
+    float foot = gas; const float spin = std::max(c.w[2].slip, c.w[3].slip), wide = std::fabs(beta);
+    if (!rev && c.gear > 0) { const float straight = 1 - smooth(0.08f, 0.2f, wide); if (!k.hand) foot *= 1 - 0.6f * straight * smooth(1.2f, 2.6f, spin); foot *= 1 - 0.75f * smooth(0.78f, 1.05f, wide); }
+    if (!k.gas && !k.brake && v < 1.2f) brk = std::max(brk, 0.25f); // hold it on a hill
+    o.throttle = foot; o.brake = brk; o.handbrake = hand;
+    // Gears
+    const bool up = k.up && !wasUp, down = k.down && !wasDown; wasUp = k.up; wasDown = k.down; wait -= dt;
+    if (automatic) {
+        if (std::fabs(fwd) < 1.2f && wait <= 0) { if (k.brake && !k.gas && gear > 0) { gear = -1; wait = 0.4f; } else if (k.gas && gear < 0) { gear = 1; wait = 0.4f; } }
+        if (gear > 0 && wait <= 0) {
+            // By road speed, not wheel speed: a spinning wheel must not shift the car out of its slide.
+            const float roadRpm = std::max(0.f, v) / c.s.radius * 9.5493f; const float now = roadRpm * c.ratio(gear), lower = gear > 1 ? roadRpm * c.ratio(gear - 1) : 1e9f; const bool sliding = wide > 0.17f;
+            if (gear < 6 && !k.brake && now > (sliding ? 7000.f : mix(4300, 6600, gas))) { ++gear; wait = 0.45f; }
+            else if (gear > 1 && lower < (sliding ? 5300.f : mix(3300, 5400, std::max(gas, brk)))) { --gear; wait = 0.28f; }
+        }
+    } else { if (up && gear < 6) gear = gear < 0 ? 1 : gear + 1; if (down && gear > -1 && c.ratio(std::max(1, gear - 1)) * v / c.s.radius * 9.55f < 7700) gear = gear <= 1 ? (std::fabs(fwd) < 2 ? -1 : 1) : gear - 1; }
+    o.gear = gear; return o;
+}

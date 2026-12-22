@@ -1,0 +1,52 @@
+# Usiku (working title)
+
+"Night" in Swahili. A night racing game in plain C++ for one modest laptop, meant to be worth months of evenings.
+
+## Decided with the owner, 23 December 2026
+- **Place:** a made-up East Africa. Rain-soaked neon city with matatu art, tea-country hairpins, a Rift escarpment, salt
+  flats, an old coastal town. Five regions, each opened by beating its crew.
+- **Handling:** easy to drift, real weight, close to a simulator.
+- **Controls:** keyboard first. There is no gamepad.
+- **Look:** animated and illustrated, not photoreal, and not raw low-poly either. "Really detailed beautiful art", and
+  frame-saving. In practice: strong silhouettes with smooth, crafted shapes; a small palette per region; light painted in
+  a few clean steps with coloured shadows; detail drawn into the shape and colour (panel lines, matatu art, signs, leaf
+  clumps), not into expensive effects; far things simplify into flat layers, like a painted backdrop.
+- **Ours, not a copy:** no real car brands, no recordings, no bought assets. Cars, land and sound are made in code.
+- **Shared with Aestra:** the sound blocks live in `~/Projects/aestra-sound`, which belongs to neither project. Aestra One
+  gets built on them after the 0.9 beta. Each project pins a version, so work on the car never changes a saved song.
+  UI foundations (text, shapes, colour maths, motion, basic controls) can be shared the same way; the look of the
+  driving display is the game's own. Nothing changes in Aestra before the beta is out.
+
+## Owner's direction, second round (23 December, night)
+- "Unbound-type animation, where the cars look really good with graffiti and the city feels like Japan, but it's just places
+  in East Africa." Dense, layered, neon, signs over signs; our places, our words, our patterns.
+- "The map is huge, really huge, and filled with really good-quality buildings. Sometimes you can find yourself in a desert,
+  and sometimes in a river, depending on where you're going and how you go."
+- "We want the map alive. Serious aliveness." Traffic, people, animals, weather, sound.
+- Races that make sense, rivals, collisions, minimap, main menu. Our logo opens the game and is the loading screen.
+- The live map is "kind of invisible but there".
+
+## The loop
+Day: races for money. Night: reputation, which you carry and only keep if you get home before sunrise. "One more, or go
+home?" Police heat rises with it. About twelve cars, upgraded part by part, wrecks to find and restore, hidden roads,
+your own ghost on every route, new events, weather and rivals each night.
+
+## Order of work
+1. **Feel** (here): one car, one plain road, live engine sound. If twenty minutes isn't fun with no rewards, fix that first.
+2. **Beauty:** one finished car on 2 km of finished city, steady 60. The hardest risk is beautiful cars made in code.
+3. **Loop:** day, night, police, garage, saving.
+4. **World:** regions, crews, more cars.
+
+## How the driving works
+- `src/car.cpp` simulates at 400 steps a second: springs and anti-roll bars, tyres that wind up before they grip, engine,
+  clutch, gearbox, limited-slip differential, anti-lock brakes. No hidden forces push the car around.
+- `Hands` (same file) is all the keyboard help. A steering key asks for front-tyre slip and a turn rate, not a wheel angle.
+  Holding the key holds a slide; letting go straightens the car.
+- Run `build/drive` after any change to the car. It drives with on/off keys and prints what a tester would write down.
+  `-v 0` prints a lap second by second. It caught the car rolling over (centre of mass too high) and locked rear wheels
+  on downshifts.
+- `build/listen out.wav` renders the sound of a scripted drive. `build/usiku --shot f.ppm 6 --demo` takes a picture and
+  `--bench 9` times frames, both without a window when `SDL_VIDEODRIVER=offscreen`.
+
+## Budget
+HD Graphics 4000, two cores, 1366x768, 60 frames a second: 16.7 ms a frame.
