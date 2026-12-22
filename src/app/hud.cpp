@@ -145,9 +145,24 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
         } else if (message > 0) {
             message -= g.gas > 0 ? dt : 0;
             const Ink c = ink::Paper.fade(std::min(1.f, message) * .85f);
-            t.text(t.small, X / 2, Y - 74 * k,
+            // Lit windows can be right behind the words: a strip of night that fades out to both sides
+            const float mid = Y * .17f + 7 * k, high = 34 * k, reach = 420 * k;
+            auto put = [&](float x, float y, float dark) {
+                t.s.v.push_back({X / 2 + x,
+                                 mid + y,
+                                 -1,
+                                 -1,
+                                 {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], dark * std::min(1.f, message)}});
+            };
+            for (float sd : {-1.f, 1.f})
+                for (float up : {-1.f, 1.f}) {
+                    put(0, 0, .8f), put(sd * reach * .7f, 0, .7f), put(sd * reach * .7f, up * high, 0);
+                    put(0, 0, .8f), put(sd * reach * .7f, up * high, 0), put(0, up * high, 0);
+                    put(sd * reach * .7f, 0, .7f), put(sd * reach, 0, 0), put(sd * reach * .7f, up * high, 0);
+                }
+            t.text(t.small, X / 2, Y * .17f,
                    "Arrows or WASD to drive. Space for the handbrake. R puts you back on the road.", c, .5f);
-            t.text(t.small, X / 2, Y - 50 * k, "C camera. M gears. Esc for the menu.", c, .5f);
+            t.text(t.small, X / 2, Y * .17f + 24 * k, "C camera. M gears. Esc for the menu.", c, .5f);
         }
     }
 }
