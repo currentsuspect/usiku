@@ -17,8 +17,11 @@ void Car::place(const World& world, V3 at, V3 dir) {
     crash = water = 0;
     for (auto& x : w)
         x = Wheel{};
+    const Ground under = world.ground(at.x, at.z);
+    for (auto& x : w)
+        x.ground = under.grip, x.drag = under.drag;
     rpm = s.idle;
-    boost = load = steer = shifting = limiter = clutchHold = scrape = 0;
+    boost = load = steer = shifting = limiter = clutchHold = scrape = rough = 0;
     gear = 1;
     here = world.nearest(pos.x, pos.z);
 }
@@ -74,6 +77,12 @@ void Car::step(const World& world, const Controls& c, float dt) {
         const bool f = i < 2;
         hard[i] = pos + q.rot({(i & 1) ? s.track : -s.track, s.hub, f ? -s.front : s.rear});
         gr[i] = world.ground(hard[i].x, hard[i].z);
+        { // the bumps under this wheel, and which way they lean
+            constexpr float e = .15f;
+            const float x = hard[i].x, z = hard[i].z, b = bumps(x, z), k = gr[i].rough / e;
+            gr[i].height += gr[i].rough * b;
+            gr[i].normal = norm(gr[i].normal - V3{(bumps(x + e, z) - b) * k, 0, (bumps(x, z + e) - b) * k});
+        }
         was[i] = w[i].comp;
         const float drop = (hard[i].y - gr[i].height) * gr[i].normal.y / std::max(0.35f, dot(U, gr[i].normal));
         w[i].comp = s.rest - (drop - s.radius);
@@ -82,7 +91,10 @@ void Car::step(const World& world, const Controls& c, float dt) {
             w[i].comp = 0;
         w[i].road = gr[i].road;
         const bool hardRoad = gr[i].surface == Surface::Tarmac || gr[i].surface == Surface::Paving;
-        w[i].ground = gr[i].grip * (hardRoad ? rainGrip : 1);
+        // Rubber takes a few metres to fill with earth, and longer to throw it off again
+        const float grip = gr[i].grip * (hardRoad ? rainGrip : 1), rate = grip < w[i].ground ? 1.5f + v / 4 : 1 + v / 9;
+        w[i].ground += (grip - w[i].ground) * std::min(1.f, rate * dt);
+        w[i].drag += (gr[i].drag - w[i].drag) * std::min(1.f, rate * dt);
         w[i].surface = gr[i].surface;
     }
     // Roll control: with one side in the air the car tips far more easily than it did on four wheels, and good tyres
@@ -129,7 +141,7 @@ void Car::step(const World& world, const Controls& c, float dt) {
             x.slip = m;
             x.slipX = x.spin * s.radius - vx;
             x.slipY = vy;
-            const V3 push3 = d * (fx - x.load * gr[i].drag * std::clamp(vx, -1.f, 1.f)) + side * fy + n * x.load;
+            const V3 push3 = d * (fx - x.load * x.drag * std::clamp(vx, -1.f, 1.f)) + side * fy + n * x.load;
             force += push3;
             torque += cross(arm, push3);
         } else {
@@ -178,6 +190,10 @@ void Car::step(const World& world, const Controls& c, float dt) {
         water += g.water / 4;
     if (water > .05f)
         force += V3{vel.x, 0, vel.z} * (-water * (120 + 22 * v));
+    float lively = 0;
+    for (const Ground& g : gr)
+        lively += .25f * clamp01((g.rough - .003f) / .023f);
+    rough += (lively - rough) * std::min(1.f, dt * (1.2f + v / 12));
     scrape = std::max(0.f, scrape - dt * 9);
     rails(world, force, torque);
     vel += force * (dt / s.mass);
@@ -356,8 +372,8 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     // Hands: the key asks for a tyre slip angle, not a wheel angle. With no key the wheels follow the way the car is
     // really going, as a wheel does through your fingers, so a slide is caught by letting go and steered by leaning on
     // it.
-    const float want = float(k.right) - float(k.left), quick = 6.5f - 3.2f * smooth(15, 60, v);
-    wheel = toward(wheel, want, dt * (want * wheel < 0 || want == 0 ? quick * 1.7f : quick));
+    const float want = float(k.right) - float(k.left), quick = (3.3f - 1.3f * smooth(15, 60, v));
+    wheel = toward(wheel, want, dt * (want * wheel < 0 || want == 0 ? quick * 2.6f : quick));
     // On top of that they chase the turn rate the corner needs, which damps the car: it settles instead of fishtailing.
     const float path = v < 2.5f ? 0 : std::atan2(dot(c.vel, c.right()), std::max(1.f, std::fabs(fwd))),
                 turning = -dot(c.om, c.up());
@@ -371,12 +387,16 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     // limited.
     if (fwd > 2) {
         const float out = -beta * (wheel < 0 ? -1.f : 1.f); // + when the nose already points further into the turn
-        const float room = 1 - smooth(.50f, .85f, out), swing = hand > .3f ? 2.3f : corner * (gas > .5f ? 1.25f : 1.1f);
+        const float room = 1 - smooth(.50f, .85f, out), swing = hand > .3f ? 1.6f : corner * (gas > .5f ? 1.25f : 1.1f);
         const float settle = std::clamp(beta, -.9f, .9f) * (std::fabs(want) < .5f ? 2.6f
                                                             : want * beta > 0     ? 3.4f
                                                                                   : 0.f);
         const float ask = wheel * swing * room + settle;
-        o.aid = std::clamp((ask - turning) * 6500.f, -c.s.aid, c.s.aid) * smooth(2, 7, fwd);
+        // It takes hold over a quarter of a second: first the car leans, then it comes round
+        const float help2 = std::clamp((ask - turning) * 6500.f, -c.s.aid, c.s.aid) * smooth(2, 7, fwd);
+        aid = help2 * aid < 0 ? 0 : aid;
+        aid = toward(aid, help2, dt * c.s.aid * (std::fabs(help2) > std::fabs(aid) ? 4.5f + 5 * hand : 14.f));
+        o.aid = aid;
     }
     // Throttle foot: no pointless wheelspin in a straight line, and it eases off before a slide becomes a spin.
     float foot = gas;

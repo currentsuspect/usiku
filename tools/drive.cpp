@@ -1,5 +1,6 @@
 // Drives the car with on/off keys only and prints what a tester would write down.
 #include "sim/autopilot.hpp"
+#include "sim/sway.hpp"
 #include "sim/traffic.hpp"
 
 #include <chrono>
@@ -190,6 +191,102 @@ void feel() {
         }
     }
 }
+/// What makes a car feel heavy: it leans, dives and squats, the eye behind it lags, and the ground is never quite
+/// still.
+void weight() {
+    auto against = [](const Car& c, V3 way) { // the ground's own slope does not count
+        return std::asin(dot(way, W.ground(c.pos.x, c.pos.z).normal)) * 57.3f;
+    };
+    {
+        Run r;
+        for (int i = 0; i < 400; ++i)
+            r.tick({});
+        const float flat = against(r.c, r.c.fwd());
+        Sway eye;
+        eye.cut(r.c.vel);
+        float up = 0, down = 0, behind = 0, near = 0;
+        while (r.c.speed() < 25) {
+            r.tick({.gas = true});
+            eye.step(r.c.vel, dt);
+            if (r.c.speed() < 14)
+                up = std::max(up, against(r.c, r.c.fwd()) - flat), behind = std::max(behind, -dot(eye.off, r.c.fwd()));
+        }
+        while (r.c.speed() > 8) {
+            r.tick({.brake = true});
+            eye.step(r.c.vel, dt);
+            down = std::max(down, flat - against(r.c, r.c.fwd())), near = std::max(near, dot(eye.off, r.c.fwd()));
+        }
+        printf("gas lifts the nose %.1f deg and leaves the eye %.2f m behind; brakes drop it %.1f, eye %.2f closer\n",
+               up, behind, down, near);
+        expect(up > 1.5f && up < 5, "it squats on the gas");
+        expect(down > 2.8f && down < 7, "it dives on the brakes");
+        expect(behind > .12f && near > .25f && near < .9f, "the eye feels both");
+    }
+    {
+        Run r;
+        while (r.c.speed() < 20)
+            r.tick({.gas = true});
+        Sway eye;
+        eye.cut(r.c.vel);
+        const float flat = against(r.c, r.c.right());
+        float early = 0, lean = 0, out = 0;
+        for (int i = 0; i < 280; ++i) { // .7 s, still on the road
+            r.tick({.gas = r.c.speed() < 20, .right = true});
+            eye.step(r.c.vel, dt);
+            const float now = std::fabs(against(r.c, r.c.right()) - flat);
+            if (i == 40)
+                early = now;
+            lean = std::max(lean, now);
+            out = std::max(out, -dot(eye.off, r.c.right()));
+        }
+        printf("a turn at 72 km/h: leans %.1f deg after a tenth, %.1f in all, car %.2f m out from the eye\n", early,
+               lean, out);
+        expect(lean > 4 && lean < 9, "it leans in a turn");
+        expect(early < lean * .5f, "and takes its time about it");
+        expect(out > .2f, "the car moves out from the eye");
+    }
+    { // straight off the road at an angle: no step anywhere in what the tyres have or how the ground feels
+        const int k = W.roadNamed("Majani Loop");
+        const RoadPoint& p = W.at({k, 60, 0});
+        const float width = W.roads[size_t(k)].half;
+        float before = -1, biggest = 0, road = 0, land = 0;
+        for (float o = 0; o < width + 14; o += .1f) {
+            const V3 at = p.p + p.right * o;
+            const float rough = W.ground(at.x, at.z).rough;
+            biggest = std::max(biggest, before < 0 ? 0 : std::fabs(rough - before));
+            before = rough;
+            (o < 1 ? road : land) = rough;
+        }
+        printf("bumps: %.1f mm on the road, %.1f mm on the land, never more than %.2f mm between two hands' widths\n",
+               road * 1e3f, land * 1e3f, biggest * 1e3f);
+        expect(road > .002f && road < .014f, "even a good road is not glass");
+        expect(land > road * 1.9f, "the land is rougher");
+        expect(biggest < .0012f, "one becomes the other bit by bit");
+        Car c;
+        c.place(W, p.p + p.right * (width - 1.5f), norm(p.dir + p.right * .25f));
+        c.vel = c.fwd() * 16;
+        for (Wheel& w : c.w)
+            w.spin = 16 / c.s.radius;
+        float jump = 0, gone = 0, first = c.w[0].ground, last = first, rolled = 0, half = 0;
+        for (int i = 0; i < 1200; ++i) {
+            c.step(W, {}, dt);
+            float mean = 0;
+            for (const Wheel& w : c.w)
+                mean += w.ground / 4;
+            jump = std::max(jump, std::fabs(mean - last));
+            last = mean;
+            if (mean < first - .02f)
+                rolled += c.speed() * dt;
+            if (!half && mean < .82f)
+                half = rolled;
+            gone = c.rough;
+        }
+        printf("rolling off it: grip %.2f to %.2f, half of that after %.1f m, never more than %.4f in one step\n",
+               first, last, half, jump);
+        expect(last < .75f && gone > .6f, "it ends up out in the rough");
+        expect(half > 2 && half < 14 && jump < .01f, "the tyres lose the road over some metres");
+    }
+}
 void laps(bool trace, int which) {
     auto show = [&](int skill, float p) {
         const Lap L = lap(skill, p, trace && which == skill && p == .75f);
@@ -298,6 +395,8 @@ int main(int argc, char** argv) {
     const bool all = part == "all";
     if (all || part == "feel")
         feel();
+    if (all || part == "weight")
+        weight();
     if (all || part == "laps" || part == "trace")
         laps(part == "trace", argc > 2 ? atoi(argv[2]) : 0);
     if (all || part == "town")

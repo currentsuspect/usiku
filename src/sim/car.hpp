@@ -12,8 +12,8 @@ struct Controls {
 struct CarSpec { // Working name "Kifaru": rear drive, straight six, one turbo.
     float mass = 1340, ix = 1750, iy = 1950, iz = 520;
     float front = 1.24f, rear = 1.36f, track = 0.77f, hub = 0.19f; // from the centre of mass, metres
-    float radius = 0.33f, wheelI = 1.25f, rest = 0.42f, travel = 0.17f;
-    float kF = 41000, kR = 37000, cF = 3900, cR = 3700, barF = 21000, barR = 12000;
+    float radius = 0.33f, wheelI = 1.25f, rest = 0.463f, travel = 0.225f;
+    float kF = 27000, kR = 25000, cF = 2900, cR = 2750, barF = 12500, barR = 7500; // soft enough to lean on
     float muF = 1.42f, muR = 1.40f, peakAngle = 0.125f, peakSlip = 0.105f, slideGrip = 0.90f;
     float aid = 12000; // the most the stability system can turn the car with, as uneven braking does in a real one
     float idle = 900, redline = 7300, engineI = 0.17f, torque = 470;
@@ -26,7 +26,7 @@ struct Wheel {
     float spin = 0, turn = 0, comp = 0, load = 0, lagX = 0, lagY = 0, slip = 0, slipX = 0,
           slipY = 0; // slip: 1 = the peak of grip
     V3 contact;
-    float ground = 1;
+    float ground = 1, drag = .012f; // what the tyre has: dust and mud come on, and wear off, over some metres
     bool touching = false, road = true;
     Surface surface = Surface::Tarmac;
 };
@@ -40,6 +40,7 @@ struct Car {
     float shifting = 0;
     Spot here;                  // the nearest bit of road
     float rainGrip = 1;         // what rain leaves of a hard road's grip
+    float rough = 0;            // how lively the ground is under it, 0 smooth .. 1 open country
     float water = 0, crash = 0; // crash: how hard the last knock was, 0..1, fading
     V3 crashAt;
     float scrape = 0;
@@ -71,7 +72,7 @@ struct Keys {
 };
 /// Turns on/off keys into the hands and feet of a decent driver.
 struct Hands {
-    float steer = 0, wheel = 0, gas = 0, brk = 0, hand = 0;
+    float steer = 0, wheel = 0, gas = 0, brk = 0, hand = 0, aid = 0;
     bool automatic = true;
     int gear = 1;
     float wait = 0;

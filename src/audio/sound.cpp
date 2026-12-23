@@ -20,10 +20,7 @@ void Hear::from(const Car& c, float foot) {
     set(slideF, (slide(0) + slide(1)) / 2);
     set(slideR, (slide(2) + slide(3)) / 2);
     set(side, std::clamp(c.drift() * 1.5f, -1.f, 1.f));
-    float r = 0;
-    for (auto& w : c.w)
-        r += w.touching && !w.road ? 0.25f : 0;
-    set(rough, r);
+    set(rough, c.rough);
 }
 CarSound::CarSound(float rate) : R(rate) {
     for (auto& d : header)
