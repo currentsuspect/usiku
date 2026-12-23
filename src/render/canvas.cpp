@@ -14,9 +14,8 @@ void main() { vec3 c = at(vec2(0.0));
     if (uSmooth > 0.5 && hi - lo > max(0.035, hi * 0.10)) { vec2 way = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le)); float k = 1.0 / (min(abs(way.x), abs(way.y)) + max((la + lb + ld + le) * 0.03, 0.004)); way = clamp(way * k, -5.0, 5.0);
         vec3 near = 0.5 * (at(way * (1.0 / 3.0 - 0.5)) + at(way * (2.0 / 3.0 - 0.5))), wide = near * 0.5 + 0.25 * (at(way * -0.5) + at(way * 0.5)); float lw = luma(wide); o = vec4(lw < lo || lw > hi ? near : wide, 1.0); return; }
     vec3 soft = (a + b + d + e) * 0.25; o = vec4(clamp(c + (c - soft) * uSharp, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e)))), 1.0); })";
-constexpr float kLeast = .55f;
 } // namespace
-Canvas::Canvas(int s, float budgetMs) : samples(s), budget(budgetMs), show{program(kShowV, kShowF)} {
+Canvas::Canvas(int s) : samples(s), show{program(kShowV, kShowF)} {
     glGenVertexArrays(1, &nothing);
     glGenQueries(kAhead, timer);
 }
@@ -54,24 +53,10 @@ void Canvas::make(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, one);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
 }
-void Canvas::judge(float ms) {
-    if (frame < 40) // the first pictures also pay for loading
-        return;
-    if (gpuMs > 0)
-        ms = std::min(ms, gpuMs * 1.5f); // one hiccup is not a slow card
-    gpuMs += (ms - gpuMs) * (gpuMs <= 0 ? 1.f : ms > gpuMs ? .12f : .08f);
-    ++calm;
-    // Too slow: get smaller. Room to spare: grow, in steps that fit the room. The gap between the two stops it hunting.
-    const float want = std::sqrt(budget / std::max(1.f, gpuMs));
-    const bool slow = gpuMs > budget * 1.04f && calm > 8, room = gpuMs < budget * .88f && calm > 25;
-    if (!slow && !(room && scale < 1))
-        return;
-    const float to = std::clamp(scale * std::clamp(want, .88f, 1.06f), kLeast, 1.f);
-    gpuMs *= to * to / (scale * scale); // what it should take from now on
-    scale = to;
-    calm = 0;
-}
 void Canvas::open(int width, int height) {
+    const Uint64 now = SDL_GetTicksNS();
+    const float between = last ? float(double(now - last) * 1e-6) : 0;
+    last = now;
     if (width != fullW || height != fullH)
         make(width, height);
     const GLuint q = timer[frame % kAhead];
@@ -81,8 +66,12 @@ void Canvas::open(int width, int height) {
         GLuint64 ns = 0;
         if (there) {
             glGetQueryObjectui64v(q, GL_QUERY_RESULT, &ns);
-            if (!fixed)
-                judge(float(double(ns) * 1e-6));
+            gpuMs += (float(double(ns) * 1e-6) - gpuMs) * (gpuMs > 0 ? .1f : 1.f);
+            if (!fixed && frame > 40) { // the first pictures also pay for loading
+                rule.scale = scale;
+                rule.judge(float(double(ns) * 1e-6), between);
+                scale = rule.scale;
+            }
         }
     }
     glBeginQuery(GL_TIME_ELAPSED, q);
