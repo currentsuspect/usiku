@@ -32,6 +32,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing) {
         else if (g.again() && g.car.speed() < 45)
             advice("again", {{"Enter", "race it again"}}, ink::Hot, smooth(12, 11, g.finish.since));
         rival(g);
+        if (g.doorstep())
+            advice("home", {{"Enter", "go into the garage"}}, ink::Hot);
         // The first minute at the wheel says what the hands can do, and only then
         if (message > 0 && !g.guide.on() && !g.foot.out() && !g.nearby() && !g.rivalry.them) {
             message -= g.gas > 0 ? step : 0;

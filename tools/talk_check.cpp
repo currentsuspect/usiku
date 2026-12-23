@@ -184,8 +184,27 @@ int main() {
         want(g.talk.on() && g.talk.chat.id == "brought", tag + "she has something to say");
         const long got = g.me.money - had;
         want(got == (tea == Tea::Hot ? 5500 : tea == Tea::Cold ? 3500 : 4500), tag + "paid as agreed");
-        run(g, 40);
-        want(!g.talk.on() && !g.first.on() && !g.busy(), tag + "and then the town is yours");
+        run(g, 55);
+        want(!g.talk.on() && g.first.beat == Night::Beat::Crackle && g.guide.on() && g.busy(),
+             tag + "and then there is the radio to see to, and a way there");
+        const Tape& t = g.tapes.all[0];
+        want(std::hypot(g.guide.goal.x - t.at.x, g.guide.goal.z - t.at.z) < 60,
+             tag + "which leads close enough to hear it");
+        g.foot.stand(t.at + V3{25, 0, 0}, 0);
+        run(g, .3f);
+        want(g.tapes.near == &t && !g.first.watching(), tag + "the radio crackles there");
+        g.foot.stand(t.at, 0);
+        run(g, .3f);
+        want(g.me.tapes["mwema"] == 2 && !g.first.on() && !g.busy(), tag + "it is found, and the town is yours");
+        want(g.lead && g.guide.on() && g.leadSince < 1, tag + "with somebody to go and see");
+        g.guide.clear();
+        const Place& home = *g.work.place("garage");
+        g.foot.stand(home.door + V3{1, 0, 1}, 0);
+        run(g, .3f);
+        want(g.doorstep() == &home, tag + "and your own garage lets you in");
+        g.foot.stand(g.work.place("depot")->door, 0);
+        run(g, .3f);
+        want(!g.doorstep(), tag + "which no other door does");
     }
 
     Game g(w); // work is asked for in the same way

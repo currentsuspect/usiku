@@ -38,6 +38,7 @@ void Talk::begin(Chat c, V3 where) {
     chat = std::move(c);
     them = where;
     going = true;
+    left = false;
     idle = Say::None;
     end = End::None;
     kept.clear();
@@ -90,6 +91,12 @@ void Talk::key(Key k) {
     if (const Reply& r = now().replies[size_t(answer)]; !r.keeps.empty())
         kept.push_back(r.keeps);
 }
+void Talk::say(int which) {
+    if (!asks() || which < 0 || size_t(which) >= now().replies.size())
+        return;
+    pick = which;
+    key(Key::Go);
+}
 void Talk::step(float dt) {
     over += dt;
     host.speaks(!on() ? idle : mine() ? Say::Listen : now().how, mine() ? 0 : voice(), dt);
@@ -97,6 +104,7 @@ void Talk::step(float dt) {
         return;
     age += dt;
     been += dt;
+    quiet = asks() ? quiet + dt : 0;
     // Nobody is hurried into an answer; everything else goes on by itself once it has been read
     if (!asks() && age > lasts(words()) + (mine() ? .45f : 1.1f + .012f * float(words().size())))
         key(Key::Go);

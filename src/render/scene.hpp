@@ -17,6 +17,7 @@ Quality quality(int level); // 0 light, 1 balanced, 2 rich: how far off things a
 struct Beacon {             // a light the game puts in the world: race gates, rivals' markers
     V3 p, colour;
     float size = 3;
+    float tall = 0; // the place to go: a ring on the ground and a column of light this strong over it, 0 for neither
 };
 constexpr float kPolice = -99;
 /// One moment of the game, ready to be drawn.
@@ -85,7 +86,7 @@ public:
 
 private:
     const World& w;
-    Prog sky, land, depth, car, plain, carDepth, fx;
+    Prog sky, land, depth, car, plain, finch, carDepth, fx;
     Mesh body[kModels], wheels[kModels][2], ride[5][4], alive;
     GLuint lampTex = 0;
     V3 lampsAt;

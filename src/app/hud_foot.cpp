@@ -123,9 +123,39 @@ void Hud::afoot(const Game& g, const View& view, float time) {
                    ink::Teal, a);
     }
 }
+/// Over the very thing you were sent to: comes in when you are in the street with it, goes when you stand beside it.
+void Hud::pointed(const Game& g, const View& view) {
+    const Task* task = g.work.task();
+    if (!task || task->what == Task::Beat || g.held())
+        return;
+    const bool fetch = task->what == Task::Fetch;
+    const Place* p = g.work.goal();
+    if (!fetch && !p)
+        return;
+    const V3 at = fetch ? g.work.crate() + V3{0, 1.55f, 0} : p->door + V3{0, 2.65f, 0};
+    const float far = len(at - g.at()), a = smooth(230, 170, far) * smooth(2.5f, 6, far);
+    V3 q;
+    if (a <= 0 || !onScreen(view, at, X, Y, q))
+        return;
+    q.x = std::clamp(q.x, 60 * k, X - 60 * k), q.y = std::clamp(q.y, 150 * k, Y - 220 * k);
+    const float bob = 3 * std::sin(throb * 2.6f) * k, s = mix(21, 15, smooth(20, 200, far)) * k,
+                y = q.y - s * 1.9f + bob;
+    slab(q.x - s, y - s, 2 * s, 2 * s, ink::Night.fade(.85f * a), 77);
+    quad({q.x - s * .5f, y + s * .95f, 0}, {q.x + s * .5f, y + s * .95f, 0}, {q.x, y + s * 1.75f, 0},
+         {q.x, y + s * 1.75f, 0}, ink::Night.fade(.85f * a));
+    icon(*this, fetch ? Icon::Job : Icon::Garage, q.x, y, s * 1.35f, ink::Hot.fade(a));
+}
 /// The job in hand, in the left column. How the last one ended is news: hud_boards.cpp.
 void Hud::working(const Game& g, float time) {
     const Work& w = g.work;
+    if (g.first.beat == Night::Beat::Crackle && !g.tapes.near) { // nearer than that, the needle takes over
+        const auto lines = wrapped(t.small, "It keeps breaking up behind the shops. Go and find out why.", 256 * k);
+        const Box b = board(Side::Left, "job", 256 * k, (44 + 22 * float(lines.size())) * k, ink::Hot);
+        icon(*this, Icon::Job, b.x + 9 * k, b.y + 21 * k, 18 * k, ink::Hot.fade(b.a));
+        t.text(t.small, b.x + 28 * k, b.y + 26 * k, "The Radio", ink::Hot.fade(b.a));
+        for (size_t i = 0; i < lines.size(); ++i)
+            t.text(t.small, b.x, b.y + (48 + 22 * float(i)) * k, lines[i], ink::Paper.fade(b.a));
+    }
     if (!w.now)
         return;
     const Job& j = *w.now;

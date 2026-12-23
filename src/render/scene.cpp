@@ -89,7 +89,8 @@ Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
       land{program(std::string(kCommon) + kWind + kWorldV, std::string(kCommon) + kWorldF)},
       depth{program(std::string(kDepthV) + kWind + kDepthMain, "#version 330 core\nvoid main() {}")},
       car{program(kCarV, std::string(kCommon) + kCarF)},
-      plain{program(kCarV, std::string(kCommon) + "#define PLAIN\n" + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
+      plain{program(kCarV, std::string(kCommon) + "#define PLAIN\n" + kCarF)},
+      finch{program(kCarV, std::string(kCommon) + "#define FINCH\n" + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
       fx{program(std::string(kCommon) + kFxV, kFxF)} {
     tiles.reach = q.reach;
     textures(pictures);
@@ -99,6 +100,8 @@ Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
     wheels[0][1] = upload(carWheel(s, true));
     body[1] = upload(nyukiBody());
     wheels[1][0] = wheels[1][1] = upload(nyukiWheel(factory(Model::Nyuki)));
+    body[2] = upload(chirikuBody());
+    wheels[2][0] = wheels[2][1] = upload(chirikuWheel(factory(Model::Chiriku)));
     for (int k = 0; k < kRides; ++k)
         for (int l = 0; l < kLooks; ++l)
             ride[k][l] = upload(vehicle(Ride(k), l));
@@ -268,7 +271,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         give("uHi", mix(hi, V3{.155f, .200f, .320f}, day) + bolt * mix(.5f, .3f, day));
         give("uKey", mix(key, V3{1, .68f, .36f} * (1.25f * (1 - .9f * rain)), day));
         give("uKeyDir", norm(mix(dusk, sun, day)));
-        glUniform1f(p["uPen"], &p == &car || &p == &plain ? .95f : .55f);
+        glUniform1f(p["uPen"], &p == &car || &p == &plain || &p == &finch ? .95f : .55f);
         glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
         glUniform3f(p["uGust"], now.middle.x, now.middle.y, now.middle.z);
@@ -289,6 +292,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     watch.mark("cars");
     glDisable(GL_CULL_FACE);
     common(plain);
+    common(finch);
     common(car);
     drawCars(now);
     watch.mark("traffic");
@@ -460,7 +464,7 @@ void Scene::drawCar(const Moment& now, size_t n) {
     const Car& c = *at.car;
     const Moment::Look look = now.look(n);
     const size_t m = size_t(look.model);
-    Prog& with = look.model == Model::Kifaru ? car : plain;
+    Prog& with = look.model == Model::Kifaru ? car : look.model == Model::Nyuki ? plain : finch;
     const M4 place = basis(at.r, at.u, -at.f, at.p);
     float dents[Wear::kDents * 4] = {}, hurt = 0;
     for (int i = 0; look.wear && i < Wear::kDents; ++i) {
@@ -635,7 +639,8 @@ struct Fittings { // where its lights and its exhaust are: across, up from its m
 };
 static const Fittings& fittings(Model m) {
     static const Fittings all[kModels] = {{{.60f, .10f, 2.05f}, {.56f, .24f, 2.24f}, {.50f, -.19f, 2.32f}, 2},
-                                          {{.47f, .135f, 1.69f}, {.65f, .24f, 1.72f}, {.40f, -.23f, 1.80f}, 1}};
+                                          {{.47f, .135f, 1.69f}, {.65f, .24f, 1.72f}, {.40f, -.23f, 1.80f}, 1},
+                                          {{.57f, .02f, 2.07f}, {.52f, .25f, 1.99f}, {.13f, -.20f, 2.08f}, 2}};
     return all[size_t(m)];
 }
 void Scene::lightsInTheAir(const Moment& now) {
@@ -737,9 +742,22 @@ void Scene::lightsInTheAir(const Moment& now) {
             const V3 p = a.a + (a.b - a.a) * s;
             glow(v, {p.x, w.height(p.x, p.z) + 6.15f - 4.4f * s * (1 - s), p.z}, 1.1f, a.colour * .45f, .6f);
         }
+    // These show the way, and have to be seen at noon as well as at midnight: they do not go out with the street lamps
+    const float day = std::min(9.f, mix(.75f, 1.f, lampsOn) / std::max(.02f, lampsOn));
     for (const Beacon& b : now.beacons) {
-        glow(v, b.p, b.size, b.colour, 1);
-        streak(v, b.p, b.p.y - 1, .5f, b.colour * .8f);
+        const V3 c = b.colour * day;
+        glow(v, b.p, b.size, c, 1);
+        streak(v, b.p, b.p.y - 1, .5f, c * .8f);
+        if (b.tall <= 0)
+            continue;
+        const float low = b.p.y - 2.35f;
+        for (int i = 0; i < 9; ++i) // up over the roofs of the stalls, thinner as it goes
+            glow(v, {b.p.x, low + .5f + 1.25f * float(i), b.p.z}, 1.9f, c * (b.tall * 1.1f * (1 - float(i) / 10)), 0);
+        for (int i = 0; i < 12; ++i) {
+            const float a = .5235988f * float(i) + t * .5f;
+            const V3 p{b.p.x + std::cos(a) * 1.15f, low, b.p.z + std::sin(a) * 1.15f};
+            glow(v, {p.x, w.height(p.x, p.z) + .10f, p.z}, .42f, c * (b.tall * 2.2f), 0);
+        }
     }
     const V3 place = w.biome(v.eye.x, v.eye.z);
     if (place.x > .4f || place.y > .5f || lampsOn < .5f || now.sky->rain > .2f)

@@ -82,7 +82,7 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
             spot(v->car.pos, 4, ink::Hot);
     else
         for (const Event& e : events()) { // race starts show at the rim too, so there is always somewhere to go
-            if (g.work.now || g.rivalry.on())
+            if (g.busy())
                 break;
             const V3 d = g.startOf(e) - mid;
             const float l = std::max(1.f, len(d)), edge = reach * .62f;
@@ -108,7 +108,14 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
     for (size_t i = 1; i < g.foot.folk.all.size(); ++i)
         if (const Body& o = g.foot.folk.all[i]; !o.out)
             spot(o.pos, 3.2f, ink::Red);
-    if (!g.race && !g.work.now)
+    if (g.guide.on() && !g.race) { // where you are going, on the rim until it is near
+        const V3 d = g.guide.goal - mid;
+        const float l = std::max(1.f, len(d)), edge = reach * .62f;
+        const V3 q = on(l > edge ? mid + d * (edge / l) : g.guide.goal);
+        disc(q, 9 * k, ink::Night.fade(.75f));
+        icon(*this, Icon::Goal, q.x, q.y, (13 + 1.5f * std::sin(mapAge * 3)) * k, ink::Hot);
+    }
+    if (!g.race && !g.busy())
         for (const Job& j : jobs())
             if (g.work.open(j, g.me) && !g.me.jobs.contains(j.id)) { // someone with work
                 const V3 p = g.work.stands(j), d = p - mid;

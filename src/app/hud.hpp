@@ -54,6 +54,8 @@ public:
     // hud_talk.cpp. `in`: how far the picture has been narrowed
     void curtains(const Game& g, float in, float dt);
     void arriving(const Game& g);
+    void pointed(const Game& g, const View& view); // a small mark over the door or the thing you were sent to
+    void shouted(const Game& g);
     void talking(const Game& g);
     // hud_boards.cpp: room for a board, w by h, in one of the columns. `id` tells one from another between frames
     Box board(Side side, const char* id, float w, float h, const Ink& accent, float solid = 1);
@@ -119,7 +121,7 @@ private:
     std::map<std::string, Seen> seen;
     std::array<float, 5> taken{}; // where each column has got to
     std::vector<Notice> news;
-    std::array<float, 7> heard{99, 99, 99, 99, 99, 99, 99};
+    std::array<float, 8> heard{99, 99, 99, 99, 99, 99, 99, 99};
     long frame = 0, gained = 0;
     int known = 0;
     bool raced = false;

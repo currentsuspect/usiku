@@ -73,6 +73,8 @@ void Atlas::gather(const Game& g) {
     if (g.busy()) { // where you are going, and nothing else
         if (const Place* p = g.work.goal())
             pins.push_back({p->door, Icon::Job, ink::Hot, p->name, p->about, ""});
+        else if (g.guide.on())
+            pins.push_back({g.guide.goal, Icon::Goal, ink::Hot, "Behind the shops", "The radio breaks up here.", ""});
         return;
     }
     for (const Place& p : g.spots)

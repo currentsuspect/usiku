@@ -416,6 +416,10 @@ int main(int argc, char** argv) {
                     game.talk.key(go ? T::Go : up ? T::Up : down ? T::Down : T::Leave);
                 if (speaker && asked && (go || up || down))
                     speaker->foley.play(go ? Sfx::Accept : Sfx::Move);
+            } else if (game.talk.asks() && c >= SDL_SCANCODE_1 && c <= SDL_SCANCODE_3) {
+                game.talk.say(int(c - SDL_SCANCODE_1)); // through the window, hands on the wheel
+                if (speaker)
+                    speaker->foley.play(Sfx::Accept);
             } else if (c == SDL_SCANCODE_ESCAPE)
                 menu.show(Menu::Page::Pause);
             else if (c == SDL_SCANCODE_F) {
@@ -423,6 +427,10 @@ int main(int argc, char** argv) {
                 const bool was = game.foot.out(), did = game.use();
                 if (speaker && did && was && what != "Get in") // the car's door speaks for itself, when it moves
                     speaker->foley.play(what == "Hand over" ? Sfx::Done : what == "Pick up" ? Sfx::Pickup : Sfx::Move);
+            } else if (c == SDL_SCANCODE_RETURN && game.doorstep()) {
+                menu.show(Menu::Page::Yard);
+                if (speaker)
+                    speaker->foley.play(Sfx::Door);
             } else if (game.foot.out() && c != SDL_SCANCODE_M) {
                 walk.jump |= c == SDL_SCANCODE_SPACE;
                 walk.strike |= c == SDL_SCANCODE_J;
@@ -716,7 +724,7 @@ int main(int argc, char** argv) {
             if (game.foot.out() && !game.held())
                 hud->afoot(game, now.view, t);
             if (game.mode == Game::Mode::Drive && !game.held())
-                hud->working(game, t);
+                hud->working(game, t), hud->pointed(game, now.view);
             hud->curtains(game, director.bars(), real);
             if (game.first.watching())
                 hud->arriving(game);

@@ -5,7 +5,7 @@
 #include <vector>
 /// The cars themselves, and everything that belongs to one of them: what was built into it, what it has been through,
 /// and the book it is written in.
-enum class Model : uint8_t { Kifaru, Nyuki, Count };
+enum class Model : uint8_t { Kifaru, Nyuki, Chiriku, Count };
 constexpr int kModels = int(Model::Count);
 struct ModelInfo {
     const char *key, *name, *animal, *story;

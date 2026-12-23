@@ -115,8 +115,28 @@ Tale evening(const World& w, const Driver& d, float push, int wins, unsigned tur
     return t;
 }
 } // namespace
+/// Nobody says the same thing twice running, whoever keeps winning.
+void words() {
+    for (const Driver& d : drivers())
+        for (int who = 0; who < 3; ++who) { // you always lose, always win, or it goes back and forth
+            Career me;
+            std::string last = greets(d, me);
+            for (int n = 0; n < 9; ++n) {
+                const bool won = who == 1 || (who == 2 && n % 2);
+                me.rivals[d.id] += won;
+                remember(d, me, won);
+                const std::string now = greets(d, me);
+                need(now != last && now != d.hail[0], std::string(d.name) + " says \"" + now + "\" again", n);
+                last = now;
+            }
+        }
+    Career me;
+    me.said["pulled"] = 1;
+    need(greets(drivers()[0], me) != drivers()[0].hail[0], "Wanjiku knows you from the first night", 0);
+}
 int main() {
     static World w;
+    words();
     struct Run {
         const Driver* d;
         bool quick;

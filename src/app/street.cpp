@@ -274,7 +274,8 @@ void Street::show(const Game& g, Moment& now, float dt) {
     }
     // Whoever has work, or is waiting for what you carry
     std::vector<const Place*> taken;
-    if (g.talk.on() || g.talk.over < .6f || g.first.watching()) { // the one you are with, whoever they are
+    if (!g.talk.chat.rolling &&
+        (g.talk.on() || g.talk.over < .6f || g.first.watching())) { // the one you are with, whoever they are
         const V3 at = g.talk.them, to = now.middle - at;
         now.waiting.push_back({at, std::atan2(-to.x, -to.z), g.first.watching() ? 1 : g.talk.chat.look, &g.talk.host});
         for (const Place& p : g.spots)
@@ -306,17 +307,17 @@ void Street::show(const Game& g, Moment& now, float dt) {
         if (g.work.open(j, g.me))
             wait(g.work.place(j.from), j.look);
     // A light over whoever or whatever comes next
-    auto mark = [&](V3 p, V3 colour) {
+    auto mark = [&](V3 p, V3 colour, bool sent = false) { // `sent`: this is where you were told to go
         const float far = len(p - now.middle);
-        if (far < 220)
-            now.beacons.push_back(
-                {p + V3{0, 2.35f + .07f * std::sin(now.time * 3), 0}, colour * smooth(1.5f, 5, far), .55f});
+        if (far < (sent ? 420 : 220))
+            now.beacons.push_back({p + V3{0, 2.35f + .07f * std::sin(now.time * 3), 0}, colour * smooth(1.5f, 5, far),
+                                   .55f, sent ? smooth(2, 9, far) * (.80f + .20f * std::sin(now.time * 2)) : 0});
     };
     if (g.work.now) {
         if (t->what == Task::Fetch)
-            mark(g.work.crate() + V3{0, -1.3f, 0}, {1, .46f, .14f});
+            mark(g.work.crate() + V3{0, -1.3f, 0}, {1, .46f, .14f}, true);
         else if (t->what == Task::Bring && g.work.goal())
-            mark(g.work.goal()->door, {1, .46f, .14f});
+            mark(g.work.goal()->door, {1, .46f, .14f}, true);
     } else
         for (const Job& j : jobs())
             if (g.work.open(j, g.me) && !g.me.jobs.contains(j.id))

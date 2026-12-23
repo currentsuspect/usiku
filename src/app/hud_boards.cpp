@@ -100,9 +100,16 @@ void Hud::listen(const Game& g) {
         if (r.news == Rivalry::News::Seen)
             tell({"", name + " is out tonight. Pull up beside them.", "", ink::Hot, 4, Icon::Duel});
         else if (r.news == Rivalry::News::Lost)
-            tell({name + " wins", quoted(r.last->gloats), "-" + stake, ink::Paper, 5});
+            tell({name + " wins",
+                  quoted(r.last->gloats[size_t(std::max(1, g.me.said.contains("lost-" + std::string(r.last->id))
+                                                               ? g.me.said.at("lost-" + std::string(r.last->id))
+                                                               : 1) -
+                                               1) %
+                                        3]),
+                  "-" + stake, ink::Paper, 5});
         else if (r.news == Rivalry::News::Won)
-            tell({"You win", quoted(r.last->beaten), "+" + stake, ink::Hot, 5, Icon::Duel, "", wins});
+            tell({"You win", quoted(r.last->beaten[size_t(wins + 1) % 2]), "+" + stake, ink::Hot, 5, Icon::Duel, "",
+                  wins});
         else if (r.news == Rivalry::News::Beaten)
             tell({"Beaten for good", quoted(r.last->respect), "+" + stake, ink::Hot, 6, Icon::Duel,
                   std::string(info(r.last->gift).name) + ", one step up"});
@@ -136,6 +143,11 @@ void Hud::listen(const Game& g) {
     }
     if (fresh(3, all.toldAgo) && all.told)
         tell({"", "There is a tape: " + std::string(all.told->clue), "", ink::Rose, 5, Icon::Tape});
+    if (fresh(7, g.leadSince) && g.lead) { // there is always somebody
+        const Place* p = g.work.place(g.lead->from);
+        tell({"", std::string(g.lead->who) + " at " + p->name + " is looking for somebody with a car.",
+              g.guide.on() ? "Follow the line, or go wherever you like." : "", ink::Teal, 7, Icon::Job});
+    }
     const Game::Finish& f = g.finish;
     const int level = g.me.level();
     if (fresh(4, f.since) && f.event) {

@@ -3,6 +3,7 @@ const ModelInfo& info(Model m) {
     static const ModelInfo all[kModels] = {
         {"kifaru", "Kifaru", "the rhino", "Painted by half the city. It stops traffic standing still.", 2.4f},
         {"nyuki", "Nyuki", "the bee", "Your aunt's. The spare on the roof has never been used.", 1},
+        {"chiriku", "Chiriku", "the finch", "Wanjiku's. One door is off her uncle's matatu.", 1.6f},
     };
     return all[size_t(m)];
 }
@@ -10,6 +11,17 @@ CarSpec factory(Model m) {
     CarSpec s;
     if (m == Model::Kifaru)
         return s;
+    if (m == Model::Chiriku) { // low and quick to turn, with a tail that likes to come round
+        s.mass = 980, s.ix = 1050, s.iy = 1130, s.iz = 300;
+        s.front = 1.20f, s.rear = 1.17f, s.track = .745f, s.radius = .300f, s.wheelI = .75f;
+        s.kF = 24000, s.kR = 22500, s.cF = 2300, s.cR = 2200, s.barF = 7600, s.barR = 5200;
+        s.muF = 1.36f, s.muR = 1.31f;
+        s.torque = 205, s.engineI = .10f;
+        s.brake = 3500, s.hand = 2200;
+        s.wide = .86f, s.longHalf = 1.98f;
+        s.door = {-.56f, .67f, 1.18f};
+        return s;
+    }
     // Short, light and tall, with a small engine that likes to be wrung out
     s.mass = 840, s.ix = 760, s.iy = 860, s.iz = 270;
     s.front = 1.00f, s.rear = 1.08f, s.track = .655f, s.radius = .275f, s.wheelI = .62f;

@@ -145,7 +145,19 @@ void main() { if (elsewhere()) discard; gPen = uPen > 1.0 ? n * 0.42 + vec3(0.0,
             if (uDoor.x == 0.0) a = vec3(0.004); else a = (y > 0.93 ? vec3(0.030, 0.036, 0.048) : abs(y - 0.70) < 0.028 || y < 0.42 ? vec3(0.032, 0.026, 0.026) : vec3(0.150, 0.082, 0.050)) * mix(0.10, 0.62, uDay) * (0.7 + 0.3 * N.y * N.y); o = vec4(film(air(a, p)), 1.0); return; }
         float worn = texture(uNoise, vec2(q.z + q.x * 0.7, q.y * 1.4 - q.x * 0.5) * 0.43).r + c.g; // read first, while there is room: this chip has little
         bool flank = abs(O.x) > 0.45, swapped = flank && q.x * uSwap.w >= 0.0 && uSwap.w < 5.0;
-#ifdef PLAIN
+#if defined(FINCH)
+        gloss = 0.9; vec3 plum = vec3(0.135, 0.030, 0.200), pink = vec3(0.80, 0.075, 0.30), gold = vec3(0.86, 0.50, 0.035); if (uv.y > 0.5) {
+            float v = uv.x, x = uv.y - 1.0; bool screen = q.z < -0.10 || q.z > 1.68, facing = screen && O.y > 0.25, solid = v < 0.10 || v > 0.93 || O.y > 0.72 || (x > 0.84 && ((q.z > -0.48 && q.z < -0.37) || (q.z > 0.60 && q.z < 0.72) || q.z > 1.50)) || (q.z < -0.10 && q.z > -0.20);
+            if (facing) solid = x > 0.93 || q.z < -0.79 || q.z > 1.79 || (q.z < -0.10 && q.z > -0.15);
+            if (solid) a = O.y > 0.7 && q.z < 1.0 - 0.25 * abs(q.x) ? pink : plum; else { a = broken(vec3(0.014, 0.018, 0.028)); gloss = 1.0; } }
+        else { a = plum; if (flank && q.x < 0.0 && q.z > -0.55 && q.z < 0.66) a = y > 0.47 && y < 0.60 ? gold * 0.85 : vec3(0.52, 0.50, 0.43); // her uncle's
+            if (flank) { float i = clamp(floor((0.781 - y) / 0.072), 0.0, 3.0), sweep = q.z + (y - 0.5) * 0.9; // the bars of a finch's wing, longer towards the tail
+                a = mix(a, gold, smoothstep(0.021, 0.017, abs(y - 0.745 + 0.072 * i)) * step(0.72 + 0.13 * i, sweep) * step(0.66, q.z)); }
+            if (O.y > 0.6 && y > 0.5 && q.z < -0.86) a = mix(a, pink, smoothstep(0.045, 0.040, abs(abs(q.x) - 0.13)));
+            if (worn > 0.95) a = worn < 1.02 ? vec3(0.24, 0.23, 0.22) : vec3(0.17, 0.062, 0.024); if (y < 0.27) { a = vec3(0.016); gloss = 0.15; }
+            if (flank && y > 0.20) a *= 1.0 - 0.8 * min(line(q.z + 0.56, 0.004) + line(q.z - 0.67, 0.004), 1.0);
+            if (abs(O.y) > 0.6 && y > 0.6) a *= 1.0 - 0.7 * min(line(abs(q.x) - 0.66, 0.004) * step(q.z, -0.9), 1.0); } }
+#elif defined(PLAIN)
         gloss = 0.9; if (uv.y > 0.5) { // above the belt: glass, cut out of a cream roof
             float v = uv.x, x = uv.y - 1.0; bool screen = q.z < -0.22 || q.z > 1.20, facing = screen && O.y > 0.25, solid = v < 0.10 || v > 0.93 || O.y > 0.72 || (x > 0.84 && ((q.z > -0.52 && q.z < -0.40) || (q.z > 0.42 && q.z < 0.52) || q.z > 1.12)) || (q.z < -0.22 && q.z > -0.32);
             if (facing) solid = x > 0.93 || q.z < -0.81 || q.z > 1.55 || (q.z < -0.22 && q.z > -0.27);

@@ -86,6 +86,7 @@ void Game::home() {
     }
     first = {};
     talk = {};
+    lead = nullptr, leadSince = 99;
     sky.held = -1;
     race.reset();
     past.reset();
@@ -173,6 +174,20 @@ const Driver* Game::challenger() const {
                ? rivalry.asking(car, foot.out(), work.now || first.on() || police.state != Police::State::Quiet)
                : nullptr;
 }
+const Place* Game::doorstep() const {
+    const Place* p = work.place("garage");
+    const bool calm = mode == Mode::Drive && !busy() && !held() && down <= 0 && police.state == Police::State::Quiet;
+    return calm && !nearby() && !challenger() && car.speed() < 2 && len(p->door - at()) < (foot.out() ? 6 : 17)
+               ? p
+               : nullptr;
+}
+void Game::point() {
+    lead = nullptr;
+    for (const Job& j : jobs())
+        if (!lead && work.open(j, me) && !me.jobs.contains(j.id))
+            lead = &j;
+    leadSince = 0;
+}
 bool Game::challenge() {
     if (!challenger() || !rivalry.accept(world, spots, me))
         return false;
@@ -195,6 +210,8 @@ bool Game::use() {
     if (working && !work.now && work.end == Work::End::Done) {
         tapes.hint(at(), me); // people talk, once you have done something for them
         write(Line::What::Delivered, work.last ? work.last->who : "somebody", work.paid);
+        if (!first.on())
+            point();
     }
     return used;
 }
@@ -253,7 +270,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     if (mode == Mode::Drive)
         law(), tonight(dt);
     if (mode == Mode::Drive) {
-        if (!busy())
+        if (!busy() || first.beat == Night::Beat::Crackle)
             tapes.step(at(), foot.out(), me, dt);
         dares.seen(at(), me);
         guide.update(at(), facing(), dt);
@@ -263,6 +280,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     }
     dares.step(car, mode == Mode::Drive && !busy() && !foot.out() && !asleep, traffic.all, traffic.hit, me, dt);
     finish.since += dt;
+    leadSince += dt;
     if (past && finish.since > 5) { // each goes home once nobody is looking
         for (size_t i = past->rivals.size(); i-- > 0;) {
             const V3 d = past->rivals[i]->car.pos - at();
@@ -311,7 +329,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         rivalry.step(world, car, foot.out(), !first.on() && !work.now && police.state == Police::State::Quiet,
                      traffic.all, me, kStep);
         if (was && !rivalry.on()) {
-            guide.clear();
+            if (!rivalry.friendly) // the errand is still an errand
+                guide.clear();
             write(rivalry.news == Rivalry::News::Lost ? Line::What::Lost : Line::What::Won,
                   std::string("against ") + (rivalry.last ? rivalry.last->name : "somebody"));
             refit(); // they may have given you something

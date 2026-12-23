@@ -22,11 +22,40 @@ void Hud::arriving(const Game& g) {
     const Keycaps skip{{"F", "skip"}};
     keys(X - 48 * k, Y - 30 * k, skip, 1, smooth(1.5f, 2.5f, t) * .8f);
 }
+/// The same from car to car: small, low, and out of the way of the road.
+void Hud::shouted(const Game& g) {
+    const Talk& talk = g.talk;
+    const auto lines = wrapped(t.words, talk.words(), 560 * k);
+    const auto& replies = talk.now().replies;
+    const bool asks = talk.asks();
+    const std::string who = talk.mine() ? "You" : talk.chat.who;
+    const float rows = replies.empty() ? 0.f : 34 * float(replies.size()) + 6;
+    const Box b = board(Side::Foot, "shouted", 590 * k, (48 + 28 * float(lines.size()) + rows) * k,
+                        talk.mine() ? ink::Teal : ink::Hot);
+    t.text(t.small, b.x, b.y + 22 * k, who, (talk.mine() ? ink::Teal : ink::Hot).fade(b.a));
+    float y = b.y + 52 * k;
+    size_t more = talk.shown();
+    for (const std::string& s : lines) {
+        const size_t n = std::min(more, s.size());
+        more -= n;
+        if (more)
+            --more;
+        t.text(t.words, b.x, y, s.substr(0, n), ink::Paper.fade(b.a));
+        y += 28 * k;
+    }
+    static const char* const digit[] = {"1", "2", "3"};
+    for (size_t i = 0; asks && i < std::min<size_t>(3, replies.size()); ++i) {
+        const Keycaps one{{digit[i], replies[i].words.c_str()}};
+        keys(b.x, y + (6 + 34 * float(i)) * k, one, 0, b.a);
+    }
+}
 /// What is being said, by whom, and what you could say to it.
 void Hud::talking(const Game& g) {
     const Talk& talk = g.talk;
     if (!talk.on())
         return;
+    if (talk.chat.rolling)
+        return shouted(g);
     const float in = smooth(0, .30f, said), left = X * .5f - 400 * k, wide = 800 * k;
     const auto lines = wrapped(t.words, talk.words(), wide);
     const auto& replies = talk.now().replies;
