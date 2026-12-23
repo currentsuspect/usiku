@@ -133,7 +133,8 @@ void Hud::working(const Game& g, float time) {
     const int foes = task.what == Task::Beat ? g.foot.folk.standing() : 0;
     const bool whole = w.loaded && j.fragile, timed = w.loaded && j.pace > 0, soon = timed && w.left < 20;
     const auto lines = wrapped(t.small, task.say, 256 * k);
-    const float rows = 22 * float(lines.size()) + (foes ? 23 : 0) + (whole ? 25 : 0) + (timed ? 38 : 0);
+    const float rows =
+        22 * float(lines.size()) + (foes ? 23 : 0) + (whole ? 25 : 0) + (timed ? 38 : 0) + (g.first.tea > 0 ? 25 : 0);
     const Box b = board(Side::Left, "job", 256 * k, (44 + rows) * k, soon ? ink::Red : ink::Hot);
     float y = b.y + 26 * k;
     icon(*this, Icon::Job, b.x + 9 * k, y - 5 * k, 18 * k, ink::Hot.fade(b.a));
@@ -146,6 +147,14 @@ void Hud::working(const Game& g, float time) {
         y += 25 * k;
         slats(b.x, y - 10 * k, 130 * k, 10 * k, 12, w.whole, w.whole < .5f ? ink::Red : ink::Teal, b.a);
         t.text(t.small, b.x + b.w, y, std::to_string(int(w.whole * 100 + .5f)) + "% whole", ink::Dim.fade(b.a), 1);
+    }
+    if (g.first.tea > 0) { // the cup she poured, going cold
+        const float heat = 1 - g.first.waited / g.first.tea;
+        const char* say = heat > .55f  ? "The tea is still hot"
+                          : heat > .2f ? "The tea is getting warm"
+                          : heat > 0   ? "The tea is almost cold"
+                                       : "The tea is cold";
+        t.text(t.small, b.x, y += 25 * k, say, (heat > .2f ? ink::Hot : ink::Dim).fade(b.a));
     }
     if (timed) {
         const std::string c =

@@ -85,6 +85,15 @@ const Recipe& recipe(Sfx s) {
                          {Grit, .020f, .30f, 1500, 1000, .7f, .040f, .070f, 700},
                          {Tone, .055f, .020f, 330, 285, 1, .012f, .030f},
                          {Air, .16f, .030f, 1300, 800, .6f, .050f, .050f}}});
+        // Thin steel on thin steel, none of it in tune with the rest, then the lot of it landing in a palm
+        set(Sfx::Keys, {{{Tone, 0, .10f, 4310, 4290, 1, .0004f, .050f},
+                         {Tone, .012f, .08f, 5870, 5850, 1, .0004f, .036f},
+                         {Air, .001f, .16f, 7200, 6400, 2.5f, .0005f, .010f},
+                         {Tone, .046f, .07f, 6740, 6720, 1, .0004f, .030f},
+                         {Air, .047f, .13f, 5600, 5200, 3, .0005f, .012f},
+                         {Rumble, .052f, .55f, 420, 220, .7f, .002f, .016f},
+                         {Tone, .094f, .045f, 5120, 5100, 1, .0004f, .024f},
+                         {Grit, .070f, .30f, 5200, 4200, 1.2f, .010f, .040f, 420}}});
         set(Sfx::Pickup, {{{Tone, 0, .10f, 587, 587, 1, .004f, .070f},
                            {Tone, .06f, .12f, 880, 880, 1, .004f, .130f},
                            {Rumble, 0, .22f, 700, 400, .7f, .002f, .025f}}});
@@ -126,7 +135,7 @@ const Recipe& recipe(Sfx s) {
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
 const float kLoud[] = {1.9f,  1.6f,  4.00f,  6.24f, 2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f, 2.58f, 2.69f,
-                       1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 3.0f,  1.00f,  2.40f, 1.6f,  1.0f,  1.1f,  1.5f};
+                       1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 3.0f,  1.00f,  2.40f, 1.6f,  1.0f,  1.1f,  1.5f,  1.6f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {

@@ -52,6 +52,8 @@ void tidy(const Chat& c) {
 }
 int main() {
     tidy(keys());
+    for (Tea t : {Tea::None, Tea::Hot, Tea::Cold})
+        tidy(brought(t));
     for (const Job& j : jobs())
         tidy(asking(j));
 
@@ -141,6 +143,49 @@ int main() {
         want(!g.kept && g.me.money == 4321 && g.me.volume == 3 && g.me.jobs["spare-parts"] == 3,
              tag + "and you get it back");
         want(g.sky.held < 0 && !g.first.on(), tag + "with its own weather");
+    }
+
+    // The gearbox there and back, and what she has to say about it: as promised, too late, and with nothing promised
+    for (Tea tea : {Tea::None, Tea::Hot, Tea::Cold}) {
+        Game g(w);
+        g.firstNight();
+        run(g, Night::kArrive + .1f);
+        for (int i = 0; i < 60 * 150 && g.talk.on(); ++i) {
+            g.run({}, 1 / 60.f);
+            if (g.talk.asks()) {
+                if (tea != Tea::None && g.talk.now().replies[1].keeps == "before-tea")
+                    g.talk.key(Talk::Key::Down);
+                g.talk.key(Talk::Key::Go);
+            }
+        }
+        run(g, .1f);
+        const std::string tag = "tea " + std::to_string(int(tea)) + ": ";
+        want((g.first.tea > 90) == (tea != Tea::None) && g.first.tea < 600, tag + "a cup stays hot a fair while");
+        want(g.busy(), tag + "until it is done");
+        g.car.place(w, g.startOf(events()[0]), {0, 0, -1}); // where a race begins, on any other night
+        g.foot.folk.me().away = true, g.foot.door = Foot::Door::In;
+        g.traffic.clear();
+        run(g, .6f);
+        want(!g.nearby() && !g.again() && !g.challenger(), tag + "there is nothing else to do in town");
+        g.foot.stand(g.work.place("depot")->door, 0);
+        run(g, .2f);
+        g.foot.stand(g.work.crate() + V3{0, 0, 1}, 0);
+        run(g, .2f);
+        want(g.use() && g.work.loaded, tag + "the gearbox is picked up");
+        run(g, 1.5f);
+        if (tea == Tea::Cold)
+            g.first.waited = g.first.tea + 1;
+        const Place& p = *g.work.place("garage");
+        g.foot.stand(p.door + V3{-std::sin(p.face), 0, -std::cos(p.face)} * 1.2f, p.face + 3.14159f);
+        const long had = g.me.money;
+        run(g, .2f);
+        want(g.use() && !g.work.now, tag + "and handed over");
+        run(g, .1f);
+        want(g.talk.on() && g.talk.chat.id == "brought", tag + "she has something to say");
+        const long got = g.me.money - had;
+        want(got == (tea == Tea::Hot ? 5500 : tea == Tea::Cold ? 3500 : 4500), tag + "paid as agreed");
+        run(g, 40);
+        want(!g.talk.on() && !g.first.on() && !g.busy(), tag + "and then the town is yours");
     }
 
     Game g(w); // work is asked for in the same way

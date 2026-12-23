@@ -230,6 +230,16 @@ Stance idling(Habit h, Stance s, float time) {
     }
     return s;
 }
+V3 giving(float age) { // up from her side, held out, and back once they have gone
+    const float out = smooth(1.05f, 1.85f, age) * smooth(kDrops + 1.35f, kDrops + .45f, age);
+    return mix(V3{.235f, .88f, -.06f}, V3{.02f, 1.235f, -.50f}, out);
+}
+V3 taking(float age) { // a palm under it, a small dip as the weight lands, then in close, to look at what it is
+    const float out = smooth(1.6f, 2.35f, age), home = smooth(kDrops + .70f, kDrops + 1.45f, age),
+                dip = age > kCaught ? std::exp(-(age - kCaught) * 9) * std::sin((age - kCaught) * 26) : 0;
+    const V3 held = mix(V3{.235f, .84f, -.05f}, V3{.03f, 1.07f, -.45f}, out);
+    return mix(held, V3{.13f, 1.12f, -.27f}, home) + V3{0, -.030f * dip, 0};
+}
 /// Hands that belong to what is being said. `s`: standing about; `v`: how far the mouth is open, which the hands
 /// follow.
 Stance speaking(Say how, Stance s, float time, float age, float v) {
@@ -257,15 +267,19 @@ Stance speaking(Say how, Stance s, float time, float age, float v) {
         s.roll = .13f * up;
         s.brows = .8f * up;
     } else if (how == Say::Give) {
-        hands({-.235f, .86f, -.06f}, {.035f, 1.21f, -.49f});
-        s.chest.z -= .03f;
-        s.fist = .5f;
-        s.nod += .10f;
+        const float out = smooth(1.05f, 1.85f, age) * smooth(kDrops + 1.35f, kDrops + .45f, age);
+        hands({-.235f, .86f, -.06f}, giving(age));
+        s.chest.z -= .06f * out;
+        s.head.z -= .04f * out;
+        s.fist = age < kDrops ? .85f : mix(.85f, .1f, smooth(kDrops, kDrops + .10f, age)); // two fingers, then none
+        s.nod += .22f * out;
     } else if (how == Say::Take) {
-        const float out = smooth(.55f, 1.2f, age);
-        hands({-.235f, .84f, -.05f}, mix(V3{.235f, .84f, -.05f}, V3{.02f, 1.05f, -.43f}, out));
-        s.palm = out;
-        s.nod += .26f * out;
+        const float out = smooth(1.6f, 2.35f, age) * smooth(kDrops + 1.55f, kDrops + .75f, age);
+        hands({-.235f, .84f, -.05f}, taking(age));
+        s.palm = smooth(1.6f, 2.2f, age) * smooth(kDrops + 1.25f, kDrops + .75f, age);
+        s.chest.z -= .05f * out;
+        s.fist = smooth(kCaught + .02f, kGrips, age) * .95f;
+        s.nod += .30f * out;
     } else if (how == Say::Fold) { // arms crossed: this has been waiting to be said
         hands({.135f, 1.20f, -.205f}, {-.125f, 1.13f, -.235f});
         s.elbows = .9f;

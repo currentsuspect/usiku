@@ -36,7 +36,7 @@ View Director::talk(const Game& g, float aspect) {
         return look(g, them - a * (1.02f - .16f * slow) + n * (.46f - .10f * slow) + up(their + .02f),
                     them + up(their - .03f) + n * .07f, 27, aspect);
     case Shot::Hands:
-        return look(g, mid + n * (.98f - .22f * slow) - a * .30f + up(1.34f), mid + up(1.10f) + a * .04f, 34, aspect);
+        return look(g, mid + n * (.90f - .20f * slow) - a * .22f + up(1.36f), mid + up(1.13f) + a * .02f, 30, aspect);
     case Shot::Car: {
         const V3 c = flat(g.car.pos - mid), r{-c.z, 0, c.x};
         const float s = dot(r, n) > 0 ? 1.f : -1.f;

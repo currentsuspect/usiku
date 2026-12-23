@@ -169,8 +169,9 @@ std::vector<Car*> Game::cars() {
     return c;
 }
 const Driver* Game::challenger() const {
-    return mode == Mode::Drive ? rivalry.asking(car, foot.out(), work.now || police.state != Police::State::Quiet)
-                               : nullptr;
+    return mode == Mode::Drive
+               ? rivalry.asking(car, foot.out(), work.now || first.on() || police.state != Police::State::Quiet)
+               : nullptr;
 }
 bool Game::challenge() {
     if (!challenger() || !rivalry.accept(world, spots, me))
@@ -252,7 +253,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     if (mode == Mode::Drive)
         law(), tonight(dt);
     if (mode == Mode::Drive) {
-        if (!first.on()) // one thing at a time
+        if (!busy())
             tapes.step(at(), foot.out(), me, dt);
         dares.seen(at(), me);
         guide.update(at(), facing(), dt);
@@ -260,7 +261,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         if (guide.on() && !work.now && std::hypot(at().x - guide.goal.x, at().z - guide.goal.z) < 22)
             guide.clear();
     }
-    dares.step(car, mode == Mode::Drive && !foot.out() && !asleep, traffic.all, traffic.hit, me, dt);
+    dares.step(car, mode == Mode::Drive && !busy() && !foot.out() && !asleep, traffic.all, traffic.hit, me, dt);
     finish.since += dt;
     if (past && finish.since > 5) { // each goes home once nobody is looking
         for (size_t i = past->rivals.size(); i-- > 0;) {
@@ -280,8 +281,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         return;
     lookWait = .25f;
     near = nullptr;
-    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now && !rivalry.on() &&
-        police.state == Police::State::Quiet)
+    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !busy() && police.state == Police::State::Quiet)
         for (const Event& e : events())
             if (len(startOf(e) - car.pos) < 16)
                 near = &e;
@@ -336,6 +336,11 @@ void Game::step(const Keys& keys, FootKeys& walk) {
 }
 /// What the player did that somebody may have seen or heard, and how a chase ends.
 void Game::law() {
+    if (first.on()) { // tonight nobody is counting
+        wasHit = traffic.hit;
+        heard = foot.folk.news.size();
+        return;
+    }
     if (traffic.hit > .45f && wasHit <= .45f && !foot.out())
         police.crime(at(), .4f);
     wasHit = traffic.hit;

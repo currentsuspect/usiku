@@ -28,6 +28,7 @@ private:
     };
     std::array<Flash, 4> flash;
     size_t next = 0;
+    float jingled = 0;               // how far along the keys were
     float dared = 99, glimpsed = 99; // how long ago the last star and the last near miss were
     float crackle = 0,
           heldFor = 99; // the radio near a tape: seconds to its next try, and how long one has been in hand

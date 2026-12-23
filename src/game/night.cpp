@@ -8,41 +8,137 @@ Chat keys() {
     using S = Say;
     using V = Shot;
     Chat c{.id = "keys", .who = "Mama Wanjiru", .about = "", .look = 1, .all = {}, .parting = "", .sure = true};
-    c.parting = "Gikomba! The big gate! And turn your lights on!";
+    c.parting = "It's the big gate at Gikomba! And put your lights on!";
     c.all = {
-        /* 0 */ {"There you are. Your aunt's car has been in my best bay for nine days.", S::Fold, V::Both, {}, 0},
-        /* 1 */ {"My best bay is also my only bay.", S::Shrug, V::Them, {}, 0},
-        /* 2 */ {"She left you this.", S::Give, V::Hands, {}, 0},
-        /* 3 */
-        {"She said you can drive. She has been wrong before.",
-         S::Hips,
-         V::Close,
-         {{"Where did she go?", 4, "asked-where", false},
-          {"I can drive.", 6, "can-drive", false},
-          {"What is wrong with it?", 8, "asked-car", false}},
-         0},
-        /* 4 */ {"Away. One bag, no jacket, in the rains. She did not say, and I did ask.", S::Fold, V::Them, {}, 0},
-        /* 5 */ {"I asked twice.", S::Rest, V::Close, {}, 5},
-        /* 6 */ {"Good. Then you have already met a second gear that bites.", S::Laugh, V::Them, {}, 0},
-        /* 7 */ {"No? You will.", S::Tell, V::Close, {}, 3},
-        /* 8 */ {"Wrong? It is old, it is loud, and it has opinions about second gear.", S::Point, V::Car, {}, 0},
-        /* 9 */ {"So had she.", S::Rest, V::Close, {}, 0},
-        /* 10 */ {"Now. Nine days in my only bay.", S::Hips, V::Both, {}, 0},
-        /* 11 */
-        {"There is a gearbox at Gikomba Depot with my name on it. Bring it before somebody else reads the label.",
-         S::Point,
+        /* 0 */ {"There you are. Come under here, you're getting wet for no reason.", S::Fold, V::Both, {}, 0},
+        /* 1 */
+        {"Your aunt left her car with me nine days ago. She told me it was just for the weekend.",
+         S::Tell,
          V::Them,
-         {{"I will bring it.", 14, "", false}, {"And if I say no?", 12, "asked-no", false}},
+         {},
          0},
-        /* 12 */ {"Then you walk to Gikomba, and carry it back on your head.", S::Tell, V::Close, {}, 0},
-        /* 13 */
-        {"It pays four thousand five hundred. I am soft, everybody says so.",
+        /* 2 */
+        {"I only have space for one car in there, so I've been fixing everybody else's out here in the rain.",
          S::Shrug,
          V::Them,
-         {{"Nobody says so.", 14, "nobody-says", false}, {"I will bring it.", 14, "", false}},
+         {},
          0},
-        /* 14 */ {"Slowly, in the wet. The gearbox is not insured. Neither are you.", S::Point, V::Wide, {}, -1},
+        /* 3 */
+        {"Anyway, she said I should give you these when you show up. So here, take them.", S::Give, V::Hands, {}, 0},
+        /* 4 */
+        {"She also told me you know how to drive. I really hope she was being honest with me.",
+         S::Hips,
+         V::Close,
+         {{"Where did she go?", 5, "asked-where", false},
+          {"I know how to drive.", 8, "can-drive", false},
+          {"Is something wrong with the car?", 10, "asked-car", false}},
+         0},
+        /* 5 */
+        {"I don't know. I asked her, and she said she would call me when she got there.", S::Fold, V::Them, {}, 0},
+        /* 6 */
+        {"She had one small bag, and she left without a jacket. It was already raining that day too.",
+         S::Rest,
+         V::Close,
+         {},
+         0},
+        /* 7 */
+        {"She hasn't called yet. I'm sure she's fine, so please don't start worrying.", S::Tell, V::Close, {}, 5},
+        /* 8 */
+        {"Good, because that car is not very kind to people who are still learning.", S::Laugh, V::Them, {}, 0},
+        /* 9 */
+        {"Your aunt cried the first week she had it. Please don't tell her I told you that.", S::Tell, V::Close, {}, 3},
+        /* 10 */
+        {"Nothing that will stop it from moving. It's just old, and second gear is a bit stubborn.",
+         S::Point,
+         V::Car,
+         {},
+         0},
+        /* 11 */
+        {"If you hear a noise when it changes, don't worry. It has been making that noise since before you were born.",
+         S::Laugh,
+         V::Car,
+         {},
+         0},
+        /* 12 */
+        {"Now, I need a small favour. Your family has been using my garage for free, so you can't really say no.",
+         S::Hips,
+         V::Both,
+         {},
+         0},
+        /* 13 */
+        {"There's a gearbox waiting for me at Gikomba Depot. I've paid for it, and the customer has called me four "
+         "times today.",
+         S::Point,
+         V::Them,
+         {{"Okay, I'll go and get it.", 18, "", false},
+          {"How much are you paying me?", 14, "asked-pay", false},
+          {"What if I say no?", 16, "asked-no", false}},
+         0},
+        /* 14 */ {"Straight to the money! You and your aunt are exactly the same.", S::Laugh, V::Close, {}, 0},
+        /* 15 */
+        {"Four thousand five hundred. And I'm only giving you that much because it's raining.",
+         S::Tell,
+         V::Them,
+         {},
+         3},
+        /* 16 */
+        {"Then I'll give the customer your number, and you can explain to her why she's taking a matatu to work.",
+         S::Fold,
+         V::Close,
+         {},
+         0},
+        /* 17 */
+        {"Come on, it's not that far. I'll give you four thousand five hundred for it.", S::Shrug, V::Them, {}, 0},
+        /* 18 */
+        {"I was just about to make some tea. How long do you think you'll take?",
+         S::Tell,
+         V::Them,
+         {{"I'll go slowly, the road is wet.", 19, "going-slow", false},
+          {"I'll be back before it gets cold.", 20, "before-tea", false}},
+         0},
+        /* 19 */
+        {"Thank you. That's what I wanted to hear. It's the big gate at Gikomba, you can't miss it.",
+         S::Rest,
+         V::Wide,
+         {},
+         -1},
+        /* 20 */
+        {"Okay, I'm pouring it now. If it's still hot when you're back I'll add a thousand. If it's cold, I'm taking "
+         "one off.",
+         S::Laugh,
+         V::Wide,
+         {},
+         -1},
     };
+    return c;
+}
+Chat brought(Tea tea) {
+    using S = Say;
+    using V = Shot;
+    Chat c{.id = "brought", .who = "Mama Wanjiru", .about = "", .look = 1, .all = {}, .parting = "", .sure = true};
+    c.parting = "Okay, go! We'll talk tomorrow!";
+    if (tea == Tea::Hot)
+        c.all = {{"Wait, you're already back? I've only had two sips of this tea!", S::Laugh, V::Both, {}, 0},
+                 {"Okay, I said what I said. There's an extra thousand in there for you.", S::Tell, V::Them, {}, 0}};
+    else if (tea == Tea::Cold)
+        c.all = {{"I finished the tea a while ago, and the last part was cold.", S::Fold, V::Both, {}, 0},
+                 {"I'm keeping the thousand, because we agreed. Next time just tell me you'll take your time.",
+                  S::Tell,
+                  V::Close,
+                  {},
+                  0}};
+    else
+        c.all = {
+            {"You're back, and you're both still in one piece. Thank you for not rushing.", S::Rest, V::Both, {}, 0}};
+    c.all.push_back(
+        {"Let me see it. Yes, this is the right one, and all the teeth are still there.", S::Point, V::Them, {}, 0});
+    c.all.push_back(
+        {"I'll call the customer before she calls me again. You go and drive around a bit, get used to the car.",
+         S::Tell,
+         V::Close,
+         {},
+         0});
+    c.all.push_back({"Your aunt used to do that whenever she couldn't sleep.", S::Rest, V::Wide, {}, -1});
     return c;
 }
 Chat asking(const Job& j) {
@@ -54,7 +150,11 @@ Chat asking(const Job& j) {
         c.about += "    Against the clock";
     if (j.fragile)
         c.about += "    Fragile";
-    c.all = {{j.brief, Say::Tell, Shot::Them, {{"I will do it.", -1, "", true}, {"Not now.", -1, "", false}}, 0}};
+    c.all = {{j.brief,
+              Say::Tell,
+              Shot::Them,
+              {{"Okay, I'll do it.", -1, "", true}, {"Not right now, sorry.", -1, "", false}},
+              0}};
     return c;
 }
 /// Tonight, from the start. What you own stays where it is until you come back from it.
@@ -102,8 +202,17 @@ void Game::tonight(float dt) {
         first = {Night::Beat::Keys, 0};
         talk.begin(keys(), work.place("garage")->door);
     }
-    if (first.beat == Night::Beat::Errand && !work.now) // done or not, the town is open
-        first = {};
+    if (first.tea > 0)
+        first.waited += dt;
+    if (first.beat == Night::Beat::Errand && !work.now) {
+        if (work.end == Work::End::Done) { // she has something to say about it, and about the tea
+            const Tea tea = first.cup();
+            me.money += tea == Tea::Hot ? 1000 : tea == Tea::Cold ? -1000 : 0;
+            first = {Night::Beat::Brought, 0};
+            talk.begin(brought(tea), work.place("garage")->door);
+        } else
+            first = {}; // it came to nothing, and the town is open all the same
+    }
     if (work.offer && !talk.on() && talk.end == Talk::End::None)
         talk.begin(asking(*work.offer), work.stands(*work.offer));
     if (talk.end == Talk::End::None)
@@ -115,11 +224,15 @@ void Game::tonight(float dt) {
     ++me.said[talk.chat.id];
     if (work.offer)
         accept(how == Talk::End::Yes);
+    if (first.beat == Night::Beat::Brought)
+        first = {};
     if (first.beat == Night::Beat::Keys) { // agreed, whatever you said to it
         first = {Night::Beat::Errand, 0};
         for (const Job& j : jobs())
             if (std::string(j.id) == "spare-parts")
                 work.offer = &j;
         accept(true);
+        if (me.said.contains("before-tea")) // there and back at a good pace, and a minute on foot
+            first.tea = 2 * guide.route.length() / (50 / 3.6f) + 60;
     }
 }

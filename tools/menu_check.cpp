@@ -38,9 +38,11 @@ int main() {
                          {Page::Pause, 6, Page::Main, Ask::Home}};
     const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing},
                            {Page::Pause, 1, Page::None, Ask::Again},
-                           {Page::Pause, 2, Page::None, Ask::Leave},
-                           {Page::Pause, 3, Page::Settings, Ask::Nothing},
-                           {Page::Pause, 4, Page::Main, Ask::Home}};
+                           {Page::Pause, 2, Page::Settings, Ask::Nothing},
+                           {Page::Pause, 3, Page::Main, Ask::Home}};
+    const Line working[] = {{Page::Pause, 0, Page::None, Ask::Nothing},
+                            {Page::Pause, 1, Page::Settings, Ask::Nothing},
+                            {Page::Pause, 2, Page::Main, Ask::Home}};
     auto walk = [&](const Line& l) {
         const Ask a = choose(m, g, l.from, l.line);
         const bool ok = a == l.ask && m.page == l.to;
@@ -56,6 +58,14 @@ int main() {
     };
     for (const Line& l : idle)
         walk(l);
+    g.drive();
+    g.work.offer = &jobs()[0];
+    g.accept(true); // on a job there are no other races to look at, and no way out but through
+    want(g.busy(), "a job keeps you busy");
+    for (const Line& l : working)
+        walk(l);
+    g.home();
+    want(!g.busy(), "at home you are free");
     // Buying takes the money once, and never on credit
     g.me.money = g.me.price(Part::Engine);
     want(choose(m, g, Page::Garage, 0) == Ask::Changed && g.me.money == 0 && g.me.mine().parts[0] == 1,

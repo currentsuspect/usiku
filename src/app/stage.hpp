@@ -51,6 +51,8 @@ inline void set(Game& g, const std::string& what) {
         g.work.offer = &jobs()[0];
     else if (what == "carry")
         b.carrying = true;
+    else if (what.rfind("who:", 0) == 0) // one of them alone: who:<look>:<turned, degrees>:<1 for the face>
+        b.look = std::atoi(what.c_str() + 4);
     else if (posed(what)) // eight in a row, looking at the camera: those with a name, or strangers
         for (int i = what == "line" ? 1 : 0; i < 8; ++i)
             g.foot.folk.add(b.pos + side * (float(i) * .85f), p.face, Arm::Fists, 90, 0, what == "line2" ? 30 + i : i);
@@ -340,6 +342,13 @@ inline void frame(const Game& g, const std::string& what, View& v, float aspect)
     if (what.rfind("door", 0) == 0) {
         const V3 eye = g.car.pos + g.car.right() * 4.2f - g.car.fwd() * 3.4f + V3{0, 1.1f, 0};
         v = View(eye, g.car.pos + g.car.right() * .7f + V3{0, .25f, 0} - eye, {0, 1, 0}, .72f, aspect, .1f, 5200);
+    }
+    if (int n = 0, turn = 0, near = 0; sscanf(what.c_str(), "who:%d:%d:%d", &n, &turn, &near) > 0) {
+        const Body& b = g.foot.folk.me();
+        const float a = b.face + float(turn) * .0174533f;
+        const V3 to{-std::sin(a), 0, -std::cos(a)}, mid = b.pos + V3{0, near ? 1.62f : .95f, 0};
+        const V3 eye = mid + to * (near ? 1.5f : 4.3f) + V3{0, .1f, 0};
+        v = View(eye, mid - eye, {0, 1, 0}, near ? .44f : .52f, aspect, .1f, 5200);
     }
     if (!posed(what))
         return;

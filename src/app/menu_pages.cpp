@@ -131,9 +131,9 @@ void Menu::list(Hud& h, const Game& g) {
     else if (at == "Garage")
         about = std::string(info(g.me.mine().model).name) + ". " + g.me.mine().wear.words() + ".";
     else if (at == "Leave" || at == "Main menu")
-        about = "Everything is saved.";
+        about = page == Page::Pause && g.busy() ? "You'll have to start this one again." : "Everything is saved.";
     t.text(t.small, x, y + float(all.size()) * row + 4 * k, about, ink::Dim.fade(h.arrive(int(all.size()), age)));
-    if (g.race || !next)
+    if ((page == Page::Pause && g.busy()) || !next)
         return;
     // Always one good reason to go out again
     const float in = h.arrive(8, age), nx = h.X - 48 * k, ny = h.Y - 78 * k;

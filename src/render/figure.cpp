@@ -2,143 +2,6 @@
 #include "render/figure.hpp"
 
 #include <array>
-Look lookOf(int n) {
-    const V3 dark{.088f, .046f, .029f}, mid{.155f, .084f, .051f}, light{.225f, .128f, .078f}, ink{.012f, .010f, .010f},
-        grey{.32f, .31f, .30f};
-    switch (n) {
-    case 0: // the player: a varsity jacket in deep teal, cream sleeves, an orange beanie you can find in any crowd
-        return {Look::Beanie,
-                Look::Jacket,
-                mid,
-                {.018f, .115f, .125f},
-                {.62f, .55f, .42f},
-                {.030f, .030f, .042f},
-                {.60f, .57f, .52f},
-                {.68f, .20f, .035f},
-                1.02f,
-                1.03f};
-    case 1: // Mama Wanjiru: not far off sixty, glasses, grey coming in and pinned up, a cardigan whatever the weather
-        return {Look::Bun,
-                Look::Cardigan,
-                {.150f, .080f, .050f},
-                {.52f, .27f, .10f},
-                {.66f, .60f, .50f},
-                {.085f, .095f, .20f},
-                {.16f, .06f, .05f},
-                {.050f, .043f, .041f},
-                .94f,
-                1.08f,
-                true,
-                true};
-    case 2: // Otieno, white shirt, apron
-        return {Look::Fade,
-                Look::Vest,
-                dark,
-                {.30f, .16f, .07f},
-                {.62f, .60f, .55f},
-                {.05f, .05f, .06f},
-                {.03f, .03f, .03f},
-                ink,
-                1.04f,
-                .96f};
-    case 3: // Dr. Achieng
-        return {Look::Braids,
-                Look::Coat,
-                mid,
-                {.62f, .63f, .62f},
-                {.05f, .30f, .32f},
-                {.06f, .10f, .16f},
-                {.55f, .55f, .55f},
-                ink,
-                .99f,
-                .95f,
-                true};
-    case 4: // Mzee Kamau
-        return {Look::Grey,
-                Look::Coat,
-                dark,
-                {.20f, .14f, .08f},
-                {.42f, .10f, .07f},
-                {.10f, .09f, .08f},
-                {.04f, .03f, .02f},
-                grey,
-                .96f,
-                .97f};
-    case 5: // Halima
-        return {Look::Wrap,
-                Look::Dress,
-                mid,
-                {.22f, .06f, .17f},
-                {.66f, .44f, .12f},
-                {.22f, .06f, .17f},
-                {.10f, .06f, .04f},
-                {.30f, .09f, .24f},
-                .98f,
-                .95f,
-                true};
-    case 6: // Captain Baraka
-        return {Look::Cap,
-                Look::Jacket,
-                dark,
-                {.045f, .065f, .16f},
-                {.045f, .065f, .16f},
-                {.50f, .47f, .40f},
-                {.05f, .04f, .03f},
-                {.60f, .58f, .54f},
-                1.0f,
-                1.12f};
-    case 7: // Nyambura
-        return {Look::Braids,
-                Look::Dress,
-                dark,
-                {.50f, .08f, .05f},
-                {.10f, .30f, .42f},
-                {.50f, .08f, .05f},
-                {.10f, .06f, .04f},
-                ink,
-                1.0f,
-                .94f};
-    default:
-        break;
-    }
-    // Everyone else is put together from a number, and is the same person every night
-    auto pick = [&](int k, int of) {
-        unsigned h = unsigned(n) * 2654435761u + unsigned(k) * 40503u;
-        h ^= h >> 15;
-        h *= 2246822519u;
-        return int((h >> 9) % unsigned(of));
-    };
-    const V3 cloth[] = {{.42f, .07f, .045f}, {.05f, .20f, .23f}, {.50f, .32f, .06f},
-                        {.16f, .07f, .21f},  {.44f, .40f, .33f}, {.07f, .15f, .07f},
-                        {.48f, .17f, .04f},  {.05f, .07f, .16f}, {.10f, .10f, .11f}},
-             below[] = {{.035f, .045f, .085f}, {.055f, .050f, .045f}, {.13f, .095f, .055f}, {.03f, .03f, .035f}},
-             skins[] = {dark, mid, light, dark};
-    Look l;
-    l.hair = std::array{
-        Look::Fade, Look::Cap, Look::Beanie, Look::Braids, Look::Afro, Look::Fade, Look::Bald}[size_t(pick(1, 7))];
-    l.top = std::array{Look::Shirt, Look::Jacket, Look::Hood, Look::Hood, Look::Vest, Look::Shirt}[size_t(pick(2, 6))];
-    l.skin = skins[size_t(pick(3, 4))];
-    l.main = cloth[size_t(pick(4, 9))];
-    l.trim = cloth[size_t(pick(5, 9))];
-    l.legs = below[size_t(pick(6, 4))];
-    l.shoes = pick(7, 2) ? V3{.5f, .48f, .45f} : V3{.05f, .04f, .04f};
-    l.hairs = l.hair == Look::Cap || l.hair == Look::Beanie ? cloth[size_t(pick(8, 9))] : ink;
-    l.tall = .95f + .10f * float(pick(9, 10)) / 9;
-    l.wide = .92f + .22f * float(pick(10, 10)) / 9;
-    return l;
-}
-Look passer(float seed) {
-    const int n = 100 + int(seed * 977);
-    Look l = lookOf(n);
-    if (n % 3 == 0) {
-        l.top = Look::Dress;
-        l.woman = true;
-        l.legs = l.main;
-        l.hair = n % 2 ? Look::Wrap : Look::Braids;
-        l.hairs = n % 2 ? l.trim : V3{.012f, .010f, .010f};
-    }
-    return l;
-}
 namespace {
 struct Ring { // one slice of a limb or a trunk
     V3 p;
@@ -317,7 +180,17 @@ void head(Sculptor& q, const Stance& s, const Look& l, Close detail) {
                                              {g(e * .080f, .010f, .010f), .0016f, .0022f, {.10f, .035f, .025f}}}},
                         g.x, 4, false, false);
             }
-            if (l.woman && detail == Close::Near) // gold, and it has been worn every day for years
+            if (l.hair == Look::Crest && detail == Close::Near) { // hoops you can hear in a corner
+                std::array<Ring, 13> hoop;
+                for (size_t n = 0; n < hoop.size(); ++n) {
+                    const float t = kTau * float(n) / 12;
+                    hoop[n] = {g(e * .085f, -.056f + std::cos(t) * .030f, .006f + std::sin(t) * .030f),
+                               .0032f,
+                               .0032f,
+                               {.66f, .42f, .08f}};
+                }
+                q.sweep(hoop, g.x, 5, false, false);
+            } else if (l.woman && detail == Close::Near) // gold, and it has been worn every day for years
                 q.ball(g, {e * .083f, -.040f, .006f}, {.0085f, .0125f, .0085f}, {.62f, .38f, .07f}, 6, 4, kind::Gloss);
         }
     }
@@ -390,6 +263,30 @@ void head(Sculptor& q, const Stance& s, const Look& l, Close detail) {
         break;
     case Look::Bald:
         break;
+    case Look::Crest: { // shaved close at the sides, the rest piled high and falling to one side, the ends copper
+        const V3 copper{.46f, .15f, .035f};
+        q.ball(g, {0, .030f, .012f}, {.0805f, .104f, .102f}, mix(l.skin, h, .72f), around, down, kind::Plain, 0, .42f);
+        if (detail != Close::Near) {
+            q.ball(g, {.014f, .118f, .004f}, {.070f, .062f, .098f}, h, 8, 5);
+            q.ball(g, {.052f, .128f, -.050f}, {.046f, .040f, .046f}, copper, 7, 4);
+            break;
+        }
+        q.ball(g, {.010f, .098f, .004f}, {.056f, .044f, .088f}, h, 9, 5);
+        for (int i = 0; i < 58; ++i) { // curl by curl over the top, never two in a row the same size
+            const float up = 1 - (float(i) + .5f) / 58 * 1.02f, a = float(i) * 2.39996f, w = std::sqrt(1 - up * up),
+                        big = .0185f + .0045f * std::sin(float(i) * 3.3f);
+            const V3 at{.014f + std::cos(a) * w * .062f + .016f * up,
+                        .100f + up * .056f + .006f * std::sin(float(i) * 1.7f), .002f + std::sin(a) * w * .092f};
+            const float end = smooth(-.010f, .070f, at.x - at.z * .55f);
+            q.ball(g, at, {big, big, big}, mix(h, copper * (.85f + .25f * std::sin(float(i) * 2.1f)), end), 7, 4);
+        }
+        for (int i = 0; i < 9; ++i) { // the ones that never stay up
+            const float t = float(i) / 8, big = .0165f - .005f * t;
+            q.ball(g, {.050f + .024f * t + .008f * std::sin(float(i) * 2.6f), .096f - .066f * t, -.082f + .016f * t},
+                   {big, big, big}, copper * (1.05f - .2f * t), 7, 4);
+        }
+        break;
+    }
     case Look::Bun: { // combed back and pinned up; one side has gone grey first
         const V3 grey = mix(h, V3{.40f, .385f, .37f}, .70f);
         dome({0, .040f, .012f}, {.088f, .108f, .115f}, .46f);
@@ -537,25 +434,26 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
     const bool skirted = l.top == Look::Dress || l.top == Look::Cardigan, longTop = skirted || l.top == Look::Coat;
     // From the neck the shoulders slope out to where the arms begin, so that arm and trunk are one surface
     auto yoke = [&](float y) { return s.chest + V3{0, y, 0}; };
-    q.sweep(std::array<Ring, 14>{{{mix(s.chest, s.head, .72f) + V3{0, 0, .012f}, l.woman ? .042f : .049f,
-                                   l.woman ? .046f : .053f, l.skin * .86f, twist(0)},
-                                  {yoke(.024f) + V3{0, 0, -.003f}, .058f, .058f, l.skin * .9f, twist(0)},
-                                  {yoke(.022f), .080f * W + puff, .072f + puff, open ? l.trim : m, twist(0)},
-                                  {yoke(.006f), .116f * W * sh, .078f + puff, open ? l.trim : m, twist(0)},
-                                  {yoke(.002f), .124f * W * sh, .080f + puff, m, twist(0)},
-                                  {yoke(-.014f), .166f * W * sh, .087f + puff, m, twist(0)},
-                                  {yoke(-.044f), .197f * W * sh, .097f + puff, m, twist(.04f)},
-                                  {spine(.18f) + V3{0, 0, -bust * .55f}, .197f * W * sh, .112f + puff + bust * .5f, m,
-                                   twist(.15f)},
-                                  {spine(.34f) + V3{0, 0, -bust}, (.180f + puff * .5f) * W * mix(sh, 1.f, .4f),
-                                   .121f + puff + bust, m, twist(.36f)},
-                                  {spine(.64f), (.153f + puff) * W, .104f + puff, m, twist(.64f)},
-                                  {spine(.90f), (.154f + puff * 1.2f) * W, .110f + puff, m, twist(.9f)},
-                                  {spine(.93f), (.150f + puff) * W, .108f + puff,
-                                   l.top == Look::Jacket || l.top == Look::Hood ? l.trim : dark, twist(.93f)},
-                                  {spine(1.00f), (.156f + puff * .5f) * W, .111f + puff * .5f, belt, twist(1)},
-                                  {spine(1.14f), .100f * W, .080f, l.legs, twist(1)}}},
-            {1, 0, 0}, trunk, false, true);
+    q.sweep(
+        std::array<Ring, 14>{
+            {{mix(s.chest, s.head, .72f) + V3{0, 0, .012f}, l.woman ? .042f : .049f, l.woman ? .046f : .053f,
+              l.skin * .86f, twist(0)},
+             {yoke(.024f) + V3{0, 0, -.003f}, .058f, .058f, l.skin * .9f, twist(0)},
+             {yoke(.022f), .080f * W + puff, .072f + puff, open ? l.trim : m, twist(0)},
+             {yoke(.006f), .116f * W * sh, .078f + puff, open ? l.trim : m, twist(0)},
+             {yoke(.002f), .124f * W * sh, .080f + puff, m, twist(0)},
+             {yoke(-.014f), .166f * W * sh, .087f + puff, m, twist(0)},
+             {yoke(-.044f), .197f * W * sh, .097f + puff, m, twist(.04f)},
+             {spine(.18f) + V3{0, 0, -bust * .55f}, .197f * W * sh, .112f + puff + bust * .5f, m, twist(.15f)},
+             {spine(.34f) + V3{0, 0, -bust}, (.180f + puff * .5f) * W * mix(sh, 1.f, .4f), .121f + puff + bust, m,
+              twist(.36f)},
+             {spine(.64f), (.153f + puff) * W * (l.woman ? .92f : 1.f), .104f + puff, m, twist(.64f)},
+             {spine(.90f), (.154f + puff * 1.2f) * W, .110f + puff, m, twist(.9f)},
+             {spine(.93f), (.150f + puff) * W, .108f + puff,
+              l.top == Look::Jacket || l.top == Look::Hood ? l.trim : dark, twist(.93f)},
+             {spine(1.00f), (.156f + puff * .5f) * W, .111f + puff * .5f, belt, twist(1)},
+             {spine(1.14f), .100f * W, .080f, l.legs, twist(1)}}},
+        {1, 0, 0}, trunk, false, true);
     if (near && (open || l.top == Look::Hood || l.top == Look::Shirt)) { // what shows down the front
         const V3 strip = open ? l.trim : l.top == Look::Hood ? m * .55f : l.trim;
         const float half = l.top == Look::Vest || l.top == Look::Cardigan ? .062f
@@ -582,6 +480,32 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
             last[0] = p[0], last[1] = p[1];
         }
     }
+    if (l.pouch && near) { // a conductor's money pouch, the strap from one shoulder to the other hip
+        const V3 leather{.20f, .085f, .030f};
+        for (float side : {-1.f, 1.f}) {
+            std::array<Ring, 9> strap;
+            for (size_t i = 0; i < strap.size(); ++i) {
+                const float k = float(i) / 8, x = mix(-.088f, .140f, k), a = twist(k * .92f), wide = .176f * W + puff,
+                            deep = mix(mix(.092f, .119f, smooth(0, .35f, k)), .106f, smooth(.4f, .8f, k)) + puff +
+                                   (side < 0 ? bust * 1.5f * smooth(.04f, .24f, k) * smooth(.66f, .40f, k) : -.004f),
+                            z = deep * std::sqrt(std::max(.05f, 1 - x * x / (wide * wide))) * smooth(-.03f, .15f, k);
+                strap[i] = {spine(k * .92f + .004f) + V3{0, .006f * (1 - smooth(0, .15f, k)), 0} +
+                                swung({x, 0, side * z}, a),
+                            .017f, .005f, leather, a};
+            }
+            q.sweep(strap, {1, 0, 0}, 4, true, true);
+        }
+        const V3 at = spine(1.04f) + swung({.128f * W, -.02f, -.092f}, s.hips), x = swung({.86f, 0, .50f}, s.hips),
+                 z = swung({-.50f, 0, .86f}, s.hips);
+        const Frame bag{at, x, {0, 1, 0}, z};
+        q.box(bag, {-.074f, -.062f, -.026f}, {.074f, .052f, .026f}, leather);
+        q.box(bag, {-.078f, .000f, -.032f}, {.078f, .057f, .028f}, leather * 1.35f);
+        q.box(bag, {-.010f, -.010f, -.037f}, {.010f, .012f, -.030f}, {.62f, .42f, .10f}, kind::Gloss);
+        for (int i = 0; i < 3; ++i) // the change never quite fits
+            q.box(bag, {-.050f + .028f * float(i), .050f, -.012f},
+                  {-.012f + .028f * float(i), .078f + .008f * float(i % 2), -.006f},
+                  std::array{V3{.16f, .34f, .17f}, V3{.46f, .20f, .12f}, V3{.18f, .24f, .42f}}[size_t(i)]);
+    }
     if (l.top == Look::Hood)
         q.ball({s.chest + swung({0, .035f, .062f}, s.shoulders),
                 swung({1, 0, 0}, s.shoulders),
@@ -602,14 +526,16 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         knees[i] = knee;
         const bool bare = skirted;
         const V3 cloth = bare ? l.skin : l.legs;
+        const float w = l.loose ? 1.f : 0.f; // wide trousers fall straight from the hip
         q.sweep(std::array<Ring, 8>{{{hip + V3{0, .055f, 0}, .080f * W, .098f, cloth},
                                      {mix(hip, knee, .20f), .086f * W, .093f, cloth},
-                                     {mix(hip, knee, .72f), .064f * W, .068f, cloth},
-                                     {knee, .055f, .060f, cloth * .92f},
-                                     {mix(knee, ankle, .28f), .053f, .062f, cloth},
-                                     {mix(knee, ankle, .78f), bare ? .036f : .048f, bare ? .040f : .052f, cloth},
-                                     {mix(knee, ankle, bare ? .9f : .97f), bare ? .033f : .052f, bare ? .036f : .058f,
-                                      cloth},
+                                     {mix(hip, knee, .72f), .064f * W + .012f * w, .068f + .016f * w, cloth},
+                                     {knee, .055f + .022f * w, .060f + .026f * w, cloth * .92f},
+                                     {mix(knee, ankle, .28f), .053f + .027f * w, .062f + .030f * w, cloth},
+                                     {mix(knee, ankle, .78f), (bare ? .036f : .048f) + .038f * w,
+                                      (bare ? .040f : .052f) + .044f * w, cloth},
+                                     {mix(knee, ankle, bare ? .9f : .97f), (bare ? .033f : .052f) + .038f * w,
+                                      (bare ? .036f : .058f) + .044f * w, cloth},
                                      {mix(knee, ankle, 1.0f), .034f, .038f, bare ? cloth : cloth * .5f}}},
                 {1, 0, 0}, limb, false, true);
         // Shoes: heel, ball and toe, on a sole of another colour
@@ -703,16 +629,47 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         drawCrate(out, {f(mid.x, mid.y, mid.z), f.x, f.y, f.z});
     }
 }
-void drawKeys(Shape& out, V3 at, float time) {
+void drawKeys(Shape& out, V3 at, float swing, float flat) {
+    // Hanging from the ring at `at`; `flat` lays them down in a palm
     Builder put{out};
-    const float swing = .22f * std::sin(time * 4.4f);
-    const V3 up = norm(V3{std::sin(swing), std::cos(swing), 0}), z{0, 0, 1}, x = norm(cross(up, z));
-    const Frame f{at, x, up, z};
-    const V3 steel{.42f, .40f, .36f};
-    put.block(f, {-.010f, -.020f, -.002f}, {.010f, .000f, .002f}, steel, kind::Gloss);
-    put.block(f, {-.013f, -.045f, -.0025f}, {.003f, -.018f, .0025f}, steel, kind::Gloss);
-    put.block(f, {-.009f, -.080f, -.002f}, {-.002f, -.045f, .002f}, steel, kind::Gloss);
-    put.block(f, {.004f, -.072f, -.003f}, {.030f, -.022f, .003f}, {.62f, .16f, .05f}, kind::Plain); // the tag
+    const V3 steel{.46f, .44f, .40f}, brass{.50f, .34f, .11f}, leather{.60f, .15f, .045f};
+    auto hang = [&](float lean, float turn, float lie) {
+        const V3 up = norm(V3{std::sin(lean + swing), std::cos(lean + swing) * (1 - lie), lie}),
+                 side = norm(cross(up, V3{std::sin(turn), 0, std::cos(turn)} + V3{0, lie, 0}));
+        return Frame{at, side, up, norm(cross(side, up))};
+    };
+    { // the ring
+        const Frame f = hang(0, .5f, flat);
+        for (int i = 0; i < 10; ++i) {
+            const float a = kTau * float(i) / 10;
+            const V3 c = f(std::cos(a) * .014f, std::sin(a) * .014f, 0), x = f.x * -std::sin(a) + f.y * std::cos(a);
+            put.block({c, x, f.z, norm(cross(x, f.z))}, {-.0052f, -.0011f, -.0011f}, {.0052f, .0011f, .0011f}, steel,
+                      kind::Gloss);
+        }
+    }
+    auto key = [&](Frame f, V3 col, float size) { // a round head with a hole in it, a blade, and teeth on one side
+        f.o = f.o - f.y * .012f;
+        for (int i = 0; i < 8; ++i) {
+            const float a = kTau * float(i) / 8;
+            const V3 c = f(std::cos(a) * .0085f * size, (-.011f + std::sin(a) * .0085f) * size, 0),
+                     x = f.x * -std::sin(a) + f.y * std::cos(a);
+            put.block({c, x, f.z, norm(cross(x, f.z))}, {-.0048f * size, -.0013f, -.0032f * size},
+                      {.0048f * size, .0013f, .0032f * size}, col, kind::Gloss);
+        }
+        put.block(f, V3{-.0032f, -.056f, -.0011f} * size, V3{.0032f, -.019f, .0011f} * size, col, kind::Gloss);
+        for (int i = 0; i < 4; ++i)
+            put.block(f, V3{.0030f, -.054f + .007f * float(i), -.0010f} * size,
+                      V3{.0056f + .0016f * float(i % 2), -.050f + .007f * float(i), .0010f} * size, col, kind::Gloss);
+    };
+    key(hang(-.20f, .25f, flat), steel, 1.05f);
+    key(hang(.10f, 1.0f, flat * .9f), brass, .86f);
+    { // a leather tag, rubbed pale at the edge
+        Frame f = hang(.42f, -.2f, flat);
+        f.o = f.o - f.y * .012f;
+        put.block(f, {-.0110f, -.052f, -.0016f}, {.0110f, -.006f, .0016f}, leather * .55f);
+        put.block(f, {-.0090f, -.050f, -.0022f}, {.0090f, -.008f, .0022f}, leather);
+        put.block(f, {-.0035f, -.014f, -.0028f}, {.0035f, -.010f, .0028f}, brass, kind::Gloss);
+    }
 }
 void Figures::draw(Shape& out, const Folk& folk, V3 eye, float time, float dt, float ahead, float swing) {
     was.resize(folk.all.size());
