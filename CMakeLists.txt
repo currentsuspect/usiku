@@ -33,7 +33,8 @@ target_link_libraries(usiku_core PUBLIC Threads::Threads)
 set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp src/audio/wild.cpp src/audio/town.cpp src/audio/cabin.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
 # Making the land's shapes needs no graphics card either, so it is tested with the rest.
 add_library(usiku_shapes STATIC src/render/shapes.cpp src/render/carshape.cpp src/render/nyuki.cpp src/render/buildings.cpp src/render/yards.cpp src/render/landmarks.cpp
-  src/render/nature.cpp src/render/ground.cpp src/render/stance.cpp src/render/figure.cpp)
+  src/render/nature.cpp src/render/ground.cpp src/render/stance.cpp src/render/figure.cpp
+  src/render/look.cpp)
 target_link_libraries(usiku_shapes PUBLIC usiku_core)
 add_executable(tile_check tools/tile_check.cpp)
 target_link_libraries(tile_check usiku_shapes)

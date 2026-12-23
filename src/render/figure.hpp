@@ -3,13 +3,13 @@
 #include "render/stance.hpp"
 /// How somebody looks: what they wear, their hair, how they are built.
 struct Look {
-    enum Hair : uint8_t { Fade, Cap, Beanie, Braids, Wrap, Afro, Grey, Bald, Bun } hair = Fade;
+    enum Hair : uint8_t { Fade, Cap, Beanie, Braids, Wrap, Afro, Grey, Bald, Bun, Crest } hair = Fade;
     enum Top : uint8_t { Jacket, Shirt, Hood, Coat, Dress, Vest, Cardigan } top = Shirt;
     V3 skin{.085f, .045f, .028f}, main, trim, legs, shoes, hairs;
     float tall = 1, wide = 1;
-    bool woman = false, glasses = false;
+    bool woman = false, glasses = false, loose = false, pouch = false;
 };
-Look lookOf(int n);      // 0 the player, 1-7 those with a name, more: anybody, always the same for a number
+Look lookOf(int n);      // 0 the player, 1-8 those with a name, more: anybody, always the same for a number
 Look passer(float seed); // somebody in the street
 enum class Close : uint8_t { Near, Mid, Far };
 /// Builds a body at `at`, looking along `face`, standing as `s` says.
