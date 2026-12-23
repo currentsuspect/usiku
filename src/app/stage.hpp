@@ -78,6 +78,46 @@ inline void page(Game& g, const std::string& what) {
         g.best = true;
     }
 }
+/// rival:<ask|count|race|won|lost|beaten|seen>: somebody beside the car on the open road.
+inline void rival(Game& g, const std::string& what) {
+    static bool there = false;
+    if (std::exchange(there, true))
+        return;
+    g.drive();
+    g.foot.reset();
+    Rivalry& r = g.rivalry;
+    for (int i = 0; i < 900 && !r.them; ++i)
+        r.appear(g.world, g.car, g.me);
+    if (!r.them)
+        return;
+    r.since = 0;
+    if (what == "rival:seen")
+        return;
+    r.since = 9;
+    const V3 f = r.them->car.fwd();
+    g.car.place(g.world, r.them->car.pos - f * 8 + r.them->car.right() * 3, f);
+    g.car.vel = r.them->car.vel;
+    for (int i = 0; i < 900 && !g.challenger(); ++i) {
+        g.run({}, .01f);
+        if (!r.them)
+            return;
+        const V3 now = r.them->car.fwd();
+        g.car.place(g.world, r.them->car.pos - now * 8 + r.them->car.right() * 3, now);
+        g.car.vel = r.them->car.vel;
+    }
+    r.since = 9;
+    if (what == "rival:count" || what == "rival:race")
+        g.challenge();
+    if (what == "rival:race")
+        r.left = .1f;
+    if (what == "rival:won" || what == "rival:lost" || what == "rival:beaten") {
+        r.news = what == "rival:won"    ? Rivalry::News::Won
+                 : what == "rival:lost" ? Rivalry::News::Lost
+                                        : Rivalry::News::Beaten;
+        g.me.rivals[r.last->id] = what == "rival:beaten" ? 3 : 1;
+        r.since = 0;
+    }
+}
 inline void yard(Game& g, const std::string& what) { // yard:<kind of thing>:<which one> behind the street fronts
     static bool there = false;
     if (std::exchange(there, true))
@@ -114,6 +154,8 @@ inline void mark(Game& g, const std::string& what) {
 }
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if (what.rfind("rival:", 0) == 0)
+        return rival(g, what);
     if (what.rfind("mark:", 0) == 0)
         return mark(g, what);
     if (what.rfind("yard:", 0) == 0)

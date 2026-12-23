@@ -95,6 +95,20 @@ void Atlas::gather(const Game& g) {
                         mine ? t.title : "A tape, somewhere in here", mine ? "Found" : t.clue, set, true,
                         mine ? 0.f : Tapes::kCircle});
     }
+    for (const Driver& d : drivers()) { // whose ground is whose, once they would bother with you
+        if (g.me.level() < d.level)
+            continue;
+        const auto had = g.me.rivals.find(d.id);
+        const int n = had == g.me.rivals.end() ? 0 : had->second;
+        pins.push_back({{d.x, 0, d.z + 60},
+                        Icon::Duel,
+                        n >= Rivalry::kEnough ? ink::Dim : ink::Hot,
+                        d.name,
+                        d.about,
+                        n >= Rivalry::kEnough ? "Nothing left to prove"
+                                              : "Beaten " + std::to_string(n) + " of " +
+                                                    std::to_string(Rivalry::kEnough) + "    Cruises round here"});
+    }
     for (const Event& e : events()) {
         const auto had = g.me.results.find(e.id);
         const bool free = g.open(e), won = had != g.me.results.end() && had->second.place == 1;

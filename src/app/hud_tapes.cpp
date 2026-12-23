@@ -30,7 +30,7 @@ void Hud::tapes(const Game& g, float dt) {
     const Tapes& all = g.tapes;
     reel += dt * 3.2f;
     // While the radio crackles: how strongly, and what is known about it
-    lit += ((all.near ? 1.f : 0.f) - lit) * (1 - std::exp(-dt * 6));
+    lit += ((all.near && !g.rivalry.on() ? 1.f : 0.f) - lit) * (1 - std::exp(-dt * 6));
     if (all.near)
         clue = all.near->clue;
     if (lit > .02f) {

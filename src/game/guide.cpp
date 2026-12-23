@@ -5,6 +5,14 @@ void Guide::to(V3 from, V3 facing, V3 where, std::string what) {
     going = true;
     find(from, facing);
 }
+void Guide::follow(Route way, V3 where, std::string what) {
+    goal = where;
+    name = std::move(what);
+    going = true;
+    route = std::move(way);
+    at = 0;
+    lost = wait = 0;
+}
 void Guide::clear() {
     going = false;
     route = Route{};

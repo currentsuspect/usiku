@@ -73,19 +73,26 @@ void Police::crime(V3 at, float much, float loud) {
     } else if (stars() > before)
         news = News::Hotter;
 }
+bool Police::corner(const World& world, V3 near, V3 where, V3 facing, float least, float most,
+                    const std::function<float()>& draw, RoadPoint& at, float& half) {
+    const float a = draw() * 6.2831853f, r = mix(least, most, draw());
+    const V3 q = near + V3{std::cos(a) * r, 0, std::sin(a) * r};
+    const Spot s = world.nearest(q.x, q.z, 50);
+    if (s.road < 0 || world.roads[size_t(s.road)].kind == RoadKind::Track)
+        return false;
+    at = world.at(s);
+    half = world.roads[size_t(s.road)].half;
+    const float gap = len(at.p - where);
+    return gap >= least * .8f && (dot(at.p - where, facing) <= 0 || gap >= 320 ||
+                                  !clearView(world, where + V3{0, 1.4f, 0}, at.p + V3{0, 1, 0}));
+}
 /// Puts a car on the road somewhere round the corner, looking the way it will go. `near` is where they
 /// think you are, `where` is where you really are: that only decides what you would see appear.
 bool Police::call(const World& world, V3 near, V3 where, V3 facing, float least, float most, int level) {
     for (int attempt = 0; attempt < 12; ++attempt) {
-        const float a = random() * 6.2831853f, r = mix(least, most, random());
-        const V3 q = near + V3{std::cos(a) * r, 0, std::sin(a) * r};
-        const Spot s = world.nearest(q.x, q.z, 50);
-        if (s.road < 0 || world.roads[size_t(s.road)].kind == RoadKind::Track)
-            continue;
-        const RoadPoint& p = world.at(s);
-        const float gap = len(p.p - where);
-        if (gap < least * .8f ||
-            (dot(p.p - where, facing) > 0 && gap < 320 && clearView(world, where + V3{0, 1.4f, 0}, p.p + V3{0, 1, 0})))
+        RoadPoint p;
+        float half = 0;
+        if (!corner(world, near, where, facing, least, most, [this] { return random(); }, p, half))
             continue; // never out of thin air
         bool free = true;
         for (auto& c : cops)
@@ -97,7 +104,7 @@ bool Police::call(const World& world, V3 near, V3 where, V3 facing, float least,
         garage.parts.fill(std::clamp(stars() + level / 3 - 1, 0, 5));
         c->car.s = garage.spec();
         const float way = dot(p.dir, near - p.p) > 0 ? 1.f : -1.f;
-        c->car.place(world, p.p - p.right * (way * world.roads[size_t(s.road)].half * .5f), p.dir * way);
+        c->car.place(world, p.p - p.right * (way * half * .5f), p.dir * way);
         c->car.vel = p.dir * (way * (state == State::Quiet ? 10.f : 20.f)); // it was already on its way
         c->beat = int(random() * 1e6f);
         cops.push_back(std::move(c));
