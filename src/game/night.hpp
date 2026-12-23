@@ -7,7 +7,7 @@ enum class Tea : uint8_t { None, Hot, Cold };
 enum class Met : uint8_t { Nobody, Talking, Racing, Won, Lost, Refused, Ignored };
 /// The first night, told in order: src/game/night.cpp. Whoever steps the game calls this; it only says what comes next.
 struct Night {
-    enum class Beat : uint8_t { None, Arrive, Keys, Errand, Brought } beat = Beat::None;
+    enum class Beat : uint8_t { None, Arrive, Keys, Errand, Brought, Crackle } beat = Beat::None;
     float age = 0;             // seconds into this part of it
     float tea = 0, waited = 0; // how long a cup stays hot, 0 when nobody promised anything, and how long it has been
     Tea cup() const { return tea <= 0 ? Tea::None : waited < tea ? Tea::Hot : Tea::Cold; }

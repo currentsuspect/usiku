@@ -177,7 +177,7 @@ void Game::company(float dt) {
         first.side += dt; // tried twice a second, and only while there is road enough left to talk and to race on
         if (first.road > 3 && first.side > .5f && !foot.out() && guide.on() && guide.left > 750 && !rivalry.them) {
             first.side = 0;
-            if (rivalry.join(world, car, p->road, p->name))
+            if (rivalry.join(world, car, me, p->road, p->name))
                 first.met = Met::Talking;
         }
         return;
@@ -206,7 +206,7 @@ Chat brought(Tea tea, Met met) {
     using S = Say;
     using V = Shot;
     Chat c{.id = "brought", .who = "Mama Wanjiru", .about = "", .look = 1, .all = {}, .parting = "", .sure = true};
-    c.parting = "Okay, go! We'll talk tomorrow!";
+    c.parting = "And check that radio for me! It's behind the shops!";
     if (tea == Tea::Hot)
         c.all = {{"Wait, you're already back? I've only had two sips of this tea!", S::Laugh, V::Both, {}, 0},
                  {"Okay, I said what I said. There's an extra thousand in there for you.", S::Tell, V::Them, {}, 0}};
@@ -248,12 +248,24 @@ Chat brought(Tea tea, Met met) {
                          {},
                          0});
     c.all.push_back(
-        {"I'll call the customer before she calls me again. You go and drive around a bit, get used to the car.",
+        {"I'll call the customer before she calls me again. But before you go up to sleep, one small thing.",
          S::Tell,
          V::Close,
          {},
          0});
-    c.all.push_back({"Your aunt used to do that whenever she couldn't sleep.", S::Rest, V::Wide, {}, -1});
+    c.all.push_back(
+        {"The radio in that car keeps breaking up behind the shops. It only does it there, and it's driving "
+         "me crazy.",
+         S::Shrug,
+         V::Car,
+         {},
+         0});
+    c.all.push_back(
+        {"Go there, listen for where it's loudest, and see what's doing it. You might have to get out and walk.",
+         S::Point,
+         V::Wide,
+         {},
+         -1});
     return c;
 }
 Chat asking(const Job& j) {
@@ -333,6 +345,13 @@ void Game::tonight(float dt) {
         } else
             first = {}, rivalry.clear(); // it came to nothing, and the town is open all the same
     }
+    if (first.beat == Night::Beat::Crackle && me.tapes.contains(tapes.all[0].id) && me.tapes.at(tapes.all[0].id) == 2) {
+        first = {}; // found, and the town is open
+        guide.clear();
+        point();
+        if (lead) // the first time, the way there as well
+            guide.to(at(), facing(), work.place(lead->from)->door, work.place(lead->from)->name);
+    }
     if (work.offer && !talk.on() && talk.end == Talk::End::None)
         talk.begin(asking(*work.offer), work.stands(*work.offer));
     if (talk.end == Talk::End::None)
@@ -348,8 +367,13 @@ void Game::tonight(float dt) {
         first.met = how == Talk::End::Yes ? Met::Racing : how == Talk::End::Said ? Met::Refused : Met::Ignored;
         how == Talk::End::Yes ? rivalry.dare() : rivalry.part();
     }
-    if (first.beat == Night::Beat::Brought)
-        first = {};
+    if (first.beat == Night::Beat::Brought) { // the radio, then: somewhere behind the shops
+        first = {Night::Beat::Crackle, 0};
+        const Tape& t = tapes.all[0];
+        const Spot s = world.nearest(t.at.x, t.at.z, 200);
+        if (s.road >= 0)
+            guide.to(at(), facing(), world.at(s).p, "the back of the shops");
+    }
     if (first.beat == Night::Beat::Keys) { // agreed, whatever you said to it
         first = {Night::Beat::Errand, 0};
         for (const Job& j : jobs())

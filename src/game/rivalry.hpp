@@ -10,11 +10,15 @@ struct Driver {
     int level, parts;       // the name you need before they bother with you; how far their car has been built
     float push;             // how much of the grip they dare to use
     long stake;
-    Part gift;           // what they hand over once you have beaten them for good
-    const char* hail[3]; // before the first, the second and the third time
-    const char *beaten, *gloats, *respect;
+    Part gift;            // what they hand over once you have beaten them for good
+    const char* hail[3];  // before the first, the second and the third time
+    const char* again[3]; // when they won the last one
+    const char* ever[3];  // when there is nothing left to prove
+    const char *beaten[2], *gloats[3], *respect;
 };
 const std::vector<Driver>& drivers();
+std::string greets(const Driver& d, const Career& me); // what they say to you, after everything there has been
+void remember(const Driver& d, Career& me, bool won);
 /// The people you keep meeting. One at a time cruises near you on their own ground; pull up beside them and there is
 /// a race to somewhere, for money, through whatever traffic and police happen to be about. No line, no grid.
 class Rivalry {
@@ -42,7 +46,7 @@ public:
     // A friend rather than a rival: comes up from behind on the road you are both on, stays beside you while you talk,
     // and races for nothing but the pleasure of it
     bool friendly = false;
-    bool join(const World& world, const Car& player, Spot to, std::string name);
+    bool join(const World& world, const Car& player, const Career& me, Spot to, std::string name);
     void dare();              // beside you: the count begins
     void part();              // and goes her own way
     void forfeit(Career& me); // gave up, or was stopped

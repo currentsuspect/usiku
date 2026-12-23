@@ -307,17 +307,17 @@ void Street::show(const Game& g, Moment& now, float dt) {
         if (g.work.open(j, g.me))
             wait(g.work.place(j.from), j.look);
     // A light over whoever or whatever comes next
-    auto mark = [&](V3 p, V3 colour) {
+    auto mark = [&](V3 p, V3 colour, bool sent = false) { // `sent`: this is where you were told to go
         const float far = len(p - now.middle);
-        if (far < 220)
-            now.beacons.push_back(
-                {p + V3{0, 2.35f + .07f * std::sin(now.time * 3), 0}, colour * smooth(1.5f, 5, far), .55f});
+        if (far < (sent ? 420 : 220))
+            now.beacons.push_back({p + V3{0, 2.35f + .07f * std::sin(now.time * 3), 0}, colour * smooth(1.5f, 5, far),
+                                   .55f, sent ? smooth(2, 9, far) * (.80f + .20f * std::sin(now.time * 2)) : 0});
     };
     if (g.work.now) {
         if (t->what == Task::Fetch)
-            mark(g.work.crate() + V3{0, -1.3f, 0}, {1, .46f, .14f});
+            mark(g.work.crate() + V3{0, -1.3f, 0}, {1, .46f, .14f}, true);
         else if (t->what == Task::Bring && g.work.goal())
-            mark(g.work.goal()->door, {1, .46f, .14f});
+            mark(g.work.goal()->door, {1, .46f, .14f}, true);
     } else
         for (const Job& j : jobs())
             if (g.work.open(j, g.me) && !g.me.jobs.contains(j.id))

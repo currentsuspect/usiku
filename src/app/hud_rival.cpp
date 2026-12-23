@@ -7,9 +7,7 @@ void Hud::rival(const Game& g) {
         const auto had = g.me.rivals.find(d->id);
         const int n = had == g.me.rivals.end() ? 0 : had->second;
         const bool can = g.me.money >= d->stake;
-        const std::string say = std::string("\"") +
-                                (n >= Rivalry::kEnough ? "For the joy of it, then." : d->hail[size_t(n)]) + "\"",
-                          stake = "race for KES " + money(d->stake),
+        const std::string say = std::string("\"") + greets(*d, g.me) + "\"", stake = "race for KES " + money(d->stake),
                           poor = "They race for KES " + money(d->stake) + ".";
         const float nw = t.width(t.mid, d->name),
                     w3 = can ? keysWide({{"Enter", stake.c_str()}}) : t.width(t.small, poor);

@@ -5,4 +5,6 @@
 Shape carBody();
 Shape nyukiBody(); // nyuki.cpp, with its wheel
 Shape nyukiWheel(const CarSpec& s);
+Shape chirikuBody(); // chiriku.cpp, with its wheel
+Shape chirikuWheel(const CarSpec& s);
 Shape carWheel(const CarSpec& s, bool fast); // fast: the spokes as an eye sees them at speed

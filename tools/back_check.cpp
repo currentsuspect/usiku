@@ -94,6 +94,8 @@ void night(const World& w, Way way, const std::string& name) {
              name + ": the race is run, for the price of two chapatis", float(g.me.money - had));
     else
         want(end == right && g.me.money == had, name + ": and what you did is what it was", float(end));
+    if (way != Way::Out)
+        want(hit < .15f, name + ": and never touches you", hit);
     if (way == Way::Slow)
         want(end == Met::Lost, name + ": taking it easy loses", 0);
     want(g.work.now && g.work.loaded && g.guide.on() && g.first.beat == Night::Beat::Errand,

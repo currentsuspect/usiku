@@ -31,7 +31,8 @@ inline void set(Game& g, const std::string& what) {
         g.car.vel = g.car.fwd() * (float(atoi(what.c_str() + 5)) / 3.6f);
         return;
     }
-    if (what.rfind("night", 0) == 0 || what.rfind("back:", 0) == 0) // night:<seconds in>:<how many words on>, see act
+    if (what.rfind("night", 0) == 0 || what.rfind("back:", 0) == 0 ||
+        what.rfind("goal:", 0) == 0) // night:<seconds in>:<how many words on>, see act
         return g.firstNight();
     if (what == "smoke") { // well sideways, wheels spinning
         const RoadPoint& at = g.world.roads[0].at(300);
@@ -298,6 +299,18 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
                 g.talk.key(Talk::Key::Down);
             g.talk.key(Talk::Key::Go);
         }
+        return;
+    }
+    if (what.rfind("goal:", 0) == 0) { // goal:<metres>: nearly there with the gearbox, that far down the street
+        static bool put = false;
+        if (std::exchange(put, true))
+            return;
+        back(g, .5f);
+        const Place& p = *g.work.place("garage");
+        const Road& r = g.world.roads[size_t(p.road.road)];
+        const RoadPoint& q = r.at(p.road.i - int(atof(what.c_str() + 5) / World::kStep));
+        g.car.place(g.world, q.p - q.right * (r.half * .5f), q.dir);
+        g.guide.to(g.car.pos, g.car.fwd(), p.door, p.name);
         return;
     }
     if (what.rfind("back:", 0) == 0) {

@@ -427,6 +427,10 @@ int main(int argc, char** argv) {
                 const bool was = game.foot.out(), did = game.use();
                 if (speaker && did && was && what != "Get in") // the car's door speaks for itself, when it moves
                     speaker->foley.play(what == "Hand over" ? Sfx::Done : what == "Pick up" ? Sfx::Pickup : Sfx::Move);
+            } else if (c == SDL_SCANCODE_RETURN && game.doorstep()) {
+                menu.show(Menu::Page::Yard);
+                if (speaker)
+                    speaker->foley.play(Sfx::Door);
             } else if (game.foot.out() && c != SDL_SCANCODE_M) {
                 walk.jump |= c == SDL_SCANCODE_SPACE;
                 walk.strike |= c == SDL_SCANCODE_J;
@@ -720,7 +724,7 @@ int main(int argc, char** argv) {
             if (game.foot.out() && !game.held())
                 hud->afoot(game, now.view, t);
             if (game.mode == Game::Mode::Drive && !game.held())
-                hud->working(game, t);
+                hud->working(game, t), hud->pointed(game, now.view);
             hud->curtains(game, director.bars(), real);
             if (game.first.watching())
                 hud->arriving(game);

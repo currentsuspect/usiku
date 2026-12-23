@@ -85,6 +85,9 @@ public:
     const char* prompt() const { return foot.out() ? work.prompt(foot, car, me) : nullptr; }
     const Driver* challenger() const; // somebody beside you who wants to race
     bool challenge();                 // yes to them
+    const Place* doorstep() const;    // your own garage, when you have stopped outside it with nothing else to do
+    const Job* lead = nullptr;        // somebody who could use you, said once the last thing is over
+    float leadSince = 99;             // seconds ago
     void accept(bool yes);            // the answer to an offered job
     bool use();                       // the F key: in, out, talk, lift, hand over
     float down = 0;                   // seconds since the player was knocked out, 0 while standing
@@ -116,6 +119,7 @@ private:
     void close();
     void tonight(float dt); // night.cpp
     void company(float dt);
+    void point();                      // to whoever has work you have not done
     CarSpec asBuilt;                   // the car outside before wear
     float crashed = 99, crashedAt = 0; // seconds since the last crash in the book, and how fast that was
     void wear(float dt);
