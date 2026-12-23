@@ -84,6 +84,13 @@ void Car::step(const World& world, const Controls& c, float dt) {
         w[i].ground = gr[i].grip;
         w[i].surface = gr[i].surface;
     }
+    // Roll control: with one side in the air the car tips far more easily than it did on four wheels, and good tyres
+    // would finish the job. So the ones still down are eased until it settles, and only then.
+    float sure = 1;
+    if ((w[0].touching || w[2].touching) != (w[1].touching || w[3].touching)) {
+        const V3 n = w[0].touching || w[2].touching ? gr[0].normal : gr[1].normal;
+        sure -= .45f * smooth(.03f, .15f, std::fabs(dot(R, n)));
+    }
     for (int i = 0; i < 4; ++i) {
         Wheel& x = w[i];
         const bool f = i < 2;
@@ -117,7 +124,7 @@ void Car::step(const World& world, const Controls& c, float dt) {
                         g = m > 1e-4f ? mu * x.load * gripCurve(m, x.road ? s.slideGrip : 0.92f) / m : 0;
             const float calm = 1 - smooth(1, 5, av);
             fx = g * a + calm * (x.spin * s.radius - vx) * 260;
-            const float fy = g * b - calm * vy * 420;
+            const float fy = g * b * sure - calm * vy * 420;
             x.slip = m;
             x.slipX = x.spin * s.radius - vx;
             x.slipY = vy;
