@@ -22,6 +22,10 @@ struct CarSpec { // Working name "Kifaru": rear drive, straight six, one turbo.
     float top = 0.87f, final = 4.1f;
     float brake = 5700, brakeFront = 0.72f, hand = 3600, lsdPre = 60, lsd = 0.55f;
     float drag = 0.42f, lift = 0.30f;
+    V3 door{-.60f, .66f, 1.13f};         // its hinge and its back edge, behind the middle; its top, above the road
+    float wide = .92f, longHalf = 2.12f; // half its size, for whatever it runs into
+    bool bench = false; // for tests: an endless level sheet of dry tarmac under it instead of the world
+    float hold[4] = {1, 1, 1, 1}, pull = 0; // what wear leaves of each tyre, and how far off true the front points
 };
 struct Wheel {
     float spin = 0, turn = 0, comp = 0, load = 0, lagX = 0, lagY = 0, slip = 0, slipX = 0,
@@ -81,7 +85,7 @@ struct Keys {
 };
 /// Turns on/off keys into the hands and feet of a decent driver.
 struct Hands {
-    float steer = 0, wheel = 0, gas = 0, brk = 0, hand = 0, aid = 0;
+    float steer = 0, wheel = 0, arms = 0, gas = 0, brk = 0, hand = 0, aid = 0;
     bool automatic = true;
     int gear = 1;
     float wait = 0;

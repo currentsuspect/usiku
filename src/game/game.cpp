@@ -10,7 +10,51 @@ V3 Game::startOf(const Event& e) const {
     return starts[size_t(&e - events().data())];
 }
 void Game::refit() {
-    car.s = me.spec();
+    asBuilt = built(me.mine().model, me.mine().parts);
+    car.s = worn(asBuilt, me.mine().wear, smooth(.45f, 1, sky.wet));
+    police.against = me.mine().model;
+}
+void Game::take(size_t which) {
+    if (which >= me.cars.size() || which == me.driving)
+        return;
+    me.driving = which;
+    refit();
+    const V3 at = car.pos, dir = car.fwd();
+    car.place(world, at, dir);
+    hands.reset();
+}
+bool Game::repair(const Repair& r) {
+    if (me.money < r.cost)
+        return false;
+    me.money -= r.cost;
+    mend(me.mine(), r.what);
+    write(Line::What::Mended, std::string(r.name) + ".", r.cost);
+    if (r.night)
+        me.sky = sky.time += Weather::kRound;
+    refit();
+    return true;
+}
+void Game::write(Line::What what, std::string about, long much) {
+    me.mine().write({what, night(), int(much), std::move(about)});
+}
+/// What this moment does to the car, and the line in the book when it was a bad one.
+void Game::wear(float dt) {
+    Owned& mine = me.mine();
+    crashed += dt;
+    const float hit = mine.wear.step(car, brake, dt);
+    car.s = worn(asBuilt, mine.wear, smooth(.45f, 1, sky.wet));
+    if (hit < 8)
+        return;
+    static const char* const on[] = {"a wall", "something steel", "another car", "something wooden", "a stall"};
+    const size_t k = size_t(car.blow.on);
+    if (crashed < 6 && !mine.book.empty() && mine.book.back().what == Line::What::Crash) { // one crash, one line
+        if (hit <= crashedAt)
+            return;
+        mine.book.pop_back();
+    }
+    crashed = 0, crashedAt = hit;
+    write(Line::What::Crash, std::string(k < std::size(on) ? on[k] : "something") + " in " + here(),
+          std::lround(hit * 3.6f));
 }
 /// Between the save and the hands: what a weapon has left.
 void Game::pockets(bool save) {
@@ -63,7 +107,7 @@ bool Game::enter(const Event& e) {
     work.drop(Work::End::Dropped, foot, guide);
     foot.reset();
     pockets(false);
-    auto r = std::make_unique<Race>(world, e, car);
+    auto r = std::make_unique<Race>(world, e, car, me.mine().model);
     if (!r->valid())
         return false;
     race = std::move(r);
@@ -129,8 +173,10 @@ bool Game::use() {
     if (!foot.out())
         return foot.leave(car);
     const bool working = work.now != nullptr, used = work.use(foot, car, me, guide);
-    if (working && !work.now && work.end == Work::End::Done)
+    if (working && !work.now && work.end == Work::End::Done) {
         tapes.hint(at(), me); // people talk, once you have done something for them
+        write(Line::What::Delivered, work.last ? work.last->who : "somebody", work.paid);
+    }
     return used;
 }
 void Game::afoot(FootKeys& walk, float dt) {
@@ -231,6 +277,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         c.handbrake = 1; // revving on the line is allowed, leaving it is not
     gas = hands.gas;
     brake = hands.gear < 0 ? 0 : hands.brk;
+    if (me.mine().wear.engine > .75f && std::fmod(time, 4.7f) < .16f)
+        c.throttle = 0; // it coughs
     car.step(world, c, kStep);
     if (past)
         past->step(world, car, kStep);
@@ -242,11 +290,15 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         rivalry.step(world, car, foot.out(), !work.now && police.state == Police::State::Quiet, traffic.all, me, kStep);
         if (was && !rivalry.on()) {
             guide.clear();
+            write(rivalry.news == Rivalry::News::Lost ? Line::What::Lost : Line::What::Won,
+                  std::string("against ") + (rivalry.last ? rivalry.last->name : "somebody"));
             refit(); // they may have given you something
         }
     }
     trafficOwed += kStep;
     if (trafficOwed >= .01f) { // the others are simpler and need only a hundred steps a second
+        if (mode != Mode::Menu && !asleep)
+            wear(trafficOwed);
         auto all = cars();
         const V3 walker = foot.folk.me().pos;
         traffic.step(world, all, trafficOwed, foot.out() ? &walker : nullptr);
@@ -275,12 +327,14 @@ void Game::law() {
     }
     if (police.won) {
         me.rep += police.won;
+        write(Line::What::Escaped, here());
         police.won = 0;
     }
     if (police.fine) { // the fine, and a long talk by the side of the road
         lost = std::min(police.fine, me.money);
         me.money -= lost;
         police.fine = 0;
+        write(Line::What::Caught, here(), lost);
         rivalry.forfeit(me);
         rivalry.clear();
         work.drop(Work::End::Dropped, foot, guide);
@@ -293,6 +347,7 @@ void Game::law() {
 }
 void Game::score() {
     me.km += kStep * car.speed() / 1000;
+    me.mine().km += kStep * car.speed() / 1000;
     if (race) {
         if (race->slide > 0) {
             slideShown = race->slide;
@@ -333,6 +388,7 @@ void Game::close() {
               .fresh = true};
     me.money += finish.money;
     me.rep += finish.rep;
+    write(finish.won ? Line::What::Won : Line::What::Lost, finish.event->name, finish.money);
     finish.level = me.level() > before ? me.level() : 0;
     finish.best = finish.home &&
                   me.finish(race->event.id, {finish.won ? 1 : std::max(2, finish.place), mine.time, int(race->score)});

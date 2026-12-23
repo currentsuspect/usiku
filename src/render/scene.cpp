@@ -88,14 +88,17 @@ Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
     : tiles(world), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
       land{program(std::string(kCommon) + kWind + kWorldV, std::string(kCommon) + kWorldF)},
       depth{program(std::string(kDepthV) + kWind + kDepthMain, "#version 330 core\nvoid main() {}")},
-      car{program(kCarV, std::string(kCommon) + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
+      car{program(kCarV, std::string(kCommon) + kCarF)},
+      plain{program(kCarV, std::string(kCommon) + "#define PLAIN\n" + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
       fx{program(std::string(kCommon) + kFxV, kFxF)} {
     tiles.reach = q.reach;
     textures(pictures);
     const CarSpec s;
-    body = upload(carBody());
-    wheels[0] = upload(carWheel(s, false));
-    wheels[1] = upload(carWheel(s, true));
+    body[0] = upload(carBody());
+    wheels[0][0] = upload(carWheel(s, false));
+    wheels[0][1] = upload(carWheel(s, true));
+    body[1] = upload(nyukiBody());
+    wheels[1][0] = wheels[1][1] = upload(nyukiWheel(factory(Model::Nyuki)));
     for (int k = 0; k < kRides; ++k)
         for (int l = 0; l < kLooks; ++l)
             ride[k][l] = upload(vehicle(Ride(k), l));
@@ -265,7 +268,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         give("uHi", mix(hi, V3{.155f, .200f, .320f}, day) + bolt * mix(.5f, .3f, day));
         give("uKey", mix(key, V3{1, .68f, .36f} * (1.25f * (1 - .9f * rain)), day));
         give("uKeyDir", norm(mix(dusk, sun, day)));
-        glUniform1f(p["uPen"], &p == &car ? .95f : .55f);
+        glUniform1f(p["uPen"], &p == &car || &p == &plain ? .95f : .55f);
         glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
         glUniform3f(p["uGust"], now.middle.x, now.middle.y, now.middle.z);
@@ -284,8 +287,9 @@ void Scene::draw(const Moment& now, int width, int height) {
     glBindTexture(GL_TEXTURE_2D, noise);
     // Cars, then the land, then the sky behind them: near things first saves the most work.
     watch.mark("cars");
-    common(car);
     glDisable(GL_CULL_FACE);
+    common(plain);
+    common(car);
     drawCars(now);
     watch.mark("traffic");
     if (now.traffic)
@@ -382,7 +386,8 @@ void Scene::draw(const Moment& now, int width, int height) {
     }
     for (size_t k = 0; k < now.cars.size(); ++k)
         if (len(now.cars[k].p - v.eye) < 200)
-            shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * 1.15f, now.cars[k].f * 2.25f, .8f);
+            shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * (now.cars[k].car->s.wide * 1.25f),
+                   now.cars[k].f * (now.cars[k].car->s.longHalf * 1.06f), .8f);
     auto under = [&](V3 p, float r, float a) { // everyone on their feet stands on something
         if (len(p - v.eye) < 60 && v.sees(p, 2))
             for (int i = 0; i < 10; ++i) {
@@ -435,53 +440,87 @@ void Scene::draw(const Moment& now, int width, int height) {
     triangles = tiles.triangles;
 }
 void Scene::drawCars(const Moment& now) {
-    for (size_t n = 0; n < now.cars.size(); ++n) {
-        if (n == 0 && now.hideOwnCar)
-            continue;
-        const Pose& at = now.cars[n];
-        const Car& c = *at.car;
-        if (!now.view.sees(at.p, 3) || len(at.p - now.view.eye) > 700)
-            continue;
-        glUniform4f(car["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, 0);
-        glUniform1f(car["uHue"], now.hues[n]);
-        glUniform1f(car["uBrake"], now.brakes[n]);
-        glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(at.r, at.u, -at.f, at.p).m);
-        glUniform1f(car["uFast"], 0);
-        glBindVertexArray(body.vao);
-        if (len(at.p - now.view.eye) <
-            25) { // big on the screen: find its front-most surface first, then colour only that
-            glUseProgram(carDepth.id);
-            glUniformMatrix4fv(carDepth["uVP"], 1, GL_FALSE, now.view.vp.m);
-            glUniformMatrix4fv(carDepth["uM"], 1, GL_FALSE, basis(at.r, at.u, -at.f, at.p).m);
-            glUniform4f(carDepth["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, 0);
-            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-            glDrawElements(GL_TRIANGLES, body.n, GL_UNSIGNED_INT, nullptr);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            glUseProgram(car.id);
-        }
-        glDrawElements(GL_TRIANGLES, body.n, GL_UNSIGNED_INT, nullptr);
-        tiles.triangles += body.n / 3;
-        for (int i = 0; i < 4; ++i) {
-            const Wheel& wh = c.w[i];
-            const bool front = i < 2, right = i & 1;
-            const float st = front ? c.steer : 0;
-            const V3 o = at.p + at.r * (right ? .80f : -.80f) + at.u * (c.s.hub - (c.s.rest - wh.comp)) +
-                         at.f * (front ? c.s.front : -c.s.rear);
-            const V3 f = at.f * std::cos(st) + at.r * std::sin(st), r = at.r * std::cos(st) - at.f * std::sin(st),
-                     x = right ? r : -r;
-            const V3 y = at.u * std::cos(wh.turn) + f * std::sin(wh.turn);
-            const bool fast = std::fabs(wh.spin) > 24;
-            glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(x, y, cross(x, y), o).m);
-            glUniform1f(car["uFast"], fast);
-            const V3 rim = n ? V3{} : now.rim;
-            glUniform3f(car["uRim"], rim.x, rim.y, rim.z);
-            glBindVertexArray(wheels[fast].vao);
-            glDrawElements(GL_TRIANGLES, wheels[fast].n, GL_UNSIGNED_INT, nullptr);
-        }
-        glUniform1f(car["uFast"], 0);
-        glUniform3f(car["uRim"], 0, 0, 0);
-    }
+    for (size_t n = 0; n < now.cars.size(); ++n)
+        if (const V3 p = now.cars[n].p;
+            !(n == 0 && now.hideOwnCar) && now.view.sees(p, 3) && len(p - now.view.eye) < 700)
+            drawCar(now, n);
+    glUseProgram(car.id);
     glUniform1f(car["uHue"], 0); // everything alive is drawn with the same program
+}
+void Scene::drawCar(const Moment& now, size_t n) {
+    const Pose& at = now.cars[n];
+    const Car& c = *at.car;
+    const Moment::Look look = now.look(n);
+    const size_t m = size_t(look.model);
+    Prog& with = look.model == Model::Kifaru ? car : plain;
+    const M4 place = basis(at.r, at.u, -at.f, at.p);
+    float dents[Wear::kDents * 4] = {}, hurt = 0;
+    for (int i = 0; look.wear && i < Wear::kDents; ++i) {
+        const V3 p = Wear::place(i, c.s);
+        const float deep = look.wear->dent[size_t(i)];
+        dents[i * 4] = p.x, dents[i * 4 + 1] = p.y, dents[i * 4 + 2] = p.z, dents[i * 4 + 3] = deep;
+        hurt = std::max(hurt, deep);
+    }
+    const float open = n == 0 ? now.leaf : 0;
+    auto shape = [&](Prog& p) {
+        glUseProgram(p.id);
+        glUniform4f(p["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, c.s.radius + (m ? .045f : .055f));
+        glUniformMatrix4fv(p["uM"], 1, GL_FALSE, place.m);
+        glUniform1f(p["uHurt"], hurt);
+        glUniform4f(p["uDoor"], open > 0 ? now.leafSide : 0.f, c.s.door.x, c.s.door.y, c.s.door.z - .48f);
+        glUniform3f(p["uLeaf"], now.leafSide, 0, c.s.wide);
+        if (hurt > 0)
+            glUniform4fv(p["uDent[0]"], Wear::kDents, dents);
+    };
+    shape(with);
+    glUniform1f(with["uHue"], now.hues[n]);
+    glUniform1f(with["uBrake"], now.brakes[n]);
+    glUniform1f(with["uLit"], now.brakes[n]);
+    glUniform1f(with["uFast"], 0);
+    glUniform1f(with["uWorn"], look.wear ? look.wear->rust : 0);
+    static const V3 from[] = {{}, {.05f, .13f, .30f}, {.55f, .53f, .48f}, {.40f, .045f, .03f}, {.06f, .20f, .10f}};
+    const int l = look.wear ? look.wear->door[0] : 0, r = look.wear ? look.wear->door[1] : 0;
+    const V3 other = from[size_t(l ? l : r)];
+    glUniform4f(with["uSwap"], other.x, other.y, other.z, l && r ? 0.f : l ? -1.f : r ? 1.f : 9.f);
+    glBindVertexArray(body[m].vao);
+    if (len(at.p - now.view.eye) < 25) { // big on the screen: find its front-most surface first, then colour only that
+        shape(carDepth);
+        glUniformMatrix4fv(carDepth["uVP"], 1, GL_FALSE, now.view.vp.m);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glUseProgram(with.id);
+    }
+    glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
+    tiles.triangles += body[m].n / 3;
+    if (open > 0) { // the door is the same body again, turned about its hinge, and nothing but the door
+        glUniform3f(with["uLeaf"], now.leafSide, std::max(.001f, open), c.s.wide);
+        glUniform4f(with["uDoor"], 2 * now.leafSide, c.s.door.x, c.s.door.y, c.s.door.z - .48f);
+        glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
+        glUniform3f(with["uLeaf"], 0, 0, 0);
+        glUniform4f(with["uDoor"], 0, 0, 0, 0);
+    }
+    glUniform1f(with["uHurt"], 0);
+    for (int i = 0; i < 4; ++i) {
+        const Wheel& wh = c.w[i];
+        const bool front = i < 2, right = i & 1;
+        const float st = front ? c.steer : 0;
+        const V3 o = at.p + at.r * ((right ? 1.f : -1.f) * (c.s.track + (m ? 0.f : .03f))) +
+                     at.u * (c.s.hub - (c.s.rest - wh.comp)) + at.f * (front ? c.s.front : -c.s.rear);
+        const V3 f = at.f * std::cos(st) + at.r * std::sin(st), side = at.r * std::cos(st) - at.f * std::sin(st),
+                 x = right ? side : -side;
+        const V3 y = at.u * std::cos(wh.turn) + f * std::sin(wh.turn);
+        const bool fast = std::fabs(wh.spin) > 24;
+        glUniformMatrix4fv(with["uM"], 1, GL_FALSE, basis(x, y, cross(x, y), o).m);
+        glUniform1f(with["uFast"], fast);
+        const V3 rim = n ? V3{} : now.rim;
+        glUniform3f(with["uRim"], rim.x, rim.y, rim.z);
+        glBindVertexArray(wheels[m][fast].vao);
+        glDrawElements(GL_TRIANGLES, wheels[m][fast].n, GL_UNSIGNED_INT, nullptr);
+    }
+    glUniform1f(with["uFast"], 0);
+    glUniform1f(with["uLit"], 0);
+    glUniform3f(with["uRim"], 0, 0, 0);
 }
 /// The bar of lights on each police roof, solid here; what it throws into the air is in `lightsInTheAir`.
 void Scene::lightBars(const Moment& now) {
@@ -582,6 +621,15 @@ void Scene::streak(const View& v, V3 p, float ground, float width, V3 c) {
         stream.v.push_back({{m.x + o.x, y, m.z + o.z}, {c.x * s, c.y * s, c.z * s, 0}, kQuad[j][0], kQuad[j][1]});
     }
 }
+struct Fittings { // where its lights and its exhaust are: across, up from its middle, and out towards that end
+    V3 head, tail, pipe;
+    int pipes;
+};
+static const Fittings& fittings(Model m) {
+    static const Fittings all[kModels] = {{{.60f, .10f, 2.05f}, {.56f, .24f, 2.24f}, {.50f, -.19f, 2.32f}, 2},
+                                          {{.47f, .135f, 1.69f}, {.65f, .24f, 1.72f}, {.40f, -.23f, 1.80f}, 1}};
+    return all[size_t(m)];
+}
 void Scene::lightsInTheAir(const Moment& now) {
     const View& v = now.view;
     const float t = now.time;
@@ -626,14 +674,15 @@ void Scene::lightsInTheAir(const Moment& now) {
     }
     for (size_t n = now.hideOwnCar ? 1 : 0; n < now.cars.size(); ++n) {
         const Pose& c = now.cars[n];
+        const Fittings& on = fittings(now.look(n).model);
         const float ahead = dot(norm(v.eye - c.p), c.f), k = .16f + .5f * now.brakes[n], much = n ? 1.8f : .8f;
         for (float e : {-1.f, 1.f})
             if (ahead < .2f) {
-                const V3 b = c.p - c.f * 2.24f + c.r * (e * .56f) + c.u * .24f;
+                const V3 b = c.p + c.r * (e * on.tail.x) + c.u * on.tail.y - c.f * on.tail.z;
                 glow(v, b, .42f, {k, .012f, .008f}, 0);
                 streak(v, b, c.p.y - .48f, .26f, {k * .5f, .01f, .006f});
             } else {
-                const V3 b = c.p + c.f * 2.05f + c.r * (e * .60f) + c.u * .10f;
+                const V3 b = c.p + c.r * (e * on.head.x) + c.u * on.head.y + c.f * on.head.z;
                 glow(v, b, much * ahead, {.5f, .42f, .3f}, .6f);
                 if (n)
                     streak(v, b, c.p.y - .48f, .30f, V3{.5f, .42f, .28f} * ahead);
@@ -642,7 +691,10 @@ void Scene::lightsInTheAir(const Moment& now) {
     const Pose& me = now.cars[0];
     if (const float f = effects.flame; f > 0 && !now.hideOwnCar)
         for (float e : {-1.f, 1.f}) {
-            const V3 o = me.p - me.f * 2.32f + me.r * (e * .50f) - me.u * .19f;
+            const Fittings& on = fittings(now.look(0).model);
+            if (on.pipes == 1 && e < 0)
+                continue;
+            const V3 o = me.p + me.r * (e * on.pipe.x) + me.u * on.pipe.y - me.f * on.pipe.z;
             for (int i = 0; i < 4; ++i) {
                 const float k = float(i);
                 glow(v, o - me.f * (.10f + .13f * k * f), (.17f - .028f * k) * (1 + f),

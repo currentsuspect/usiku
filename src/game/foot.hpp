@@ -16,9 +16,11 @@ public:
     explicit Foot(const World& world) : folk(world), w(world) { folk.me().away = true; }
     Folk folk;
     std::vector<Prop> props;
-    enum class Door : uint8_t { In, Leaving, Out, Walking, Entering };
+    enum class Door : uint8_t { In, Leaving, Out, Walking, Opening, Entering };
     Door door = Door::In;
-    float swing = 0; // 0 in the seat .. 1 on your feet
+    float swing = 0;          // 0 in the seat .. 1 on your feet
+    float leaf = 0, side = 1; // the car's door: how far open 0..1, and on which side, 1 right
+    static float angle(float leaf) { return 1.15f * smooth(0, 1, leaf); }
     float yaw = 0, pitch = -.08f;
     int target = -1;
     long cash = 0; // picked up since somebody last looked
@@ -37,10 +39,13 @@ public:
 
 private:
     const World& w;
-    float side = 1, idle = 0, walked = 0, flick = 0, rested = 0;
+    float reach = 0, hang = 0, idle = 0, walked = 0, flick = 0, rested = 0;
     bool running = false, shift = false; // running: one press starts it, standing still ends it
     V3 from, aim{0, 0, -1};
     V3 seat(const Car& car) const { return car.pos + car.right() * (side * .38f) - car.up() * .5f; }
+    void hinge(const Car& car, float dt);
+    void tell(News::What what, const Car& car, float size);
+    V3 handle(const Car& car) const;
     V3 beside(const Car& car, float s) const;
     bool room(V3 at) const;
     void look(const FootKeys& keys, float dt);

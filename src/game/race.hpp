@@ -10,6 +10,7 @@ struct Rival {
     Hands hands;
     Autopilot driver;
     float hue = 0;
+    Model model = Model::Kifaru;
 };
 /// Somebody's way round the course.
 struct Progress {
@@ -24,7 +25,8 @@ struct Progress {
 class Race {
 public:
     enum class Stage : uint8_t { Grid, Running, Over };
-    Race(const World& world, const Event& event, Car& player);
+    Race(const World& world, const Event& event, Car& player,
+         Model model = Model::Kifaru); // they bring what you bring
     bool valid() const { return route.p.size() > 60; }
     /// One simulation step for everyone except the player's own car, which the caller has moved already.
     void step(const World& world, Car& player, float dt);

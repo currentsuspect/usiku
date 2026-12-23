@@ -60,7 +60,11 @@ public:
         return mode == Mode::Drive && finish.since < 12 && !foot.out() ? finish.event : nullptr;
     }
     void putBack();
-    void refit();                                                       // after buying parts
+    void refit();            // after buying parts or mending
+    void take(size_t which); // another of your cars, standing where this one stood
+    /// Pays for a repair and has it done. False when the money is not there.
+    bool repair(const Repair& r);
+    int night() const { return 1 + int(sky.time / Weather::kRound); }
     const Event* nearby() const { return near; }                        // the race whose start the car is standing at
     V3 at() const { return foot.out() ? foot.folk.me().pos : car.pos; } // where the player is, in or out of the car
     V3 facing() const { return foot.out() ? foot.facing() : car.fwd(); }
@@ -96,4 +100,9 @@ private:
     void law();
     void score();
     void close();
+    CarSpec asBuilt;                   // the car outside before wear
+    float crashed = 99, crashedAt = 0; // seconds since the last crash in the book, and how fast that was
+    void wear(float dt);
+    void write(Line::What what, std::string about, long much = 0);
+    std::string here() const { return world.placeName(at().x, at().z); }
 };

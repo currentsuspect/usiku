@@ -88,6 +88,10 @@ Keys Game::drift() {
             k.gas = false;
             k.brake = gap < 3 + v * .9f && v > dot(m.vel, f) - .5f && v > .6f;
         }
+        const V3 closing = m.vel - car.vel; // and somebody about to be: where you both are at the nearest moment
+        const float when = std::clamp(-dot(to, closing) / std::max(1.f, dot(closing, closing)), 0.f, 3.f);
+        if (std::fabs(dot(m.vel, r)) > 2 && ahead > 0 && len(to + closing * when) < m.longHalf + 3.2f)
+            k.gas = false, k.brake = v > .6f;
     }
     return k;
 }

@@ -24,7 +24,8 @@ struct Autopilot {
         const int far = std::clamp(int(v * v / 14 / World::kStep) + 20, 40, 260); // as far as it takes to stop
         for (int a = 0; a < far; ++a) {
             const float bend = std::fabs(route.at(at + a).curve), grip = 10.6f * push * c.rainGrip;
-            const float there = std::sqrt(grip / std::max(bend, 1e-4f));
+            float there = std::sqrt(grip / std::max(bend, 1e-4f));
+            there *= mix(1.f, .84f, smooth(18, 50, there)); // the faster, the less a car can be asked to turn
             limit = std::min(limit, std::sqrt(there * there + 2 * 7.f * float(a) * World::kStep));
         }
         const bool astray = std::fabs(off) > route.width(at) - .3f;

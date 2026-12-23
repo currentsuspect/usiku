@@ -29,9 +29,7 @@ Report run(const World& w, const Event& e) {
             out.wrong.push_back(std::string(e.id) + ": " + what);
     };
     Car me;
-    Career their;
-    their.parts.fill(std::clamp(e.level * 5 / 8, 0, 5));
-    me.s = their.spec();
+    me.s = built(Model::Kifaru, every(std::clamp(e.level * 5 / 8, 0, 5)));
     Race r(w, e, me);
     need(r.valid(), "there is no road between its places");
     if (!r.valid())
@@ -102,7 +100,7 @@ void saves(const std::string& file) {
     const long before = a.money, cost = a.price(Part::Tyres);
     expect(a.buy(Part::Tyres) && a.money == before - cost, "buying a part takes its price");
     a.rep = 5000;
-    a.hue = 1.25f;
+    a.mine().hue = 1.25f;
     a.sky = 1234;
     a.finish("uhuru-loop", {2, 91.5f, 0});
     expect(!a.finish("uhuru-loop", {3, 99, 0}), "a worse finish is not a new best");
@@ -111,8 +109,8 @@ void saves(const std::string& file) {
            "best place and best time are kept apart");
     Career b;
     expect(a.save(file) && b.load(file), "a save can be written and read");
-    expect(b.money == a.money && b.rep == 5000 && b.parts == a.parts && b.hue == a.hue && b.sky == a.sky &&
-               b.results["uhuru-loop"].place == 1,
+    expect(b.money == a.money && b.rep == 5000 && b.mine().parts == a.mine().parts && b.mine().hue == a.mine().hue &&
+               b.sky == a.sky && b.results["uhuru-loop"].place == 1,
            "a save gives everything back");
     FILE* f = fopen(file.c_str(), "w");
     fputs("half a sa", f);
@@ -132,7 +130,7 @@ void saves(const std::string& file) {
             expect(d.rating() > was, "each step makes the car better");
             was = d.rating();
         }
-        expect(d.parts[size_t(p)] == kTop && !d.buy(Part(p)), "a part stops at the top");
+        expect(d.mine().parts[size_t(p)] == kTop && !d.buy(Part(p)), "a part stops at the top");
     }
 }
 } // namespace

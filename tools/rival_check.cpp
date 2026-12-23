@@ -28,7 +28,7 @@ Tale evening(const World& w, const Driver& d, float push, int wins, unsigned tur
     Career me;
     me.rep = Career::repFor(d.level);
     me.money = 100000;
-    me.parts.fill(d.parts);
+    me.mine() = {.model = Model::Kifaru, .parts = every(d.parts)};
     if (wins)
         me.rivals[d.id] = wins;
     Car c;
@@ -110,8 +110,8 @@ Tale evening(const World& w, const Driver& d, float push, int wins, unsigned tur
     t.won = r.news == Rivalry::News::Won || r.news == Rivalry::News::Beaten;
     t.after = me.money;
     if (t.won && wins + 1 == Rivalry::kEnough)
-        need(r.news == Rivalry::News::Beaten && me.parts[size_t(d.gift)] == d.parts + 1,
-             std::string(d.name) + " hands something over", me.parts[size_t(d.gift)]);
+        need(r.news == Rivalry::News::Beaten && me.mine().parts[size_t(d.gift)] == d.parts + 1,
+             std::string(d.name) + " hands something over", me.mine().parts[size_t(d.gift)]);
     return t;
 }
 } // namespace
