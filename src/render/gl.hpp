@@ -17,6 +17,7 @@
     X(PFNGLREADPIXELSPROC, glReadPixels) \
     X(PFNGLPIXELSTOREIPROC, glPixelStorei) \
     X(PFNGLFINISHPROC, glFinish) \
+    X(PFNGLFLUSHPROC, glFlush) \
     X(PFNGLGENTEXTURESPROC, glGenTextures) \
     X(PFNGLBINDTEXTUREPROC, glBindTexture) \
     X(PFNGLTEXIMAGE2DPROC, glTexImage2D) \
@@ -26,6 +27,9 @@
     X(PFNGLGENBUFFERSPROC, glGenBuffers) \
     X(PFNGLBINDBUFFERPROC, glBindBuffer) \
     X(PFNGLBUFFERDATAPROC, glBufferData) \
+    X(PFNGLFENCESYNCPROC, glFenceSync) \
+    X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync) \
+    X(PFNGLDELETESYNCPROC, glDeleteSync) \
     X(PFNGLBUFFERSUBDATAPROC, glBufferSubData) \
     X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays) \
     X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray) \

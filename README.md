@@ -32,7 +32,7 @@ look, Space to jump. J strikes or fires, L kicks, K guards or aims, K with Space
 
 ## It has to run on your PC
 The game is built and measured on a 2013 laptop with integrated graphics (Intel HD 4000), aiming for 60 pictures a
-second there. The picture times your graphics card and adjusts its own sharpness to stay there, while words and the map stay sharp.
+second there. The picture gets a little less sharp when frames come late, and sharp again when they do not, while words and the map stay sharp.
 If it is slow on yours, that is a bug: open an issue with your graphics card's name.
 
 ## Licence

@@ -12,6 +12,7 @@ namespace {
 const std::string kAssets = USIKU_ROOT "/assets";
 struct Options {
     bool demo = false, windowed = false, empty = false;
+    bool paced = false;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
     float bench = 0, shotAt = 0, scale = 0, night = -1;
     const char* scene = nullptr; // a staged moment on foot: street, fight, guns, talk, carry
@@ -42,6 +43,8 @@ Options read(int argc, char** argv) {
             o.scene = text();
         else if (a == "--bench")
             o.bench = number();
+        else if (a == "--paced")
+            o.paced = true; // with --bench: sixty a second like a screen, not as fast as it goes
         else if (a == "--shot")
             o.shot = text(), o.shotAt = number();
         else if (a == "--cam")
@@ -509,10 +512,25 @@ int main(int argc, char** argv) {
         }
         if (o.bench > 0) {
             handed.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
-            glFinish();
+            if (o.paced) { // like a screen: the card may still be on this frame while the next begins, but only this
+                           // one
+                static GLsync before = nullptr;
+                if (before) {
+                    glClientWaitSync(before, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
+                    glDeleteSync(before);
+                }
+                before = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                glFlush();
+            } else
+                glFinish();
             frames.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
             if (getenv("SLOW") && frames.back() > 18)
                 printf("  %.2fs %.1f ms, %d triangles\n", double(t), double(frames.back()), scene.triangles);
+            if (o.paced) { // the next turn of a screen that shows sixty a second
+                constexpr Uint64 turn = 1000000000 / 60;
+                static const Uint64 zero = SDL_GetTicksNS();
+                SDL_DelayPrecise(turn - (SDL_GetTicksNS() - zero) % turn);
+            }
             if (shown >= o.bench)
                 run = false;
         }
@@ -527,6 +545,9 @@ int main(int argc, char** argv) {
         std::sort(handed.begin(), handed.end());
         printf("picture at %.0f%% sharpness, graphics card %.1f ms\n", double(scene.canvas.scale * 100),
                double(scene.canvas.gpuMs));
+        printf("%.1f%% of the frames came late\n",
+               100. * double(std::count_if(frames.begin(), frames.end(), [](float f) { return f > 1000 / 60.f; })) /
+                   double(frames.size()));
         printf("processor %.1f ms of each frame, slowest 1%% %.1f ms\n", double(handed[handed.size() / 2]),
                double(handed[handed.size() * 99 / 100]));
         printf("%zu frames at %dx%d: middle %.1f ms, slowest 1%% %.1f ms, worst %.1f ms, mean %.1f ms (budget 16.7)\n",
