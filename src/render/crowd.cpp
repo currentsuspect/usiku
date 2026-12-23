@@ -231,61 +231,127 @@ Shape vehicle(Ride ride, int look) { // in its own space: x right, y up from the
     }
     return s;
 }
-void drawPeople(const std::vector<const Person*>& people, V3 eye, V3 car, float slide, float time, Shape& s) {
+namespace {
+/// Somebody with nothing to do but be here: standing about, going home, sitting outside a shop.
+Stance idly(const Person& p, float T, Body& b, float joy, float fear) {
+    Stance s = stanceOf(b, T, 0, 0);
+    const int habit = int(p.seed * 5) % 4;
+    if (p.pose == Person::Sits) {
+        s.pelvis = {0, .50f, .02f};
+        s.chest = {0, 1.00f, .02f + .02f * std::sin(T * .6f)};
+        s.head = s.chest + V3{0, .19f, -.03f};
+        for (int i = 0; i < 2; ++i) {
+            const float e = i ? 1.f : -1.f;
+            s.foot[i] = {e * .13f, kAnkle, -.44f - .05f * float(i)};
+            s.toe[i] = 0;
+            s.hand[i] = {e * .14f, .62f, -.30f};
+        }
+    } else if (p.pose == Person::Stands) {
+        if (habit == 0) { // on the phone
+            s.hand[1] = {.115f, 1.60f, -.05f};
+            s.roll = -.14f;
+        } else if (habit == 1) { // telling a story
+            s.hand[0] = {-.22f + .08f * std::sin(T * 2.1f), 1.14f + .09f * std::sin(T * 2.9f), -.30f};
+            s.hand[1] = {.24f + .06f * std::sin(T * 1.7f + 1), 1.10f + .10f * std::sin(T * 2.3f + 2), -.28f};
+        } else if (habit == 2) { // arms folded
+            s.hand[0] = {.13f, 1.14f, -.20f};
+            s.hand[1] = {-.12f, 1.19f, -.22f};
+        }
+    }
+    if (joy > 0)
+        for (int i = 0; i < 2; ++i)
+            s.hand[i] = mix(s.hand[i],
+                            V3{(i ? 1.f : -1.f) * (.30f + .08f * std::sin(T * 11 + float(i) * 2)), 1.95f, -.06f}, joy);
+    if (fear > 0) { // down, with both arms over the head
+        Stance q = s;
+        q.pelvis = {0, .42f, .10f};
+        q.chest = {0, .84f, -.14f};
+        q.head = {0, .96f, -.28f};
+        q.nod = .7f;
+        q.foot[0] = {-.13f, kAnkle, -.16f};
+        q.foot[1] = {.13f, kAnkle, .14f};
+        q.toe[1] = .9f;
+        q.hand[0] = {-.07f, 1.08f, -.22f};
+        q.hand[1] = {.07f, 1.10f, -.20f};
+        s = mix(s, q, fear);
+    }
+    return s;
+}
+} // namespace
+V3 placeOf(const Person& p, float time) {
+    if (p.pose != Person::Walks)
+        return p.a;
+    const float u = std::fmod((time + p.seed) * 1.25f / len(p.b - p.a), 2.f);
+    return mix(p.a, p.b, u < 1 ? u : 2 - u);
+}
+void drawPeople(const std::vector<const Person*>& people, const View& view, V3 player, float slide, float time,
+                const Alarm& alarm, Shape& s) {
     Builder put{s};
-    auto limb = [&](V3 a, V3 b, float ra, float rb, V3 col, int n = 5) { put.tube(a, b, ra, rb, col, n); };
     for (const Person* who : people) {
         const Person& p = *who;
-        V3 o = p.a;
-        float face2 = p.face, st = 0;
         const float T = time + p.seed;
+        Body b;
+        b.pos = p.a;
+        b.face = p.face;
+        b.look = int(p.seed * 91);
         if (p.pose == Person::Walks) {
-            const float L = len(p.b - p.a), u = std::fmod(T * 1.25f / L, 2.f), k = u < 1 ? u : 2 - u;
-            o = mix(p.a, p.b, k);
-            const V3 d = (p.b - p.a) * (u < 1 ? 1.f : -1.f);
-            face2 = std::atan2(-d.x, -d.z);
-            st = std::sin(T * 7.2f);
+            constexpr float kPace = 1.25f;
+            const float L = len(p.b - p.a), u = std::fmod(T * kPace / L, 2.f), k = u < 1 ? u : 2 - u;
+            const V3 d = norm((p.b - p.a) * (u < 1 ? 1.f : -1.f));
+            b.pos = mix(p.a, p.b, k);
+            b.vel = d * kPace;
+            b.pace = kPace;
+            b.stride = std::fmod(T * kPace / (.95f + .36f * kPace), 1.f);
+            b.face = std::atan2(-d.x, -d.z);
         }
-        const V3 to = car - o;
-        const float dd = len(o - eye), dc = len(to);
-        if (dd > 150)
-            continue; // they turn to look as you come through, and throw their arms up if you come through sideways
-        const bool seen = dc < 26;
-        if (seen && p.pose != Person::Walks)
-            face2 = std::atan2(-to.x, -to.z);
-        const float joy = dc < 45 ? smooth(.15f, .4f, slide) : 0, hop = joy * std::fabs(std::sin(T * 9)) * .14f;
-        const float k = p.scale;
-        const V3 z{std::sin(face2), 0, std::cos(face2)}, x{z.z, 0, -z.x};
-        const Frame f{o + V3{0, hop, 0}, x * k, V3{0, k, 0}, z * k};
-        const V3 skin{.085f, .045f, .028f}, top2 = cloth[size_t(p.seed * 7) % 7],
-                                            leg = cloth[size_t(p.seed * 13 + 3) % 7] * .35f;
-        const float sit = p.pose == Person::Sits ? .42f : 0, br = .01f * std::sin(T * 1.8f),
-                    lean = p.pose == Person::Stands ? .03f * std::sin(T * .7f) : 0;
-        const int N = dd < 50 ? 6 : 4;
-        const bool dress = int(p.seed * 3) % 3 == 0;
-        if (p.pose == Person::Sits)
-            put.block(f, {-.22f, 0, -.1f}, {.22f, .42f, .25f}, {.12f, .07f, .04f});
-        const V3 hip = f(lean, .88f - sit, 0), neck = f(lean * 2, 1.44f - sit + br, 0);
-        limb(hip, neck, .15f * k, .165f * k, top2, N);
-        put.ball(f(lean * 2.4f, 1.66f - sit + br, -.01f), V3{.105f, .125f, .115f} * k, skin, N, 4);
-        if (int(p.seed * 5) % 3 == 0)
-            put.ball(f(lean * 2.4f, 1.73f - sit + br, .02f), V3{.125f, .09f, .13f} * k, cloth[size_t(p.seed * 11) % 7],
-                     N, 3);
-        for (float e : {-1.f, 1.f}) {
-            const float w = st * e * .24f;
-            if (dress && p.pose != Person::Sits) {
-                if (e > 0)
-                    limb(hip, f(0, .28f, st * .03f), .16f * k, .25f * k, top2 * .8f, N + 1);
-                limb(f(e * .08f, .3f, 0), f(e * .08f, .02f, w * .7f), .05f * k, .045f * k, skin, 4);
-            } else if (p.pose == Person::Sits) {
-                limb(f(e * .09f, .46f, 0), f(e * .11f, .47f, -.42f), .075f * k, .06f * k, leg, 4);
-                limb(f(e * .11f, .47f, -.42f), f(e * .11f, .02f, -.45f), .06f * k, .05f * k, leg, 4);
-            } else
-                limb(f(e * .08f, .9f, 0), f(e * .09f, .02f, w), .085f * k, .055f * k, leg, N);
-            const V3 sh = f(lean * 2 + e * .18f, 1.38f - sit, 0),
-                     down = f(e * .24f, .92f - sit, -w * .8f - (p.pose == Person::Sits ? .25f : 0)),
-                     up = f(e * (.30f + .08f * std::sin(T * 11 + e)), 1.92f, -.05f), hand = mix(down, up, joy);
-            limb(sh, hand, .055f * k, .035f * k, joy > .5f ? skin : top2 * .9f, 4);
+        const V3 to = player - b.pos;
+        const float far = len(b.pos - view.eye), dc = len(to);
+        if (far > 130 || !view.sees(b.pos + V3{0, 1, 0}, 1.3f))
+            continue;
+        // They turn to look as you come by, throw their arms up if you come by sideways, and get down when it is loud
+        if (dc < 26 && p.pose == Person::Stands)
+            b.face = std::atan2(-to.x, -to.z);
+        const float joy = dc < 45 ? smooth(.15f, .4f, slide) : 0,
+                    scared = len(alarm.at - b.pos) < 55 ? smooth(0, .35f, alarm.age - .04f * std::fmod(p.seed, 5.f)) *
+                                                              smooth(9, 7.5f, alarm.age)
+                                                        : 0;
+        if (scared > 0)
+            b.vel = {}, b.pace *= 1 - scared;
+        b.pos.y += joy * std::fabs(std::sin(T * 9)) * .14f;
+        Look l = passer(p.seed);
+        l.tall *= p.scale;
+        if (p.pose == Person::Sits) {
+            const Frame f{b.pos, b.right(), {0, 1, 0}, -b.forward()};
+            for (float e : {-1.f, 1.f})
+                for (float q : {-.12f, .20f})
+                    put.block(f, {e * .17f - .018f, 0, q}, {e * .17f + .018f, .40f, q + .036f}, {.10f, .055f, .03f});
+            put.block(f, {-.21f, .40f, -.15f}, {.21f, .44f, .26f}, {.42f, .10f, .06f});
+        }
+        drawFigure(s, b.pos, b.face, idly(p, T, b, joy, scared), l,
+                   far < 6    ? Close::Near
+                   : far < 17 ? Close::Mid
+                              : Close::Far);
+    }
+}
+/// Things to pick up. Small ones turn slowly and float a hand above the ground, so they are found in the dark.
+void drawProps(const std::vector<Prop>& props, float time, Shape& s) {
+    Builder put{s};
+    for (const Prop& p : props) {
+        const float a = p.kind == Prop::Crate ? p.turn : p.turn + time * 1.6f;
+        Frame f{p.pos, {std::cos(a), 0, -std::sin(a)}, {0, 1, 0}, {std::sin(a), 0, std::cos(a)}};
+        if (p.kind == Prop::Crate) {
+            drawCrate(s, f);
+            continue;
+        }
+        f.o.y += .28f + .05f * std::sin(time * 2.4f + p.turn) - .28f * std::exp(-p.age * 6);
+        if (p.kind == Prop::Cash) {
+            for (int i = 0; i < 3; ++i)
+                put.block(f, {-.09f, .022f * float(i), -.045f}, {.09f, .022f * float(i) + .018f, .045f},
+                          {.10f, .30f, .16f});
+            put.block(f, {-.022f, -.002f, -.047f}, {.022f, .068f, .047f}, {.85f, .55f, .16f}, kind::Lit);
+        } else {
+            put.block(f, {-.07f, 0, -.05f}, {.07f, .085f, .05f}, {.30f, .11f, .04f});
+            put.block(f, {-.072f, .05f, -.052f}, {.072f, .062f, .052f}, {.95f, .60f, .20f}, kind::Lit);
         }
     }
 }

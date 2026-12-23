@@ -19,6 +19,10 @@ public:
     void begin();
     void end(); // sends it all to the screen
     void driving(const Game& g, V3 heading, V3 at, V3 facing, float dt);
+    void afoot(const Game& g, const View& view, float time, float dt); // hud_foot.cpp, with the next three
+    void working(const Game& g, float time);
+    void talking(const Game& g, float dt);
+    float key(float x, float y, const char* cap, const std::string& does, float solid = 1);
     void loading(float done, float time, const char* what);
     float X, Y, k; // size of the screen, and pixels per design unit (768 high)
     Text t;
@@ -36,7 +40,7 @@ public:
 private:
     Prog flat;
     Glyph mark;
-    float message = 8;
+    float message = 8, seenHealth = 1, taught = 0, said = 0;
     void minimap(const Game& g, V3 at, V3 heading, V3 facing);
     void dial(const Game& g);
     void turning(const Game& g);

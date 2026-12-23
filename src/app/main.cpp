@@ -2,6 +2,8 @@
 #include "app/camera.hpp"
 #include "app/menu.hpp"
 #include "app/speaker.hpp"
+#include "app/stage.hpp"
+#include "app/street.hpp"
 #include "render/scene.hpp"
 
 #include <cstring>
@@ -12,6 +14,7 @@ struct Options {
     bool demo = false, windowed = false, empty = false;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
     float bench = 0, shotAt = 0, scale = 0, night = -1;
+    const char* scene = nullptr; // a staged moment on foot: street, fight, guns, talk, carry
     const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr, *guide = nullptr;
     bool offline() const { return shot || bench > 0; }
 };
@@ -35,6 +38,8 @@ Options read(int argc, char** argv) {
             o.page = text();
         else if (a == "--guide")
             o.guide = text(); // shows the way to a place
+        else if (a == "--foot")
+            o.scene = text();
         else if (a == "--bench")
             o.bench = number();
         else if (a == "--shot")
@@ -187,9 +192,16 @@ int main(int argc, char** argv) {
     // Long enough to see the mark, never longer than the work needs otherwise
     while (run && !offline && !o.demo && since() < 2.2f)
         waitScreen(1, "Lighting the streets");
+    if (o.scene) {
+        menu.show(Menu::Page::None);
+        stage::set(game, o.scene);
+    }
     std::unique_ptr<Speaker> speaker = offline ? nullptr : std::make_unique<Speaker>();
     Atlas atlas(*world, mapComing.get());
     Camera camera;
+    Street street;
+    FootKeys walk;
+    bool mouseHeld = false;
     camera.seat = o.cam;
     camera.cut(Pose(game.car, 0));
     if (o.page && !strcmp(o.page, "map")) {
@@ -248,6 +260,10 @@ int main(int argc, char** argv) {
                 SDL_GetWindowSizeInPixels(win, &W, &H);
                 hud = std::make_unique<Hud>(W, H, kAssets); // letters are drawn for one exact size, so make them again
             }
+            if (mouseHeld && e.type == SDL_EVENT_MOUSE_MOTION)
+                walk.dx += e.motion.xrel * .0026f, walk.dy += e.motion.yrel * .0022f;
+            if (mouseHeld && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+                walk.strike |= e.button.button == SDL_BUTTON_LEFT, walk.kick |= e.button.button == SDL_BUTTON_MIDDLE;
             if (e.type != SDL_EVENT_KEY_DOWN || (e.key.repeat && !inMenu))
                 continue;
             using K = Menu::Key;
@@ -282,9 +298,31 @@ int main(int argc, char** argv) {
                     answer(menu.key(K::Enter, game));
                 else if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_BACKSPACE)
                     answer(menu.key(K::Back, game));
+            } else if (game.work.offer) { // an answer, please
+                const bool yes = c == SDL_SCANCODE_F || c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER;
+                if (yes || c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_BACKSPACE) {
+                    game.accept(yes);
+                    if (speaker)
+                        speaker->foley.play(yes ? Sfx::Accept : Sfx::Move);
+                }
             } else if (c == SDL_SCANCODE_ESCAPE)
                 menu.show(Menu::Page::Pause);
-            else if (c == SDL_SCANCODE_R) {
+            else if (c == SDL_SCANCODE_F) {
+                const std::string what = game.prompt() ? game.prompt() : "";
+                const bool was = game.foot.out(), did = game.use();
+                if (speaker && did)
+                    speaker->foley.play(!was || what == "Get in" ? Sfx::Door
+                                        : what == "Hand over"    ? Sfx::Done
+                                        : what == "Pick up"      ? Sfx::Pickup
+                                                                 : Sfx::Move);
+            } else if (game.foot.out() && c != SDL_SCANCODE_M) {
+                walk.jump |= c == SDL_SCANCODE_SPACE;
+                walk.strike |= c == SDL_SCANCODE_J;
+                walk.kick |= c == SDL_SCANCODE_L;
+                walk.reload |= c == SDL_SCANCODE_R;
+                if (c >= SDL_SCANCODE_1 && c <= SDL_SCANCODE_3)
+                    walk.arm = int(c - SDL_SCANCODE_1) + 1;
+            } else if (c == SDL_SCANCODE_R) {
                 game.putBack();
                 moved();
             } else if (c == SDL_SCANCODE_C)
@@ -310,7 +348,8 @@ int main(int argc, char** argv) {
             (menu.page != Menu::Page::None && menu.page != Menu::Page::Result && game.mode != Game::Mode::Menu) ||
             atlas.showing();
         const float real = offline ? 1 / 60.f : std::clamp(float(double(frameStart - prev) * 1e-9), .0005f, .05f),
-                    dt = still ? 0 : real;
+                    dt = still ? 0 : real * (game.foot.out() ? street.pace() : 1);
+        street.slow = std::max(0.f, street.slow - real);
         prev = frameStart;
         t += dt;
         shown += real;
@@ -322,7 +361,33 @@ int main(int argc, char** argv) {
                     float(k[SDL_SCANCODE_E]) - float(k[SDL_SCANCODE_Q])};
         if (menu.page != Menu::Page::None || atlas.showing())
             keys = {};
-        game.run(keys, dt);
+        const bool afoot = game.foot.out() && menu.page == Menu::Page::None && !atlas.showing();
+        if (!offline && mouseHeld != afoot) { // a mouse looks about and hits, when there is one
+            mouseHeld = afoot;
+            SDL_SetWindowRelativeMouseMode(win, afoot);
+        }
+        walk.ahead = walk.back = walk.left = walk.right = walk.run = walk.guard = false;
+        walk.turn = walk.tilt = 0;
+        if (afoot && !offline) {
+            const SDL_MouseButtonFlags m = SDL_GetMouseState(nullptr, nullptr);
+            walk.ahead = k[SDL_SCANCODE_W], walk.back = k[SDL_SCANCODE_S];
+            walk.left = k[SDL_SCANCODE_A], walk.right = k[SDL_SCANCODE_D];
+            walk.run = k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT];
+            walk.guard = k[SDL_SCANCODE_K] || (m & SDL_BUTTON_RMASK);
+            walk.turn = float(k[SDL_SCANCODE_RIGHT]) - float(k[SDL_SCANCODE_LEFT]);
+            walk.tilt = float(k[SDL_SCANCODE_UP]) - float(k[SDL_SCANCODE_DOWN]);
+        }
+        if (o.scene)
+            stage::act(game, o.scene, walk, shown);
+        const int foes = game.foot.folk.standing();
+        game.run(keys, walk, dt);
+        if (foes > 0 && game.foot.folk.standing() == 0 && game.foot.folk.all.size() > 2)
+            street.slow = .55f; // the last one falls slowly
+        if (game.woke) {
+            game.woke = false;
+            fade = 1;
+            scene.figures.forget();
+        }
         if (o.empty)
             game.traffic.clear();
         if (game.mode == Game::Mode::Over && was != Game::Mode::Over)
@@ -362,7 +427,14 @@ int main(int argc, char** argv) {
             now.view = Camera::round(*world, me, 2.5f + (3.6f - game.race->countdown) * .5f, 5.6f, 1.1f, 0, aspect);
         else
             now.view = camera.chase(*world, me, dt, t, aspect);
-        now.hideOwnCar = camera.seat == Camera::Bonnet && !showing && !grid;
+        if (game.foot.out() && !showing) {
+            const View over = camera.walk(game, real, t, aspect, street.shake, street.kick);
+            now.view = game.foot.swing < 1 ? Camera::between(now.view, over, game.foot.swing, aspect) : over;
+        }
+        if (o.scene)
+            stage::frame(game, o.scene, now.view, aspect);
+        street.show(game, now, dt);
+        now.hideOwnCar = camera.seat == Camera::Bonnet && !showing && !grid && !game.foot.out();
         if (game.mode == Game::Mode::Drive)
             for (const Event& e : events()) // two flares stand where a race starts
                 if (const V3 p = game.startOf(e); len(p - me.p) < 500)
@@ -398,16 +470,30 @@ int main(int argc, char** argv) {
                 scene.effects.bang();
             bangs = b;
         }
+        street.tell(game, scene, speaker.get(), now.view.eye, now.view.right, dt);
+        if (game.foot.taken) {
+            game.foot.taken = false;
+            if (speaker)
+                speaker->foley.play(Sfx::Cash);
+        }
         scene.effects.update(*world, now.cars, scene.tiles.fires, dt, t);
-        scene.tiles.update(me.p, game.car.vel);
+        scene.tiles.update(now.middle, game.foot.out() ? game.foot.folk.me().vel : game.car.vel);
         if (atlas.covers())
             glViewport(0, 0, W, H);
         else
             scene.draw(now, W, H);
         hud->begin();
         atlas.draw(*hud, game, push, real);
-        if (!showing && menu.page == Menu::Page::None && !atlas.showing())
-            hud->driving(game, camera.aim, me.p, me.f, dt);
+        if (!showing && menu.page == Menu::Page::None && !atlas.showing()) {
+            if (!game.work.offer)
+                hud->driving(game, game.foot.out() ? game.foot.facing() : camera.aim, now.middle,
+                             game.foot.out() ? game.foot.folk.me().forward() : me.f, dt);
+            if (game.foot.out() && !game.work.offer)
+                hud->afoot(game, now.view, t, dt);
+            if (game.mode == Game::Mode::Drive && !game.work.offer)
+                hud->working(game, t);
+            hud->talking(game, real);
+        }
         fade = std::max(0.f, fade - real * 2.2f);
         if (fade > 0)
             hud->t.rect(0, 0, float(W), float(H), ink::Night.fade(smooth(0, 1, fade)));

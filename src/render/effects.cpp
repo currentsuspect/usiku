@@ -10,6 +10,20 @@ void Effects::puff(V3 p, V3 v, float life, float size, float heavy, float tint) 
     puffs[nextPuff] = {p, v, 0, life, size, heavy, rnd(), tint};
     nextPuff = (nextPuff + 1) % puffs.size();
 }
+void Effects::dust(V3 at, V3 dir, int n, float tint, float size) {
+    for (int i = 0; i < n; ++i) {
+        puff(at + V3{(rnd() - .5f) * .2f, .03f, (rnd() - .5f) * .2f},
+             dir * (.4f + rnd()) + V3{(rnd() - .5f) * 1.1f, .3f + .8f * rnd(), (rnd() - .5f) * 1.1f},
+             .45f + .5f * rnd(), size * (.7f + .6f * rnd()), .34f, tint);
+        puffs[(nextPuff + puffs.size() - 1) % puffs.size()].grow = .22f; // a boot's worth, not a tyre's
+    }
+}
+void Effects::chips(V3 at, V3 dir, int n) {
+    for (int i = 0; i < n; ++i) {
+        sparks[nextSpark] = {at, dir * (-2.5f * rnd()) + V3{(rnd() - .5f) * 5, 1 + 3 * rnd(), (rnd() - .5f) * 5}, 0};
+        nextSpark = (nextSpark + 1) % sparks.size();
+    }
+}
 void Effects::lift() {
     for (Track& t : tracks)
         for (bool& b : t.on)
@@ -106,6 +120,10 @@ void Effects::update(const World& world, const std::vector<Pose>& cars, const st
         }
     }
     flame = std::max(0.f, flame - dt * 14);
+    for (Flash& f : stars)
+        f.age += dt;
+    for (Trace& f : traces)
+        f.age += dt;
     const Car& me = *cars[0].car;
     const float slide = std::fabs(me.drift()), want = me.speed() > 8 ? smooth(.24f, .55f, slide) : 0;
     side = me.drift() > 0 ? 1.f : -1.f;
@@ -130,7 +148,7 @@ void Effects::smoke(const View& v, std::vector<FxV>& out) const {
         if (p.age >= p.life)
             continue;
         const bool water = p.tint > 1.2f;
-        const float x = p.age / p.life, r = p.size + (water ? .9f : 2.1f * p.life * .8f) * x;
+        const float x = p.age / p.life, r = p.size + (water ? .9f : 2.1f * p.life * .8f) * p.grow * x;
         const float a = p.heavy * (1 - x) * std::min(1.f, x * 8) * smooth(1.2f, 4, len(p.p - v.eye));
         const float an = p.seed * 6.28f + p.age * .4f, ca = std::cos(an) * r, sa = std::sin(an) * r;
         const V3 ax = v.right * ca + v.up * sa, ay = v.up * ca - v.right * sa;
@@ -140,6 +158,36 @@ void Effects::smoke(const View& v, std::vector<FxV>& out) const {
 }
 /// Pen strokes in the air: redrawn ten times a second like a flip book, thrown out on the side the car slides towards.
 void Effects::strokes(const View& v, const Pose& me, std::vector<FxV>& out) const {
+    // A blow, the way a pen would put it: wedges thrown out from the point of contact, redrawn as they fly
+    for (const Flash& f : stars) {
+        const bool heavy = f.kind == Star::Heavy, parry = f.kind == Star::Parry;
+        const float lasts = heavy || parry ? .20f : .13f;
+        if (f.age > lasts)
+            continue;
+        const float t = f.age / lasts, fly = 1 - (1 - t) * (1 - t);
+        const int seed0 = int(f.at.x * 100) + int(f.at.z * 100), n = heavy ? 11 : parry ? 14 : 7;
+        const V3 o = f.at + (v.eye - f.at) * .12f;
+        const float size = heavy ? .62f : parry ? .55f : .36f;
+        for (int i = 0; i < n; ++i) {
+            const float a = 6.2831853f * (float(i) + .7f * hash2(seed0, i)) / float(n), ca = std::cos(a),
+                        sa = std::sin(a), r1 = size * (.55f + .45f * hash2(i, seed0)) * (.35f + .65f * fly),
+                        r0 = r1 * mix(.12f, .92f, t), w = .030f * (1 - t) * (heavy ? 1.4f : 1.f);
+            const V3 d = v.right * ca + v.up * sa, s = v.up * ca - v.right * sa;
+            const V3 c = i % 3 == 0 ? (parry ? V3{.16f, .80f, .78f} : V3{1, .36f, .10f}) : V3{.97f, .94f, .86f};
+            for (V3 z : {o + d * r0 - s * w, o + d * r0 + s * w, o + d * r1})
+                out.push_back({z, {c.x, c.y, c.z, .95f}, 0, 0});
+        }
+    }
+    for (const Trace& f : traces) { // a round is a streak that has already gone by
+        if (f.age > .07f)
+            continue;
+        const V3 d = f.to - f.from;
+        const float l = len(d), a = std::min(.85f, f.age / .07f), b = std::min(1.f, a + .45f);
+        const V3 p = f.from + d * (a * .9f), q = f.from + d * b,
+                 s = norm(cross(d, p - v.eye)) * std::min(.022f, l * .01f);
+        for (V3 z : {p, q - s, q + s})
+            out.push_back({z, {1, .80f, .50f, .8f}, 0, 0});
+    }
     if (show < .06f)
         return;
     const int frame = int(clock * 10);

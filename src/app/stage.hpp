@@ -1,0 +1,70 @@
+#pragma once
+#include "game/game.hpp"
+#include "render/view.hpp"
+
+#include <string>
+/// Puts people where a picture of them is wanted: --foot street, walk, run, fight, guns, talk, carry, down, line,
+/// line2, face. Only for taking pictures and measuring.
+namespace stage {
+inline bool posed(const std::string& what) {
+    return what.rfind("line", 0) == 0 || what == "face";
+}
+inline void set(Game& g, const std::string& what) {
+    g.drive();
+    g.me.rep = std::max(g.me.rep, Career::repFor(5));
+    const Place& p = g.spots[0];
+    const Road& r = g.world.roads[size_t(p.road.road)];
+    const RoadPoint& q = r.at(p.road.i + 4);
+    g.car.place(g.world, q.p + q.right * (r.half * .6f), q.dir);
+    constexpr float kTurn = 3.14159265f;
+    const V3 out{std::sin(p.face), 0, std::cos(p.face)}, side{out.z, 0, -out.x};
+    g.foot.stand(p.door - out * 2.2f, what == "talk" ? p.face + kTurn : p.face);
+    Body& b = g.foot.folk.me();
+    if (what == "talk")
+        g.work.offer = &jobs()[0];
+    else if (what == "carry")
+        b.carrying = true;
+    else if (posed(what)) // eight in a row, looking at the camera: those with a name, or strangers
+        for (int i = what == "line" ? 1 : 0; i < 8; ++i)
+            g.foot.folk.add(b.pos + side * (float(i) * .85f), p.face, Arm::Fists, 90, 0, what == "line2" ? 30 + i : i);
+    else if (what == "fight" || what == "guns" || what == "down")
+        for (int i = 0; i < 4; ++i) {
+            const bool guns = what == "guns";
+            g.foot.folk.add(b.pos + b.forward() * ((guns ? 8.f : 1.6f) + float(i) * .9f) + side * (float(i) * 1.5f - 2),
+                            p.face + kTurn,
+                            !guns || i % 2 == 0 ? (guns && i == 2 ? Arm::Shotgun : Arm::Fists) : Arm::Pistol, 90, .4f,
+                            20 + i);
+        }
+    if (what == "guns") {
+        b.arm = Arm::Pistol;
+        b.rounds[1] = 12, b.spare[1] = 30;
+    }
+}
+inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    auto every = [&](float a) { return int(t * a) != int((t - 1 / 60.f) * a); };
+    k.run = what == "run";
+    k.ahead = what == "run" || what == "carry" || what == "walk";
+    k.guard = what == "guns" || (what == "fight" && std::fmod(t, 3.f) > 2.2f);
+    if (what == "fight" && every(4.6f))
+        (int(t * 4.6f) % 5 == 4 ? k.kick : k.strike) = true;
+    if (what == "guns" && t > 1 && every(1.6f))
+        k.strike = true;
+    if (what == "down" && every(1))
+        for (size_t i = 1; i < g.foot.folk.all.size(); ++i)
+            if (int(i) <= int(t))
+                g.foot.folk.hurt(g.foot.folk.all[i], 0, 60, g.foot.facing(), 4, 2);
+    if (posed(what))
+        for (Body& b : g.foot.folk.all)
+            b.mind.notice = 0, b.mind.awake = false;
+}
+/// Where these pictures are taken from, when it is not over the shoulder.
+inline void frame(const Game& g, const std::string& what, View& v, float aspect) {
+    if (!posed(what))
+        return;
+    const Body& b = g.foot.folk.me();
+    const bool close = what == "face";
+    const V3 mid = b.pos + b.right() * (close ? .43f : 3.f),
+             eye = mid + b.forward() * (close ? 1.15f : 5.6f) + V3{0, close ? 1.6f : 1.35f, 0};
+    v = View(eye, mid + V3{0, close ? 1.55f : .92f, 0} - eye, {0, 1, 0}, .62f, aspect, .1f, 5200);
+}
+} // namespace stage

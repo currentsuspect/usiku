@@ -1,0 +1,25 @@
+#pragma once
+#include "sim/folk.hpp"
+/// Where every joint of a body is, in its own space: x right, y up, z behind, metres, feet at 0.
+/// Hands and feet are chosen; elbows and knees follow from them.
+struct Stance {
+    V3 pelvis{0, .92f, 0}, chest{0, 1.43f, 0}, head{0, 1.62f, 0}; // chest: the pit of the neck
+    float hips = 0, shoulders = 0, gaze = 0, nod = 0, roll = 0;   // turned left by, radians; roll: head to the side
+    V3 hand[2], foot[2];                                          // 0 left, 1 right. foot: the ankle
+    float toe[2] = {}, out[2] = {.12f, .12f};                     // toe: heel up; out: feet turned outward
+    float fist = 0;                                               // 0 open .. 1 closed
+    float tip = 0;                                                // how far the whole body has gone over
+    V3 over{0, 0, 1};                                             // and which way, in the world
+    float drop = 0;                                               // how much lower it is, once it has
+};
+constexpr float kAnkle = .085f, kThigh = .45f, kShin = .43f, kUpper = .285f, kFore = .265f;
+Stance mix(const Stance& a, const Stance& b, float k);
+/// How this body stands right now. `tense`: there is trouble about; `bent`: getting in or out of a car.
+Stance stanceOf(const Body& b, float time, float tense, float bent);
+/// Turned left by `a`, seen from above.
+inline V3 swung(V3 v, float a) {
+    const float c = std::cos(a), s = std::sin(a);
+    return {v.x * c + v.z * s, v.y, v.z * c - v.x * s};
+}
+/// The middle joint of a limb: from `a` to `b` with bones `la` and `lb`, bending towards `pole`. Moves `b` into reach.
+V3 bend(V3 a, V3& b, float la, float lb, V3 pole);

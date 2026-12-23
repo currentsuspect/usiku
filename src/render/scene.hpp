@@ -1,5 +1,6 @@
 #pragma once
 #include "render/canvas.hpp"
+#include "render/crowd.hpp"
 #include "render/effects.hpp"
 #include "render/tiles.hpp"
 #include "sim/traffic.hpp"
@@ -24,6 +25,19 @@ struct Moment {
     const Traffic* traffic = nullptr;
     std::vector<Beacon> beacons;
     bool hideOwnCar = false;
+    const Folk* folk = nullptr;         // whoever is on foot, the player first
+    float ahead = 0, dt = 0, swing = 0; // swing: 0 in the car .. 1 out of it
+    std::vector<Prop> props;
+    struct Waiting { // somebody standing at a door, with work or waiting for it
+        V3 at;
+        float face;
+        int look;
+        bool talks;
+    };
+    std::vector<Waiting> waiting;
+    V3 middle;                 // where the player is
+    std::vector<Lamp> flashes; // light that is gone again in a moment
+    Alarm alarm;
 };
 /// The big textures, painted in code. Slow enough to be made on another thread while the logo is up.
 struct Pictures {
@@ -36,6 +50,7 @@ public:
     void draw(const Moment& now, int width, int height);
     Tiles tiles;
     Effects effects;
+    Figures figures;
     Canvas canvas;
     int triangles = 0;
 

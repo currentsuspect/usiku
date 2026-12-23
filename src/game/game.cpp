@@ -1,5 +1,5 @@
 #include "game/game.hpp"
-Game::Game(const World& w) : world(w), spots(places(w)), guide(w) {
+Game::Game(const World& w) : world(w), spots(places(w)), guide(w), foot(w), work(w, spots) {
     for (const Event& e : events()) {
         const Route r = raceRoute(w, e);
         starts.push_back(r.p.empty() ? V3{} : r.at(kStartLine).p);
@@ -12,8 +12,27 @@ V3 Game::startOf(const Event& e) const {
 void Game::refit() {
     car.s = me.spec();
 }
+/// Between the save and the hands: what a weapon has left.
+void Game::pockets(bool save) {
+    Body& b = foot.folk.me();
+    int* owned[] = {nullptr, &me.pistol, &me.shotgun};
+    for (size_t a = 1; a < size_t(kArms); ++a)
+        if (save)
+            *owned[a] = b.rounds[a] + b.spare[a];
+        else {
+            b.rounds[a] = std::min(*owned[a], info(Arm(a)).holds);
+            b.spare[a] = *owned[a] - b.rounds[a];
+        }
+    if (!save)
+        b.arm = Arm::Fists;
+}
 void Game::home() {
     race.reset();
+    work.drop(Work::End::Dropped, foot, guide);
+    work.offer = nullptr;
+    foot.reset();
+    pockets(false);
+    down = 0;
     mode = Mode::Menu;
     refit();
     const Spot s = world.nearest(0, 40, 200);
@@ -33,6 +52,9 @@ bool Game::enter(const Event& e) {
         return false;
     refit();
     traffic.clear();
+    work.drop(Work::End::Dropped, foot, guide);
+    foot.reset();
+    pockets(false);
     auto r = std::make_unique<Race>(world, e, car);
     if (!r->valid())
         return false;
@@ -49,6 +71,8 @@ void Game::leave() {
     drive();
 }
 void Game::putBack() {
+    if (foot.out())
+        return;
     if (race && mode == Mode::Race)
         race->putBack(world, car, 0);
     else {
@@ -69,18 +93,61 @@ std::vector<Car*> Game::cars() {
             c.push_back(&r->car);
     return c;
 }
-void Game::run(const Keys& keys, float dt) {
+void Game::accept(bool yes) {
+    if (yes && work.offer)
+        work.take(guide, at(), facing());
+    work.offer = nullptr;
+}
+bool Game::use() {
+    if (mode != Mode::Drive || down > 0)
+        return false;
+    return foot.out() ? work.use(foot, car, me, guide) : foot.leave(car);
+}
+void Game::afoot(FootKeys& walk, float dt) {
+    if (mode != Mode::Drive)
+        return;
+    Body& b = foot.folk.me();
+    if (work.offer) // nobody walks off in the middle of a sentence
+        walk = {};
+    foot.step(walk, car, traffic, dt);
+    work.run(foot, car, me, guide, dt);
+    me.money += foot.cash;
+    foot.cash = 0;
+    pockets(true);
+    if (!b.out)
+        return;
+    down += dt;
+    if (down < 3.2f)
+        return;
+    // Dr. Achieng does not ask, and does not work for nothing
+    work.drop(Work::End::Beaten, foot, guide);
+    lost = std::min(2000L, me.money / 10);
+    me.money -= lost;
+    down = 0;
+    woke = true;
+    b.health = b.full;
+    traffic.clear();
+    for (const Place& p : spots)
+        if (std::string(p.id) == "clinic") {
+            foot.stand(p.door, p.face);
+            const RoadPoint& q = world.at(p.road);
+            const float s = dot(p.door - q.p, q.right) > 0 ? 1.f : -1.f, half = world.roads[size_t(p.road.road)].half;
+            car.place(world, world.roads[size_t(p.road.road)].at(p.road.i + 5).p + q.right * (s * half * .6f), q.dir);
+        }
+}
+void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     owed += dt;
     time += dt;
     while (owed >= kStep) {
         owed -= kStep;
-        step(keys);
+        step(keys, walk);
     }
-    if (!std::isfinite(car.pos.x + car.rpm) || (car.up().y < .2f && car.speed() < 1.5f))
+    if (!std::isfinite(car.pos.x + car.rpm) || (car.up().y < .2f && car.speed() < 1.5f && !foot.out()))
         putBack();
     if (mode == Mode::Drive) {
-        guide.update(car.pos, car.fwd(), dt);
-        if (guide.on() && std::hypot(car.pos.x - guide.goal.x, car.pos.z - guide.goal.z) < 22)
+        guide.update(at(), facing(), dt);
+        // A job keeps its light on until the thing is done
+        if (guide.on() && !work.now && std::hypot(at().x - guide.goal.x, at().z - guide.goal.z) < 22)
             guide.clear();
     }
     lookWait -= dt;
@@ -88,19 +155,19 @@ void Game::run(const Keys& keys, float dt) {
         return;
     lookWait = .25f;
     near = nullptr;
-    if (mode == Mode::Drive && car.speed() < 12)
+    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now)
         for (const Event& e : events())
             if (len(startOf(e) - car.pos) < 16)
                 near = &e;
 }
-void Game::step(const Keys& keys) {
+void Game::step(const Keys& keys, FootKeys& walk) {
     Keys k = keys;
-    if (mode == Mode::Menu)
+    if (mode == Mode::Menu || foot.out())
         k = {};
     else if (mode == Mode::Over && race)
         k = after(race->route, car, kStep);
     Controls c = hands(k, car, kStep);
-    if (mode == Mode::Menu || (race && race->stage == Race::Stage::Grid))
+    if (mode == Mode::Menu || foot.out() || (race && race->stage == Race::Stage::Grid))
         c.handbrake = 1; // revving on the line is allowed, leaving it is not
     gas = hands.gas;
     brake = hands.gear < 0 ? 0 : hands.brk;
@@ -110,7 +177,9 @@ void Game::step(const Keys& keys) {
     trafficOwed += kStep;
     if (trafficOwed >= .01f) { // the others are simpler and need only a hundred steps a second
         auto all = cars();
-        traffic.step(world, all, trafficOwed);
+        const V3 walker = foot.folk.me().pos;
+        traffic.step(world, all, trafficOwed, foot.out() ? &walker : nullptr);
+        afoot(walk, trafficOwed);
         trafficOwed = 0;
     }
     if (mode == Mode::Race && race->stage == Race::Stage::Over)

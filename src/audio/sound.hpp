@@ -8,7 +8,7 @@ struct Car;
 struct Hear {
     std::atomic<float> rpm{900}, load{0}, throttle{0}, boost{0}, cut{0}, speed{0}, slideF{0}, slideR{0}, side{0},
         rough{0}, shift{0}, inside{0}, volume{1}, wallL{0}, wallR{0}, village{0}, scrape{0}, thump{0}, nearGap{99},
-        nearPan{0}, nearRush{0}, nearKind{0}, horn{0};
+        running{1}, nearPan{0}, nearRush{0}, nearKind{0}, horn{0};
     std::atomic<unsigned> bangs{0}; // counts the loud exhaust cracks, so the picture can show a flame for each
     void from(const Car& c, float throttleFoot);
 };
@@ -33,6 +33,7 @@ private:
     std::array<asnd::Svf, 2> headLp;
     asnd::Svf pipeLp, muffle, sing, body, boom, intake, tick, blow, grav, rumble;
     std::array<asnd::Svf, 4> squeal;
+    asnd::Smooth on; // the engine is off while its driver walks about
     asnd::Smooth rpm, load, thr, boost, speed, sf, sr, side, rough, cut, inside, vol;
     asnd::DcBlock dc;
     asnd::Sine turbo, turbo2, whine;

@@ -62,7 +62,7 @@ Atlas::Atlas(const World& world, const std::vector<unsigned char>& picture) : w(
 void Atlas::open(const Game& g) {
     on = true;
     age = 0;
-    mid = g.car.pos;
+    mid = g.at();
     speed = {};
     wanted = .20f;
     zoom = .15f; // arrives by leaning in
@@ -72,6 +72,18 @@ void Atlas::gather(const Game& g) {
     pins.clear();
     for (const Place& p : g.spots)
         pins.push_back({p.door, !strcmp(p.id, "garage") ? Icon::Garage : Icon::Spot, ink::Paper, p.name, p.about, ""});
+    for (const Job& j : jobs()) { // work that is there to be had
+        const Place* p = g.work.place(j.from);
+        if (!p || !g.work.open(j, g.me) || g.me.jobs.contains(j.id) || g.work.now)
+            continue;
+        for (Pin& q : pins)
+            if (q.name == p->name) {
+                q.icon = Icon::Job;
+                q.ink = ink::Teal;
+                q.about = std::string(j.who) + " has work for you. " + p->about;
+                q.note = std::string(j.title) + "    KES " + Hud::money(j.pay);
+            }
+    }
     for (const Event& e : events()) {
         const auto had = g.me.results.find(e.id);
         const bool free = g.open(e), won = had != g.me.results.end() && had->second.place == 1;
@@ -84,7 +96,7 @@ void Atlas::gather(const Game& g) {
 }
 void Atlas::choose(Game& g) {
     const V3 to = over >= 0 ? pins[size_t(over)].at : mid;
-    g.guide.to(g.car.pos, g.car.fwd(), to, over >= 0 ? pins[size_t(over)].name : w.placeName(to.x, to.z));
+    g.guide.to(g.at(), g.facing(), to, over >= 0 ? pins[size_t(over)].name : w.placeName(to.x, to.z));
 }
 void Atlas::draw(Hud& h, const Game& g, const Push& push, float dt) {
     if (!on)
@@ -199,7 +211,11 @@ void Atlas::draw(Hud& h, const Game& g, const Push& push, float dt) {
         icon(h, p.icon, q.x, q.y, size, (me ? ink::Hot : p.ink).fade((p.open ? 1 : .6f) * in));
     }
     { // you
-        const V3 q = put(g.car.pos), f = norm(V3{g.car.fwd().x, g.car.fwd().z, 0}), s{-f.y, f.x, 0};
+        const V3 look = g.facing(), q = put(g.at()), f = norm(V3{look.x, look.z, 0}), s{-f.y, f.x, 0};
+        if (const V3 c = put(g.car.pos); g.foot.out()) { // and the car, waiting
+            h.disc(c, 9 * k, ink::Night.fade(.8f * in));
+            icon(h, Icon::Race, c.x, c.y, 12 * k, ink::Hot.fade(in));
+        }
         for (int pass = 0; pass < 2; ++pass) {
             const float r = 10 * k * (pass ? 1.f : 1.5f);
             h.quad(q + f * (r * 1.25f), q - f * (r * .8f) - s * (r * .8f), q - f * (r * .35f),
@@ -225,7 +241,7 @@ void Atlas::draw(Hud& h, const Game& g, const Push& push, float dt) {
     const float x = 72 * k;
     const V3 to = over >= 0 ? pins[size_t(over)].at : mid;
     char far[48];
-    const float metres = std::hypot(to.x - g.car.pos.x, to.z - g.car.pos.z);
+    const float metres = std::hypot(to.x - g.at().x, to.z - g.at().z);
     snprintf(far, sizeof far, metres < 950 ? "%.0f m away" : "%.1f km away",
              double(metres < 950 ? std::round(metres / 10) * 10 : metres / 1000));
     t.text(t.mid, x, h.Y - 104 * k, over >= 0 ? pins[size_t(over)].name : w.placeName(to.x, to.z), ink::Paper.fade(in));

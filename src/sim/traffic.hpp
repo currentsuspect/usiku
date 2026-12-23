@@ -26,8 +26,8 @@ public:
     std::vector<Mover> all;
     float hit = 0; // how hard the last knock with the player was, fading
     V3 hitAt;
-    /// `cars` are the ones with real physics; the first is the player's.
-    void step(const World& world, std::vector<Car*>& cars, float dt);
+    /// `cars` are the ones with real physics; the first is the player's. `walker` is the player on foot, or null.
+    void step(const World& world, std::vector<Car*>& cars, float dt, const V3* walker = nullptr);
     void clear() {
         all.clear();
         holds.clear();
@@ -43,8 +43,9 @@ private:
     std::vector<Hold> holds;
     unsigned seed = 9173;
     float spawnWait = 0;
+    const V3* afoot = nullptr;
     float random();
-    void spawn(const World& world, const Car& player);
+    void spawn(const World& world, V3 player, V3 ahead);
     bool plan(const World& world, Mover& m);
     float wanted(const World& world, Mover& m, size_t self, const std::vector<Car*>& cars);
     void move(Mover& m, float dt);
