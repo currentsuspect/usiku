@@ -1,10 +1,12 @@
 #pragma once
 #include "render/gpu.hpp"
+#include "render/pieces.hpp"
 #include "render/tilemesh.hpp"
 #include "render/view.hpp"
 
 #include <atomic>
 #include <condition_variable>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -23,8 +25,9 @@ public:
     /// Asks for what is needed around here and takes in what is ready, at most `uploads` squares.
     void update(V3 eye, V3 velocity, int uploads = 2);
     void drawClose(const View& v);
-    void draw(const View& v);
-    int triangles = 0, waiting = 0;
+    /// `program` is in use, and is again afterwards. `depth` puts one to use that only finds out how far things are.
+    void draw(const View& v, GLuint program, const std::function<void()>& depth);
+    int triangles = 0, waiting = 0, hidden = 0; // hidden: pieces of land not drawn for standing behind others
     // Things in the squares that are loaded now, for the parts of the picture drawn elsewhere
     std::vector<const Lamp*> lamps;
     std::vector<const Person*> people;
@@ -41,13 +44,23 @@ private:
         std::vector<Person> people;
         std::vector<V3> fires;
         std::vector<Signal> signals;
+        Pieces pieces;
         V3 mid;
         float r = 0;
+    };
+    /// What the card said about a piece lately. The answer comes a picture or two after the question.
+    struct Seen {
+        std::array<GLuint, 3> query{};
+        std::array<bool, 3> asked{};
+        bool behind = false; // nothing of it could be seen, last we heard
+        int last = -9;       // the picture it was last in view
     };
     struct Resident {
         int tile = -1;
         Detail detail{};
         Mesh main, close;
+        Pieces pieces;
+        std::array<Seen, 4> seen;
         V3 mid;
         float r = 0;
         std::vector<Lamp> lamps;
@@ -98,4 +111,7 @@ private:
     void drop(int tile);
     void relist();
     float distance(int tile, V3 p) const;
+    Prog boxes; // draws nothing, only asks
+    int picture = 0;
+    void forget(Resident& r);
 };

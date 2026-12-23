@@ -46,14 +46,23 @@ void main() { vec3 d = normalize(uF + uR * q.x * uTan.x + uU * q.y * uTan.y); ve
     for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k) * mix(1.0, 0.26, uNight), 0.75 * (1.0 - 0.8 * max(uRain, 0.55 * uDay))); }
     if (uDay > 0.0 && up < 0.05) c = mix(c, vec3(0.24, 0.30, 0.31), 0.35 * uDay * (1.0 - uRain) * smoothstep(0.05, 0.02, up));
     o = vec4(film(c), 1.0); })";
+// Where a corner of the land is right now. Two programs draw the same land and must agree to the last bit.
+inline const char* kWind = R"(uniform vec3 uGust; invariant gl_Position;
+vec3 blown(vec3 at, float k, float loose) { vec3 p = at;
+    if (k > 0.35 && k < 0.45 && loose > 0.0) { // leaves, grass and flags move in the wind, and in the draught of the car
+        float t = uTime * 1.7 + at.x * 0.11 + at.z * 0.07; p.xz += vec2(0.8, 0.5) * loose * (sin(t) + 0.45 * sin(t * 2.9 + at.x));
+        vec3 q = at - uGust; float w = exp(-dot(q, q) * 0.045); p.xz += normalize(q.xz + 0.001) * w * loose * 2.2; }
+    return p; }
+)";
 inline const char* kWorldV =
     R"(layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
-uniform mat4 uVP; uniform vec3 uGust; out vec3 p, n; out vec4 c, fog; out vec2 u;
-void main() { p = aP;
-    if (aC.a > 0.35 && aC.a < 0.45 && aU.x > 0.0) { // leaves, grass and flags move in the wind, and in the draught of the car
-        float t = uTime * 1.7 + aP.x * 0.11 + aP.z * 0.07; p.xz += vec2(0.8, 0.5) * aU.x * (sin(t) + 0.45 * sin(t * 2.9 + aP.x));
-        vec3 q = aP - uGust; float w = exp(-dot(q, q) * 0.045); p.xz += normalize(q.xz + 0.001) * w * aU.x * 2.2; }
-    n = aN; c = vec4(aC.rgb * aC.rgb * 4.0, aC.a); u = aU; fog = haze(p); gl_Position = uVP * vec4(p, 1.0); })";
+uniform mat4 uVP; out vec3 p, n; out vec4 c, fog; out vec2 u;
+void main() { p = blown(aP, aC.a, aU.x); n = aN; c = vec4(aC.rgb * aC.rgb * 4.0, aC.a); u = aU; fog = haze(p); gl_Position = uVP * vec4(p, 1.0); })";
+// Only how far away the land is, no colour
+inline const char* kDepthV = R"(#version 330 core
+layout(location=0) in vec3 aP; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU; uniform mat4 uVP; uniform float uTime;
+)";
+inline const char* kDepthMain = "void main() { gl_Position = uVP * vec4(blown(aP, aC.a, aU.x), 1.0); }";
 // The numbers in c.a are named in shapes.hpp. On tarmac the colour carries the road's half width, how strongly its
 // lines are painted, and its type: 0 earth, 1 one lane each way, 2 an avenue.
 inline const char* kWorldF =
@@ -96,11 +105,14 @@ void main() {
     } else if (k > 0.55 && k < 0.62) { a = texture(uArt, u).rgb * 1.5; glow = a * 0.3; }
     else if (k > 0.45 && k < 0.55) gloss = 0.45;
     vec3 l = light(a, N, p, gloss, shade(p)) + glow; o = vec4(film(mix(l, fog.rgb, fog.a)), 1.0); })";
-inline const char* kCarV =
-    "#version 330 core\nlayout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 "
-    "aC; layout(location=3) in vec2 aU;\nuniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; out vec2 uv; void "
-    "main(){ q = aP; uv = aU; on = aN; p = (uM * vec4(aP, "
-    "1.0)).xyz; n = mat3(uM) * aN; c = aC; gl_Position = uVP * vec4(p, 1.0); }";
+inline const char* kCarV = R"(#version 330 core
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
+invariant gl_Position; uniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; out vec2 uv;
+void main() { q = aP; uv = aU; on = aN; p = (uM * vec4(aP, 1.0)).xyz; n = mat3(uM) * aN; c = aC; gl_Position = uVP * vec4(p, 1.0); })";
+// Only how far away the body is, wheel arches cut out
+inline const char* kCarDepthF = R"(#version 330 core
+in vec3 q; in vec4 c; uniform vec4 uAxle;
+void main() { if (c.a < 0.1 && abs(q.x) > 0.58 && length(vec2(min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), q.y - uAxle.z)) < 0.385) discard; })";
 // aC.a: 0 painted body, 0.25 glass, 0.4 plain, 0.5 plain and glossy (or a wheel at speed, when uFast is 1), 0.75 matt,
 // 0.9 lit from inside, 1 metal
 inline const char* kCarF =

@@ -585,7 +585,8 @@ int main(int argc, char** argv) {
                 glFinish();
             frames.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
             if (getenv("SLOW") && frames.back() > 18)
-                printf("  %.2fs %.1f ms, %d triangles\n", double(t), double(frames.back()), scene.triangles);
+                printf("  %.2fs %.1f ms, %d triangles, %d pieces hidden\n", double(t), double(frames.back()),
+                       scene.triangles, scene.tiles.hidden);
             if (o.paced) { // the next turn of a screen that shows sixty a second
                 constexpr Uint64 turn = 1000000000 / 60;
                 static const Uint64 zero = SDL_GetTicksNS();

@@ -64,8 +64,10 @@ Pictures paintPictures(const char* fontFile) {
 }
 Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
     : tiles(world), canvas(q.samples), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
-      land{program(std::string(kCommon) + kWorldV, std::string(kCommon) + kWorldF)},
-      car{program(kCarV, std::string(kCommon) + kCarF)}, fx{program(std::string(kCommon) + kFxV, kFxF)} {
+      land{program(std::string(kCommon) + kWind + kWorldV, std::string(kCommon) + kWorldF)},
+      depth{program(std::string(kDepthV) + kWind + kDepthMain, "#version 330 core\nvoid main() {}")},
+      car{program(kCarV, std::string(kCommon) + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
+      fx{program(std::string(kCommon) + kFxV, kFxF)} {
     tiles.reach = q.reach;
     textures(pictures);
     const CarSpec s;
@@ -218,13 +220,16 @@ void Scene::draw(const Moment& now, int width, int height) {
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, noise);
     // Cars, then the land, then the sky behind them: near things first saves the most work.
+    watch.mark("cars");
     common(car);
     glDisable(GL_CULL_FACE);
     drawCars(now);
+    watch.mark("traffic");
     if (now.traffic)
         drawTraffic(now.traffic->all, now);
     if (now.loose)
         drawTraffic(now.loose->parked, now);
+    watch.mark("living");
     glEnable(GL_CULL_FACE);
     living.v.clear();
     living.i.clear();
@@ -262,9 +267,12 @@ void Scene::draw(const Moment& now, int width, int height) {
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(living.i.size() * 4), living.i.data(), GL_STREAM_DRAW);
     glDrawElements(GL_TRIANGLES, GLsizei(living.i.size()), GL_UNSIGNED_INT, nullptr);
     tiles.triangles += int(living.i.size() / 3);
+    watch.mark("close");
     common(land);
     tiles.drawClose(v);
-    tiles.draw(v);
+    watch.mark("land");
+    tiles.draw(v, land.id, [&] { common(depth); });
+    watch.mark("sky");
     common(sky);
     glUniform3f(sky["uF"], v.dir.x, v.dir.y, v.dir.z);
     glUniform3f(sky["uR"], v.right.x, v.right.y, v.right.z);
@@ -274,6 +282,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     glDisable(GL_CULL_FACE);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     // See-through things, furthest from solid first: marks on the ground, smoke, light in the air, drawn strokes
+    watch.mark("see-through");
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
@@ -348,7 +357,10 @@ void Scene::draw(const Moment& now, int width, int height) {
         effects.strokes(v, me, stream.v);
     stream.draw();
     glDepthMask(GL_TRUE);
+    watch.mark("smoothing");
     canvas.close();
+    watch.mark("end");
+    watch.next();
     triangles = tiles.triangles;
 }
 void Scene::drawCars(const Moment& now) {
@@ -365,6 +377,17 @@ void Scene::drawCars(const Moment& now) {
         glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(at.r, at.u, -at.f, at.p).m);
         glUniform1f(car["uFast"], 0);
         glBindVertexArray(body.vao);
+        if (len(at.p - now.view.eye) <
+            25) { // big on the screen: find its front-most surface first, then colour only that
+            glUseProgram(carDepth.id);
+            glUniformMatrix4fv(carDepth["uVP"], 1, GL_FALSE, now.view.vp.m);
+            glUniformMatrix4fv(carDepth["uM"], 1, GL_FALSE, basis(at.r, at.u, -at.f, at.p).m);
+            glUniform4f(carDepth["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, 0);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            glDrawElements(GL_TRIANGLES, body.n, GL_UNSIGNED_INT, nullptr);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glUseProgram(car.id);
+        }
         glDrawElements(GL_TRIANGLES, body.n, GL_UNSIGNED_INT, nullptr);
         tiles.triangles += body.n / 3;
         for (int i = 0; i < 4; ++i) {
