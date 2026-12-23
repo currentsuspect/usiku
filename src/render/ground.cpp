@@ -456,6 +456,7 @@ TileMesh buildTile(const World& world, int tx, int tz, Detail detail) {
         addBuilding(site, t);
         addNature(site, t);
         addYard(site, t);
+        addLandmark(site, t);
     }
     return out;
 }

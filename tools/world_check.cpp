@@ -1,3 +1,4 @@
+#include "world/landmarks.hpp"
 #include "world/world.hpp"
 
 #include <chrono>
@@ -72,7 +73,7 @@ int main(int argc, char** argv) {
     for (int j = 0; j < w.tilesAcross(); ++j)
         for (int i = 0; i < w.tilesAcross(); ++i)
             for (auto& t : w.things(i, j)) {
-                if (t.kind < ThingKind::Shed)
+                if (t.kind < ThingKind::Shed || t.kind == ThingKind::Landmark)
                     continue;
                 ++yard;
                 for (float x : {-t.w, 0.f, t.w})
@@ -83,6 +84,31 @@ int main(int argc, char** argv) {
             }
     printf("%d things in the yards, corners of them in a road: %d\n", yard, inRoad);
     bad += inRoad > 0 || yard < 5000;
+    // Every landmark found ground near its place, and nothing solid of it blocks a road
+    int marks = 0, block = 0;
+    std::vector<Solid> solid;
+    for (int j = 0; j < w.tilesAcross(); ++j)
+        for (int i = 0; i < w.tilesAcross(); ++i)
+            for (auto& t : w.things(i, j))
+                if (t.kind == ThingKind::Landmark) {
+                    ++marks;
+                    const Landmark& m = landmarks()[t.seed];
+                    const float off = std::hypot(t.o.x - m.x, t.o.z - m.z);
+                    if (off > 160) {
+                        printf("  landmark %u stands %.0f m from its place\n", t.seed, double(off));
+                        ++block;
+                    }
+                    w.solids(t.o, 40, solid);
+                    for (const Solid& s : solid)
+                        if (len(s.o - t.o) < 28 && s.w > 1)
+                            for (float a : {-1.f, 1.f})
+                                for (float c : {-1.f, 1.f}) {
+                                    const V3 p = s.o + s.x * (a * s.w) + s.z * (c * s.d);
+                                    block += w.ground(p.x, p.z).road ? 1 : 0;
+                                }
+                }
+    printf("%d of %zu landmarks stand, %d in the way\n", marks, landmarks().size(), block);
+    bad += marks != int(landmarks().size()) || block > 0;
     printf("road points under deep water: %d\n", blocked);
     bad += blocked > 0;
     int lost = 0;

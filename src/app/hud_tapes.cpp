@@ -36,7 +36,10 @@ void Hud::tapes(const Game& g, float dt) {
     if (lit > .02f) {
         constexpr int N = 12;
         const float x = 44 * k, y = 122 * k;
-        shade(x + 120 * k, y + 4 * k, 260 * k, 46 * k, .62f * lit);
+        if (const float day = g.sky.day(); day > .5f)
+            fall(0, 230 * k, .50f * lit * day);
+        else
+            shade(x + 120 * k, y + 4 * k, 260 * k, 46 * k, .62f * lit);
         cassette(x + 17 * k, y - 4 * k, 34 * k, reel, ink::Rose, lit);
         for (int i = 0; i < N; ++i) { // it never holds quite still, like any needle
             const float level = all.signal * (1 + .10f * std::sin(reel * 5.1f + float(i))) * float(N);

@@ -72,7 +72,8 @@ enum class ThingKind : uint8_t {
     Tank,
     Fence,
     Pitch,
-    Mango
+    Mango,
+    Landmark // `seed` says which, see landmarks.hpp
 };
 struct Thing {
     V3 o;

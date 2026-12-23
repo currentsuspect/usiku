@@ -71,9 +71,7 @@ int main() {
         float far = 0, sunk = 0, fast = 0;
         size_t knocks = 0;
         int touched = 0;
-        std::vector<V3> before;
-        for (auto& t : l.items)
-            before.push_back(t.pos);
+        const auto before = l.items;
         for (int run = 0; run < 6; ++run) {
             const int from = 50 + run * 14;
             for (float s = 0; s < 1.6f; s += dt) { // not driven, moved: this is about the things, not the car
@@ -99,8 +97,13 @@ int main() {
             const auto& t = l.items[i];
             awake += t.awake;
             sunk = std::max(sunk, w.height(t.pos.x, t.pos.z) - t.pos.y);
-            if (i < before.size() && len(t.pos - before[i]) > .3f)
-                ++touched, far = std::max(far, len(t.pos - before[i]));
+            // A burst crate leaves the list and everything after it moves up, so a thing is known by its look
+            float from = 1e9f;
+            for (const auto& b : before)
+                if (b.tile == t.tile && b.look == t.look)
+                    from = std::min(from, len(t.pos - b.pos));
+            if (from > .3f && from < 1e8f)
+                ++touched, far = std::max(far, from);
             if (!std::isfinite(t.pos.x + t.q.w))
                 need(false, "something went nowhere", 0);
         }

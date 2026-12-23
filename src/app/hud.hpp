@@ -40,6 +40,7 @@ public:
     void line(V3 a, V3 b, float width, const Ink& i);
     void ribbon(V3 a, V3 b, float width, const Ink& i, float fromAlpha = 1, float toAlpha = 1);
     void shade(float x, float y, float halfWidth, float halfHeight, float dark);
+    void fall(float from, float to, float dark);
     void disc(V3 at, float r, const Ink& i);
     void slab(float x, float y, float w, float h, const Ink& i); // a leaning box, the shape everything here is cut from
     /// The roads inside a rectangle of world, for the race page. `route` is drawn on top.

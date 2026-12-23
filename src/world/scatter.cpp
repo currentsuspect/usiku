@@ -1,3 +1,4 @@
+#include "world/landmarks.hpp"
 #include "world/world.hpp"
 // What stands where. Buildings line the streets and face them; everything else follows the land it is in.
 // Placement keeps a coarse grid of what is taken, so nothing stands inside anything else or on a road.
@@ -129,7 +130,51 @@ struct Scatter {
             at += ok ? 2 * hw + (old ? .3f : .6f + 1.6f * r()) : 3;
         }
     }
+    /// The landmarks come first and get the best ground: as near as possible to where they belong, facing the road.
+    void marks() {
+        for (size_t n = 0; n < landmarks().size(); ++n) {
+            const Landmark& m = landmarks()[n];
+            const Spot road = w.nearest(m.x, m.z, 400);
+            auto named = [&](V3 p) {
+                w.tiles[size_t(w.tileOf(p.z) * w.tilesAcross() + w.tileOf(p.x))].back().seed = unsigned(n);
+            };
+            if (m.mark == Mark::Gate) { // stands across the road itself, where the road is straightest
+                const Road& R = w.roads[size_t(road.road)];
+                int best = road.i;
+                for (int i = std::max(20, road.i - 60); i < std::min(int(R.p.size()) - 20, road.i + 60); ++i)
+                    if (std::fabs(R.at(i).curve) < std::fabs(R.at(best).curve))
+                        best = i;
+                const RoadPoint& p = R.at(best);
+                Thing t;
+                t.o = p.p;
+                t.face = std::atan2(p.dir.x, p.dir.z);
+                t.w = R.half + 3.2f;
+                t.d = m.d;
+                t.h = m.h;
+                t.kind = ThingKind::Landmark;
+                const V3 z{std::sin(t.face), 0, std::cos(t.face)}, x{z.z, 0, -z.x};
+                for (float s : {-1.f, 1.f})
+                    cells(t.o + x * (s * t.w), x, z, 2.4f, 2.4f, true);
+                w.tiles[size_t(w.tileOf(t.o.z) * w.tilesAcross() + w.tileOf(t.o.x))].push_back(t);
+                named(t.o);
+                continue;
+            }
+            bool stands = false;
+            for (float far = 0; far < 260 && !stands; far += 5)
+                for (int a = 0; a < 20 && !stands; ++a) {
+                    const V3 o{m.x + far * std::cos(.314159f * float(a)), 0, m.z + far * std::sin(.314159f * float(a))};
+                    const Spot by = w.nearest(o.x, o.z, 90);
+                    if (by.road < 0)
+                        continue;
+                    const V3 d = w.at(by).p - o;
+                    stands = put(ThingKind::Landmark, o, std::atan2(d.x, d.z), m.w, m.d, m.h, m.away);
+                    if (stands)
+                        named(o);
+                }
+        }
+    }
     void run() {
+        marks();
         for (auto& R : w.roads)
             if (R.kind == RoadKind::Avenue) {
                 street(R, 1);

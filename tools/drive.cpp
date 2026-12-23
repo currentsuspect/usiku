@@ -123,15 +123,15 @@ void feel() {
                 b = r.t;
         }
         const float v = r.c.speed();
-        const V3 p = r.c.pos;
-        Run z = r;
-        z.t = 0;
+        Run z; // from the line again: after fourteen seconds nobody has steered and the road has long turned away
+        while (z.c.speed() < 29)
+            z.tick({.gas = true});
         while (z.c.speed() > 27.78f)
             z.tick({.brake = true});
+        expect(W.ground(z.c.pos.x, z.c.pos.z).road, "braking is measured on the road");
         const V3 p1 = z.c.pos;
         while (z.c.speed() > 0.5f)
             z.tick({.brake = true});
-        (void)p;
         (void)s;
         printf("0-100 in %.1f s, 0-200 in %.1f s, %.0f km/h after 14 s, 100-0 in %.0f m\n", a, b, v * 3.6f,
                len(z.c.pos - p1));
