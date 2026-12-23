@@ -9,14 +9,17 @@
 #include <vector>
 /// Every short sound alone: it must be heard, stay under full scale and end.
 bool shorts(std::vector<float>& out) {
-    static const char* const names[] = {"step hard",  "step soft", "swing",  "grunt",  "pistol", "shotgun", "dry",
-                                        "reload",     "shell",     "zip",    "door",   "pickup", "cash",    "done",
-                                        "failed",     "move",      "accept", "splash", "pass",   "thunder", "static",
-                                        "step grass", "step sand", "latch",  "seat",   "keys",   "cassette"};
+    static const char* const names[] = {"step hard", "step soft", "swing",    "grunt",      "pistol",    "shotgun",
+                                        "dry",       "reload",    "shell",    "zip",        "door",      "pickup",
+                                        "cash",      "done",      "failed",   "move",       "accept",    "splash",
+                                        "pass",      "thunder",   "static",   "step grass", "step sand", "latch",
+                                        "seat",      "keys",      "cassette", "tick",       "handbrake"};
     static_assert(std::size(names) == size_t(Sfx::Count));
     bool ok = true;
     for (int k = 0; k < int(Sfx::Count); ++k) {
         Foley f(48000);
+        std::vector<float> hush(48000, 0.f);
+        f.render(hush.data(), 24000, 1); // the volume comes up from nothing: a tick would be over before it had
         f.play(Sfx(k));
         std::vector<float> b(size_t(48000 * 2 * (Sfx(k) == Sfx::Thunder ? 14 : 4)), 0.f);
         for (size_t i = 0; i < b.size(); i += 480)

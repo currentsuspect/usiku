@@ -578,3 +578,73 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     }
     return s;
 }
+Heed heed(float face, V3 to, bool walking) {
+    const float gap = len(to), off = std::remainder(std::atan2(-to.x, -to.z) - face, 6.2831853f),
+                aside = std::fabs(off);
+    if (walking) { // a look on the way past
+        const float seen = smooth(24, 13, gap) * smooth(2.1f, 1.2f, aside);
+        return {face, std::clamp(off, -1.f, 1.f) * seen};
+    }
+    const float seen = smooth(3.05f, 2.2f, aside), head = off * smooth(34, 24, gap) * seen,
+                body = off * smooth(26, 13, gap) * seen;
+    return {face + body, std::clamp(head - body, -.95f, .95f)};
+}
+Stance idly(float seed, Idle how, float T, const Body& b, float joy, float fear, float wave) {
+    Stance s = stanceOf(b, T, 0, 0);
+    const int habit = int(seed * 5) % kHabits;
+    if (how == Idle::Sits) {
+        s.pelvis = {0, .50f, .02f};
+        s.chest = {0, 1.00f, .02f + .02f * std::sin(T * .6f)};
+        s.head = s.chest + V3{0, .19f, -.03f};
+        for (int i = 0; i < 2; ++i) {
+            const float e = i ? 1.f : -1.f;
+            s.foot[i] = {e * .13f, kAnkle, -.44f - .05f * float(i)};
+            s.toe[i] = 0;
+            s.hand[i] = {e * .14f, .62f, -.30f};
+        }
+    } else if (how == Idle::Stands) {
+        if (habit == 0) { // on the phone
+            s.hand[1] = {.125f, 1.49f, -.100f};
+            s.elbows = .45f, s.fore = 1.0f; // the elbow in front, not out to the side
+            s.roll = -.14f;
+        } else if (habit == 1) { // telling a story
+            s.hand[0] = {-.22f + .08f * std::sin(T * 2.1f), 1.14f + .09f * std::sin(T * 2.9f), -.30f};
+            s.hand[1] = {.24f + .06f * std::sin(T * 1.7f + 1), 1.10f + .10f * std::sin(T * 2.3f + 2), -.28f};
+        } else if (habit == 2) { // arms folded
+            s.hand[0] = {.055f, 1.13f, -.185f};
+            s.hand[1] = {-.045f, 1.19f, -.215f};
+        } else if (habit == 3) { // reading something on it, thumb going, and looking up now and then
+            const float up = smooth(.86f, .92f, std::sin(T * .31f));
+            s.hand[1] = {.07f, 1.13f + .006f * std::sin(T * 7) * (1 - up), -.30f};
+            s.nod = mix(.42f, s.nod, up);
+        } else if (habit == 4) { // waiting for somebody: hands on the hips, from one leg to the other
+            const float w = .045f * std::tanh(2.5f * std::sin(T * .23f));
+            s.pelvis.x += w, s.chest.x += w * .55f, s.head.x += w * .5f;
+            for (int i = 0; i < 2; ++i)
+                s.hand[i] = {(i ? 1.f : -1.f) * .185f + w, 1.02f, .02f};
+            s.elbows = .95f;
+        }
+    }
+    if (wave > 0) { // up over the head and from side to side, all from the elbow
+        s.hand[1] = mix(s.hand[1], V3{.30f + .13f * std::sin(T * 8.5f), 1.80f, -.10f}, wave);
+        s.fist *= 1 - wave;
+    }
+    if (joy > 0)
+        for (int i = 0; i < 2; ++i)
+            s.hand[i] = mix(s.hand[i],
+                            V3{(i ? 1.f : -1.f) * (.30f + .08f * std::sin(T * 11 + float(i) * 2)), 1.95f, -.06f}, joy);
+    if (fear > 0) { // down, with both arms over the head
+        Stance q = s;
+        q.pelvis = {0, .42f, .10f};
+        q.chest = {0, .84f, -.14f};
+        q.head = {0, .96f, -.28f};
+        q.nod = .7f;
+        q.foot[0] = {-.13f, kAnkle, -.16f};
+        q.foot[1] = {.13f, kAnkle, .14f};
+        q.toe[1] = .9f;
+        q.hand[0] = {-.07f, 1.08f, -.22f};
+        q.hand[1] = {.07f, 1.10f, -.20f};
+        s = mix(s, q, fear);
+    }
+    return s;
+}

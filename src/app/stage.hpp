@@ -425,6 +425,18 @@ inline void frame(const Game& g, const std::string& what, View& v, float aspect)
                  eye = stall + in * 4.6f + q.dir * 6.5f + V3{0, .9f, 0};
         v = View(eye, stall + V3{0, .5f, 0} - eye, {0, 1, 0}, .85f, aspect, .1f, 5200);
     }
+    if (int n = 0; sscanf(what.c_str(), "ride:%d", &n) > 0) { // ride:<kind>: whoever of them leans furthest just now
+        const Mover* most = nullptr;
+        for (const Mover& m : g.traffic.all)
+            if (int(m.ride) == n && len(m.pos - g.at()) < 330 &&
+                (!most ||
+                 std::fabs(m.lean) + .6f * float(m.blink != 0) > std::fabs(most->lean) + .6f * float(most->blink != 0)))
+                most = &m;
+        if (most) {
+            const V3 eye = most->pos - most->fwd * 7.5f + norm(cross(most->fwd, {0, 1, 0})) * 2.2f + V3{0, 2.1f, 0};
+            v = View(eye, most->pos + V3{0, .9f, 0} - eye, {0, 1, 0}, .72f, aspect, .1f, 5200);
+        }
+    }
     if (what.rfind("door", 0) == 0) {
         const V3 eye = g.car.pos + g.car.right() * 4.2f - g.car.fwd() * 3.4f + V3{0, 1.1f, 0};
         v = View(eye, g.car.pos + g.car.right() * .7f + V3{0, .25f, 0} - eye, {0, 1, 0}, .72f, aspect, .1f, 5200);

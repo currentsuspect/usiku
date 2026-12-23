@@ -38,3 +38,14 @@ inline V3 swung(V3 v, float a) {
 }
 /// The middle joint of a limb: from `a` to `b` with bones `la` and `lb`, bending towards `pole`. Moves `b` into reach.
 V3 bend(V3 a, V3& b, float la, float lb, V3 pole);
+/// Somebody with nothing to do but be here: standing about, going home, sitting outside a shop. What they do with
+/// themselves follows from `seed`. `joy`, `fear`, `wave`: 0..1, arms in the air, down on the ground, and a hand up.
+enum class Idle : uint8_t { Stands, Goes, Sits };
+constexpr int kHabits = 6;
+Stance idly(float seed, Idle how, float time, const Body& b, float joy, float fear, float wave);
+/// How somebody standing at `face` takes notice of what is `to` from them: the head goes first, the body comes after it
+/// if it is worth it, and whoever has their back to it has not seen it.
+struct Heed {
+    float face, gaze; // gaze: on top of the face, + to their left
+};
+Heed heed(float face, V3 to, bool walking);

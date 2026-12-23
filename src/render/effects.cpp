@@ -18,6 +18,10 @@ void Effects::dust(V3 at, V3 dir, int n, float tint, float size) {
         puffs[(nextPuff + puffs.size() - 1) % puffs.size()].grow = .22f; // a boot's worth, not a tyre's
     }
 }
+void Effects::breath(V3 at, V3 vel, float tint, float size, float thick) {
+    puff(at, vel + V3{(rnd() - .5f) * .3f, .15f * rnd(), (rnd() - .5f) * .3f}, .8f + .6f * rnd(), size, thick, tint);
+    puffs[(nextPuff + puffs.size() - 1) % puffs.size()].grow = .30f;
+}
 void Effects::chips(V3 at, V3 dir, int n) {
     for (int i = 0; i < n; ++i) {
         sparks[nextSpark] = {at, dir * (-2.5f * rnd()) + V3{(rnd() - .5f) * 5, 1 + 3 * rnd(), (rnd() - .5f) * 5}, 0};

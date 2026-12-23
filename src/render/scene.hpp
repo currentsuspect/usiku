@@ -19,6 +19,11 @@ struct Beacon {             // a light the game puts in the world: race gates, r
     float size = 3;
     float tall = 0; // the place to go: a ring on the ground and a column of light this strong over it, 0 for neither
 };
+struct Fittings { // where a car's lights and exhaust are: across, up from its middle, and out towards that end
+    V3 head, tail, pipe;
+    int pipes;
+};
+const Fittings& fittings(Model m);
 constexpr float kPolice = -99;
 /// One moment of the game, ready to be drawn.
 struct Moment {

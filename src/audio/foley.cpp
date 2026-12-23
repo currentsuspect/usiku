@@ -103,6 +103,17 @@ const Recipe& recipe(Sfx s) {
                              {Rumble, .36f, 1.1f, 520, 240, .7f, .001f, .016f},
                              {Air, .361f, .5f, 3200, 2800, 2.5f, .0005f, .006f},
                              {Tone, .75f, .016f, 118, 131, 1, .16f, .16f}}});
+        set(Sfx::Tick, {{{Tone, 0, .10f, 5260, 5180, 1, .0003f, .006f},
+                         {Tone, .0002f, .05f, 3310, 3290, 1, .0003f, .010f},
+                         {Air, 0, .22f, 4300, 3900, 4, .0003f, .003f}}});
+        // A pawl over the teeth of its ratchet, slower as the cable takes the strain
+        set(Sfx::Handbrake, {{{Air, 0, .55f, 1900, 1800, 3, .0006f, .006f},
+                              {Air, .038f, .62f, 1980, 1850, 3, .0006f, .006f},
+                              {Air, .080f, .70f, 2060, 1900, 3, .0006f, .006f},
+                              {Air, .128f, .78f, 2150, 1950, 3, .0006f, .007f},
+                              {Air, .186f, .90f, 2240, 2000, 3, .0006f, .008f},
+                              {Rumble, .186f, .9f, 420, 210, .7f, .001f, .018f},
+                              {Tone, .150f, .012f, 196, 214, 1, .040f, .030f}}});
         // A crate: the boards take the strain, something shifts inside, and it is off the ground
         set(Sfx::Pickup, {{{Rumble, 0, 1.5f, 260, 130, .7f, .004f, .040f},
                            {Tone, .002f, .10f, 243, 236, 1, .002f, .030f},
@@ -155,8 +166,9 @@ const Recipe& recipe(Sfx s) {
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
-const float kLoud[] = {1.9f,  1.6f, 4.00f, 6.24f, 2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f, 2.58f, 1.70f, 1.40f,
-                       1.57f, 5.0f, 7.5f,  3.75f, 3.0f,  1.00f, 2.40f,  1.6f,  1.0f,  1.1f,  1.5f,  1.6f,  1.6f};
+const float kLoud[] = {1.9f,  1.6f,  4.00f, 6.24f, 0.60f, 0.45f, 8.50f, 4.83f, 3.00f, 5.20f,
+                       0.84f, 2.58f, 1.70f, 1.40f, 1.57f, 5.0f,  7.5f,  3.75f, 3.0f,  1.00f,
+                       2.40f, 1.6f,  1.0f,  1.1f,  1.5f,  1.6f,  1.6f,  1.0f,  1.0f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {
