@@ -252,9 +252,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
         const float front = (squeal[0].bp(nz) + 0.6f * squeal[1].bp(nz)) * a * 1.25f + nz * a * 0.012f,
                     rear = (squeal[2].bp(nz) + 0.6f * squeal[3].bp(nz)) * b * 1.45f + nz * b * 0.016f;
         const float s01 = clamp01(sp / 60), ro = rough(tRough);
-        const float roadA = 0.80f * std::sqrt(s01) * (1 - 0.4f * in), rL = roadLr[0].lp(n3()) * roadA,
+        const float roadA = 0.52f * std::sqrt(s01) * (1 - 0.4f * in), rL = roadLr[0].lp(n3()) * roadA,
                     rR = roadLr[1].lp(n5()) * roadA,
-                    airA = (0.20f * s01 + 0.80f * s01 * s01) * (1 - 0.35f * in) * (1 + 0.25f * gust),
+                    airA = (0.14f * s01 + 0.62f * s01 * s01) * (1 - 0.35f * in) * (1 + 0.25f * gust),
                     aL = airLr[0].bp(n2()) * airA, aR = airLr[1].bp(n6()) * airA;
         const float dirt =
             ro > 0.01f ? (grav.bp(n1()) * (0.35f + 0.8f * std::max(0.f, n4() - 0.55f) * 2) + rumble.lp(n3()) * 2.2f) *
@@ -369,7 +369,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
             kick += dt;
             sizz *= 1 - dt * 40;
             sg += std::sin(2 * kPi * 70 * kick) * std::exp(-kick * 22) + n5() * sizz * 0.25f;
-            const float rad = radio.bp(sg) * vi * 0.075f;
+            const float rad = radio.bp(sg) * vi * 0.13f;
             nL += rad * 0.9f;
             nR += rad * 0.6f;
         }
@@ -378,9 +378,14 @@ void CarSound::render(Hear& h, float* out, int frames) {
         const float bite = scr(tScr), grind = bite > 0.01f ? (metal.bp(n1()) * 1.3f + metal2.bp(n2())) * bite *
                                                                  (0.7f + 0.3f * n4()) * 0.8f
                                                            : 0;
+        // Foot down it speaks up, rolling along it hums; and an ear gets used to what goes on and on, so that the
+        // street comes back through it
+        const float effort = ld * (0.45f + 0.55f * v01);
+        used += (effort - used) * dt * (effort > used ? 0.40f : 0.9f);
         const float mid = (eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
                            clunk + pop * 0.62f) *
-                          lives,
+                          lives * (0.36f + 0.42f * effort + 0.42f * (1 - ld) * smooth(2500, 4400, e)) *
+                          (1 - 0.34f * used),
                     tyre = drive(front + rear) * 0.42f, pan = side(tSide) * 0.45f;
         const float loud = mid * 0.55f + tyre * 0.6f + crackL * 0.5f;
         wall[0].put(loud);
@@ -425,10 +430,10 @@ void CarSound::render(Hear& h, float* out, int frames) {
         }
         const float g = vol(tVol) * 0.46f, wide = 0.20f + 0.10f * vi;
         out[f * 2] = drive((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL +
-                            hL * wide + nL * still * 2.6f + oL + sirL) *
+                            hL * wide + nL * still * 3.6f + oL + sirL) *
                            g);
         out[f * 2 + 1] = drive((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f +
-                                wR + hR * wide + nR * still * 2.6f + oR + sirR) *
+                                wR + hR * wide + nR * still * 3.6f + oR + sirR) *
                                g);
     }
 }

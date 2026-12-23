@@ -23,6 +23,13 @@ inline void set(Game& g, const std::string& what) {
         g.car.vel = g.car.fwd() * 26;
         return;
     }
+    if (what.rfind("turn:", 0) == 0) { // out on the salt, where there is room
+        g.me.cars.push_back({.model = Model::Kifaru});
+        g.take(g.me.cars.size() - 1);
+        g.car.place(g.world, {-4700, 0, 1600}, {0, 0, -1});
+        g.car.vel = g.car.fwd() * (float(atoi(what.c_str() + 5)) / 3.6f);
+        return;
+    }
     if (what == "smoke") { // well sideways, wheels spinning
         const RoadPoint& at = g.world.roads[0].at(300);
         g.car.place(g.world, at.p, norm(at.dir + at.right * .8f));

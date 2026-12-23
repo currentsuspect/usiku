@@ -40,7 +40,7 @@ struct Car {
     V3 pos, vel, om;
     Quat q;
     Wheel w[4]; // front left, front right, rear left, rear right
-    float rpm = 900, boost = 0, load = 0, steer = 0, clutchHold = 0, limiter = 0;
+    float rpm = 900, boost = 0, load = 0, steer = 0, clutchHold = 0, wound = 0, limiter = 0;
     int gear = 1;
     float shifting = 0;
     Spot here;                  // the nearest bit of road
@@ -85,7 +85,7 @@ struct Keys {
 };
 /// Turns on/off keys into the hands and feet of a decent driver.
 struct Hands {
-    float steer = 0, wheel = 0, arms = 0, gas = 0, brk = 0, hand = 0, aid = 0;
+    float steer = 0, wheel = 0, arms = 0, held = 0, lazy = 0, gas = 0, brk = 0, hand = 0, aid = 0;
     bool automatic = true;
     int gear = 1;
     float wait = 0;

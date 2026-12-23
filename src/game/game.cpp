@@ -246,6 +246,8 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     if (past && finish.since > 5) { // each goes home once nobody is looking
         for (size_t i = past->rivals.size(); i-- > 0;) {
             const V3 d = past->rivals[i]->car.pos - at();
+            if (finish.since > 15) // even with one going home your way
+                past->rivals[i]->driver.push = std::min(past->rivals[i]->driver.push, .45f);
             if (len(d) > 130 || (len(d) > 40 && dot(d, facing()) < 0) || (finish.since > 25 && len(d) > 70)) {
                 past->rivals.erase(past->rivals.begin() + long(i));
                 past->all.erase(past->all.begin() + long(i) + 1);

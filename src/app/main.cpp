@@ -408,7 +408,9 @@ int main(int argc, char** argv) {
         t += dt;
         shown += real;
         if (o.demo && game.mode != Game::Mode::Menu)
-            keys = robot(demoRoute, game.car, dt);
+            keys = game.race && game.race->stage == Race::Stage::Grid ? Keys{} : robot(demoRoute, game.car, dt);
+        if (o.scene && !strncmp(o.scene, "turn:", 5)) // turn:<km/h>: one long bend, for looking at the camera
+            keys = {.gas = game.car.speed() * 3.6f < float(atoi(o.scene + 5)), .right = t > .5f};
         Atlas::Push push;
         if (atlas.showing())
             push = {float(keys.right) - float(keys.left), float(keys.brake) - float(keys.gas),
@@ -416,9 +418,17 @@ int main(int argc, char** argv) {
         if (menu.page != Menu::Page::None || atlas.showing())
             keys = {};
         const bool afoot = game.foot.out() && menu.page == Menu::Page::None && !atlas.showing();
-        if (!offline && mouseHeld != afoot) { // a mouse looks about and hits, when there is one
-            mouseHeld = afoot;
-            SDL_SetWindowRelativeMouseMode(win, afoot);
+        const bool about = menu.page == Menu::Page::None && !atlas.showing();
+        if (!offline && mouseHeld != about) { // a mouse looks about, and hits when on foot, when there is one
+            mouseHeld = about;
+            SDL_SetWindowRelativeMouseMode(win, about);
+        }
+        V3 glance{}; // at the wheel the same mouse only looks about; so do J and L
+        if (!afoot) {
+            glance = {walk.dx, walk.dy, 0};
+            walk.dx = walk.dy = 0, walk.strike = walk.kick = false;
+            if (about && !offline)
+                glance.x += (float(k[SDL_SCANCODE_L]) - float(k[SDL_SCANCODE_J])) * 2.4f * dt;
         }
         walk.ahead = walk.back = walk.left = walk.right = walk.run = walk.guard = false;
         walk.turn = walk.tilt = 0;
@@ -516,6 +526,7 @@ int main(int argc, char** argv) {
             now.view = Camera::round(*world, me, 2.5f + (3.6f - game.race->countdown) * .5f, 5.6f, 1.1f, 0, aspect);
         else {
             camera.behind = o.behind || k[SDL_SCANCODE_B];
+            camera.look(glance.x, glance.y, game.car.speed(), dt);
             now.view = camera.chase(*world, me, dt, t, aspect);
             now.rush = Camera::rush(game.car.speed()) * (game.foot.out() ? 0 : 1);
         }
@@ -568,8 +579,9 @@ int main(int argc, char** argv) {
             listen(speaker->hear, game, now.hideOwnCar,
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
             listen(speaker->woods, game, now.view.eye, now.view.right, now.hideOwnCar);
+            listen(speaker->streets, game, now.view.eye, now.view.right, now.hideOwnCar);
             if (still || game.mode == Game::Mode::Menu)
-                speaker->woods.deep = 0;
+                speaker->woods.deep = 0, speaker->streets.busy = 0;
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
             if (b != bangs)
                 scene.effects.bang();
