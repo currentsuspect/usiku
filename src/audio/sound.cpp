@@ -2,6 +2,7 @@
 
 #include "sim/car.hpp"
 using namespace asnd;
+constexpr float kCar = .70f; // the car against the world around it, and the music in it
 void Hear::from(const Car& c, float foot) {
     auto set = [](std::atomic<float>& a, float v) { a.store(v, std::memory_order_relaxed); };
     set(rpm, c.rpm);
@@ -73,6 +74,7 @@ CarSound::CarSound(float rate) : R(rate) {
     wl.time(0.06f, R);
     wr.time(0.06f, R);
     vil.time(0.6f, R);
+    own.time(0.5f, R);
     scr.time(0.02f, R);
     calm.time(0.5f, R);
     oth.time(0.03f, R);
@@ -112,7 +114,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tRain = get(h.rain), tDark = get(h.dark), tWood = get(h.wood), tScr = get(h.scrape),
                 tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
                 tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
-                tSirRush = get(h.sirenRush);
+                tSirRush = get(h.sirenRush), tOwn = get(h.music);
     // Lifting off with the turbo spinning lets the pressure out.
     if (wasThr > 0.5f && tThr < 0.35f && boost.y > 0.42f && blowAge > 0.25f) {
         blowAge = 0;
@@ -369,7 +371,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
             kick += dt;
             sizz *= 1 - dt * 40;
             sg += std::sin(2 * kPi * 70 * kick) * std::exp(-kick * 22) + n5() * sizz * 0.25f;
-            const float rad = radio.bp(sg) * vi * 0.13f;
+            const float rad = radio.bp(sg) * vi * 0.13f * (1 - own(tOwn));
             nL += rad * 0.9f;
             nR += rad * 0.6f;
         }
@@ -429,11 +431,14 @@ void CarSound::render(Hear& h, float* out, int frames) {
             sirR = s * (1 + 0.6f * spn);
         }
         const float g = vol(tVol) * 0.46f, wide = 0.20f + 0.10f * vi;
-        out[f * 2] = drive((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL +
-                            hL * wide + nL * still * 3.6f + oL + sirL) *
-                           g);
-        out[f * 2 + 1] = drive((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f +
-                                wR + hR * wide + nR * still * 3.6f + oR + sirR) *
-                               g);
+        out[f * 2] = drive(
+            ((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL + hL * wide) * kCar +
+             nL * still * 3.6f + oL + sirL) *
+            g);
+        out[f * 2 + 1] = drive(
+            ((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f + wR + hR * wide) *
+                 kCar +
+             nR * still * 3.6f + oR + sirR) *
+            g);
     }
 }

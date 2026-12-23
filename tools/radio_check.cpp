@@ -1,5 +1,6 @@
 // The car radio without a radio: what the other side may say, finding a song, and what is heard from where.
 #include "audio/cabin.hpp"
+#include "audio/sound.hpp"
 #include "game/songs.hpp"
 
 #include <cmath>
@@ -135,7 +136,82 @@ void places() {
     }
     check(jump < .02f, "holding it never clicks", double(jump));
     check(c.deck.played() < 480 * 52, "held music waits", double(c.deck.played()) / 480);
-    check(ceiling(.79f) == .79f && ceiling(40) <= 1 && ceiling(-40) >= -1, "all together stays under full scale");
+}
+/// How loud six seconds of the car and the road are in dB, all of it and only what a small loudspeaker plays.
+struct Road {
+    double all, shop;
+};
+Road road(float rpm, float load, float speed, float town, float music, bool running = true) {
+    CarSound s(kRate);
+    Hear h;
+    h.dark = 0, h.village = town, h.music = music, h.running = running ? 1.f : 0.f;
+    h.rpm = rpm, h.load = load, h.throttle = load, h.speed = speed;
+    asnd::Svf band;
+    band.set(950, 1.5f, kRate);
+    std::vector<float> b(960);
+    double e = 0, m = 0;
+    for (int k = 0; k < 800; ++k) {
+        s.render(h, b.data(), 480);
+        for (size_t i = 0; i < 480 && k >= 200; ++i) {
+            const double x = b[i * 2], y = band.bp(b[i * 2]);
+            e += x * x, m += y * y;
+        }
+    }
+    return {10 * std::log10(e / 288000 + 1e-12), 10 * std::log10(m / 288000 + 1e-12)};
+}
+/// A song as the player hands it over, evened out, with the knob where it is when nobody has touched it.
+double song(float at, float far) {
+    Cabin c(kRate);
+    c.volume = turned(at), c.inside = far > 0 ? 0.f : 1.f, c.far = far;
+    asnd::Noise n{7};
+    float low = 0;
+    std::vector<float> in(960), out(960);
+    double had = 0, e = 0;
+    for (int k = 0; k < 500; ++k) {
+        for (size_t i = 0; i < 480; ++i)
+            low += .12f * (n() - low), in[i * 2] = in[i * 2 + 1] = low * .97f, had += double(in[i * 2] * in[i * 2]);
+        c.deck.put(in.data(), 480);
+        std::fill(out.begin(), out.end(), 0.f);
+        c.render(out.data(), 480);
+        for (size_t i = 0; i < 480 && k >= 100; ++i)
+            e += double(out[i * 2] * out[i * 2]);
+    }
+    // Real songs come out of evened() at about -16 dB
+    return 10 * std::log10(e / 192000) - 10 * std::log10(had / 240000) - 16;
+}
+void balance() {
+    const double seat = song(.7f, 0), by = song(.7f, 2), cruise = road(3200, .35f, 27.8f, .8f, 1).all,
+                 flat = road(5800, 1, 27.8f, .8f, 1).all;
+    check(seat - cruise > 8, "at a hundred you listen to the song, not to the car", seat, cruise);
+    check(seat - flat > 3, "and foot down it is still in front", seat, flat);
+    check(seat - flat < 12, "but the car is there", seat - flat);
+    check(seat - by > 9, "a shut door still keeps most of it in", seat, by);
+    const double shop = road(900, 0, 0, 1, 0, false).shop, own = road(900, 0, 0, 1, 1, false).shop,
+                 none = road(900, 0, 0, 0, 0, false).shop;
+    check(shop - none > 3, "a shop has its radio on", shop, none);
+    // The wind blows differently each time, by less than a dB
+    check(shop - own > 10 && own - none < 1, "and you do not hear it over your own", own, none);
+}
+void limit() {
+    Limiter l;
+    std::vector<float> b(48000 * 2 * 2);
+    for (size_t i = 0; i < b.size() / 2; ++i) // half a second each: soft, twice too loud, soft
+        b[i * 2] = b[i * 2 + 1] = (i / 24000 == 1 ? 2.f : .5f) * std::sin(float(i) * .0288f);
+    const std::vector<float> was = b;
+    for (size_t at = 0; at < b.size() / 2; at += 480)
+        l.render(b.data() + at * 2, 480);
+    float peak = 0, bent = 0, changed = 0;
+    for (size_t i = Limiter::kAhead; i < b.size() / 2; ++i) {
+        const float x = was[(i - Limiter::kAhead) * 2], y = b[i * 2];
+        peak = std::max(peak, std::fabs(y));
+        if (i < 23900)
+            changed = std::max(changed, std::fabs(y - x));
+        if (i > 30000 && i < 47000) // turned down as a whole, not flattened on top
+            bent = std::max(bent, std::fabs(y - x * Limiter::kTop / 2));
+    }
+    check(peak < .93f, "all together stays under full scale", double(peak));
+    check(changed < 1e-5f, "what fits is left alone", double(changed));
+    check(bent < .03f, "too loud is turned down, not bent", double(bent));
 }
 void deck() { // two threads, half a minute of music, cut now and then: always in order, never a sample out of place
     Deck d;
@@ -179,6 +255,8 @@ int main() {
     words();
     folder();
     places();
+    balance();
+    limit();
     deck();
     puts(failed ? "the radio is broken" : "ok");
     return failed;

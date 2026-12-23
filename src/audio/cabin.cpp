@@ -1,5 +1,9 @@
 #include "audio/cabin.hpp"
 
+#include <algorithm>
+#include <numeric>
+#include <utility>
+
 int Deck::put(const float* s, int frames) {
     const unsigned w = in.load(std::memory_order_relaxed), r = out.load(std::memory_order_acquire);
     const int n = std::min(frames, int(kFrames - (w - r)));
@@ -63,7 +67,7 @@ void Cabin::render(float* out, int frames) {
                     wait = .04f + .16f * n.unit(), to = 500 + 2600 * n.unit();
                 drift += (to - drift) * 4 / R;
                 const float spit = crackle.unit() > .9994f ? 1.f : 0.f;
-                const float s = band.bp(n() * .55f + spit * 5) * .30f + tune(drift, R) * .022f;
+                const float s = band.bp(n() * .55f + spit * 5) * .14f + tune(drift, R) * .010f;
                 l += s * h, r += s * h;
             }
             if (o < .995f) { // outside: one thing in one place, and mostly the drum of the panels
@@ -78,4 +82,24 @@ void Cabin::render(float* out, int frames) {
         frames -= n_;
     }
     level.store(meter, std::memory_order_relaxed);
+}
+void Limiter::render(float* x, int frames) {
+    if (std::exchange(fresh, false))
+        want.fill(1), mean.fill(1);
+    for (int i = 0; i < frames; ++i, x += 2) {
+        const size_t n = size_t(at);
+        const float peak = std::max(std::fabs(x[0]), std::fabs(x[1]));
+        want[n] = peak > kTop ? kTop / peak : 1;
+        // The least that anything on its way needs, let go of slowly; then the mean of that over the same stretch,
+        // which arrives exactly when the loud moment does
+        const float least = *std::min_element(want.begin(), want.end());
+        held = std::min(least, held + (1 - held) * .00012f);
+        sum += held - mean[n];
+        mean[n] = held;
+        if (at = (at + 1) % kAhead; !at) // so that nothing adds up over an evening
+            sum = std::accumulate(mean.begin(), mean.end(), 0.f);
+        const float g = std::min(1.f, sum / kAhead);
+        for (size_t c = 0; c < 2; ++c)
+            x[c] = std::clamp(std::exchange(late[n * 2 + c], x[c]) * g, -1.f, 1.f);
+    }
 }

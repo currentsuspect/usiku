@@ -63,7 +63,8 @@ your own ghost on every route, new events, weather and rivals each night.
   better place. `--foot tape:kona` stands beside one, `held:kona` picks it up.
 - `Radio` plays songs from a folder, or from a program on the other side of a pipe (docs/RADIO.md). It unpacks them on a
   thread of its own into `Deck`, which the audio thread empties without waiting, and `Cabin` makes them sound like a car
-  radio from where you are. `player_check` runs all of it against a pretend program. `--page radio` and `--page air` show it.
+  radio from where you are. The song leads: at its usual setting it is louder than
+  the car flat out, and shop radios fall silent while yours is on (`radio_check` holds both). `player_check` runs all of it against a pretend program. `--page radio` and `--page air` show it.
 - Downtown, more than half of the land in view stands behind something. `Tiles::draw` asks the card about a few boxes
   round each piece (`cut` in pieces.hpp) and draws what is hidden only if that turns out to be wrong, in the same
   picture. Near land and the car are drawn once for depth alone, so that each point is coloured once. `PARTS=1` with
