@@ -58,8 +58,8 @@ CarSound::CarSound(float rate) : R(rate) {
     cicada[1].set(6100, 5, R);
     metal.set(2350, 3.5f, R);
     metal2.set(860, 5, R);
-    bangBody.set(1500, 0.7f, R);
-    bangSnap.set(700, 0.7f, R);
+    bangBody.set(2100, 0.6f, R);
+    bangSnap.set(420, 0.6f, R);
     hills.make(R, 0.113f, 2100, 0.55f);
     for (auto& d : wall)
         d.size(int(R * 0.03f));
@@ -85,7 +85,9 @@ CarSound::CarSound(float rate) : R(rate) {
 void CarSound::crack(Hear& h, float size) {
     Bang& b = bang[nextBang];
     nextBang = (nextBang + 1) % bang.size();
-    b = {0, size, 88 + 46 * n5.unit(), 0.5f + 0.5f * n5.unit(), n5() * 0.35f};
+    // big ones burn longer, so they are deeper; no two are alike
+    const float longer = 0.0016f + 0.0034f * size * (0.6f + 0.8f * n5.unit());
+    b = {0, size, longer, 0.4f + 0.6f * n5.unit(), n5() * 0.30f};
     if (size > 0.55f)
         h.bangs.fetch_add(1, std::memory_order_relaxed);
 }
@@ -111,9 +113,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
     if (tShift > 0.5f && wasShift < 0.5f) {
         shiftAge = 0;
         if (tThr > 0.6f && rpm.y > 5200) {
-            crack(h, 0.75f + 0.35f * n5.unit());
-            runLeft = 1 + std::floor(2 * n5.unit());
-            gap = 0.05f;
+            crack(h, 0.8f + 0.4f * n5.unit());
         }
     }
     wasShift = tShift;
@@ -141,8 +141,19 @@ void CarSound::render(Hear& h, float* out, int frames) {
                      (over > 0.5f ? 0.55f + 0.5f * n1() : 1);
             c.tau = (0.00105f - 0.00050f * v01) * (1 + 0.04f * float(k & 1));
             c.dirt = 0.16f + 0.34f * ld + 0.35f * over;
-            if (cu > 0.5f && n1.unit() < 0.30f)
+            // Fuel left in the pipe goes off when a stroke lights it, so pops land on the engine's own beat. Most are a
+            // soft burble; now and then enough has gathered for a real one, and then it takes a moment to gather again.
+            gap -= 120 / std::max(900.f, e) / 6;
+            if (cu > 0.5f && gap <= 0 && n1.unit() < 0.30f) {
                 crack(h, 0.6f + 0.5f * n1.unit());
+                gap = 0.09f;
+            } else if (th < 0.12f && e > 2100 && gap <= 0 && n5.unit() < fuel * (0.10f + 0.30f * heat)) {
+                const float luck = n5.unit(), size = (0.10f + 0.22f * luck + 0.75f * luck * luck * luck * luck * luck) *
+                                                     (0.45f + 0.55f * heat);
+                crack(h, size);
+                fuel = std::max(0.f, fuel - 0.02f - 0.16f * size);
+                gap = 0.012f + 0.30f * size * (0.6f + 0.8f * n5.unit());
+            }
         }
         float bank[2] = {0, 0}, breathe = 0;
         for (int i = 0; i < 6; ++i) {
@@ -169,41 +180,27 @@ void CarSound::render(Hear& h, float* out, int frames) {
         heat += ((ld * v01 > 0.3f ? 1.f : 0.f) - heat) * dt * (ld * v01 > 0.3f ? 0.9f : 0.45f);
         if (th > 0.4f)
             fuel = std::min(1.f, fuel + dt * 1.6f * ld);
-        const bool off = th < 0.12f && e > 2300;
-        if (off)
-            fuel = std::max(0.f, fuel - dt * 0.42f);
-        gap -= dt;
-        if (off && fuel > 0.04f && gap <= 0) {
-            const float hot = heat * fuel;
-            if (runLeft <= 0) {
-                runLeft = 2 + std::floor(6 * n5.unit() * (0.4f + hot));
-                crack(h, (0.62f + 0.55f * n5.unit()) * (0.35f + 0.65f * hot));
-                gap = 0.035f + 0.05f * n5.unit();
-            } else {
-                runLeft -= 1;
-                crack(h, (0.18f + 0.42f * n5.unit()) * (0.4f + 0.6f * hot));
-                gap = runLeft > 0 ? 0.018f + 0.060f * n5.unit() * n5.unit() : 0.12f + 0.55f * n5.unit() / (0.3f + hot);
-            }
-        }
+        else if (th < 0.12f)
+            fuel = std::max(0.f, fuel - dt * 0.30f);
         float body2 = 0, snap = 0, bl = 0, br = 0;
         for (auto& x : bang) {
             if (x.age > 0.25f)
                 continue;
-            const float a2 = x.age;
-            x.age += dt; // a hard edge, a gut punch that drops in pitch, a short tear of noise
-            const float edge = std::exp(-a2 * 900) * x.snap * 1.6f,
-                        gut = std::sin(2 * kPi * (x.hz * a2 + 1.1f * (1 - std::exp(-a2 * 60)))) * std::exp(-a2 * 34) *
-                              std::min(1.f, a2 * 2500),
-                        tear = n6() * std::exp(-a2 * 130) * 0.9f;
+            // The shape of a real blast: a sudden push, then a longer pull below still air, then torn gas rushing
+            // after.
+            const float a2 = x.age, q0 = a2 / x.push;
+            x.age += dt;
+            const float gut = (1 - q0) * std::exp(-q0) * std::min(1.f, a2 * 4500) * 1.5f,
+                        gas = n6() * std::exp(-a2 / (x.push * 5)) * std::min(1.f, a2 * 1500) * (0.35f + 0.65f * x.snap);
             body2 += x.size * gut;
-            const float q = x.size * (tear + edge * n6());
+            const float q = x.size * gas * 0.55f;
             snap += q;
             bl += q * (0.5f - x.pan);
             br += q * (0.5f + x.pan);
         }
-        const float pop = bangBody.lp(body2 * 1.0f + snap * 0.7f), crackL = bangSnap.hp(bl + br);
+        const float pop = bangBody.lp(drive(body2 * 1.6f) + snap * 0.8f), crackL = bangSnap.hp(bl + br);
         const float down = pipeLp.lp(pipe.get(R * 0.0097f));
-        const float tail = sum * 0.55f + pop * 0.8f - 0.40f * down;
+        const float tail = sum * 0.55f + pop * 1.5f - 0.40f * down;
         pipe.put(tail);
         // --- muffler: opens up with throttle and revs; two resonances give it a chest
         if ((f & 15) == 0) {
@@ -212,7 +209,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
             intake.set(330 + 900 * v01, 1.6f, R);
             airLr[0].set(410 + sp * 9 + 60 * gust, 0.55f, R);
             airLr[1].set(450 + sp * 9 - 60 * gust, 0.55f, R);
-            blow.set(2600 * std::exp(-std::min(blowAge, 1.f) * 3.2f) + 700, 1.2f, R);
+            blow.set(1500 * std::exp(-std::min(blowAge, 1.f) * 4.5f) + 520, 0.55f, R); // one breath, falling
             for (int i = 0; i < 4; ++i) {
                 chirp[size_t(i & 1)] += (n3() - chirp[size_t(i & 1)]) * 0.02f;
                 const float s = i < 2 ? sf.y : sr.y, base[4] = {905, 1430, 720, 1165};
@@ -233,10 +230,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
                               spool * spool * 0.018f +
                           n2() * spool * 0.004f;
         blowAge += dt;
-        flutter = blowAge < 0.6f ? 0.55f + 0.45f * std::sin(2 * kPi * (30 - 18 * blowAge) * blowAge) : 0;
-        const float bov = blowAge < 0.6f ? blow.bp(n3()) * blowSize * std::exp(-blowAge * 6.5f) *
-                                               std::min(1.f, blowAge * 400) * flutter * 0.55f
-                                         : 0;
+        const float bov =
+            blowAge < 0.9f ? blow.bp(n3()) * blowSize * std::exp(-blowAge * 5.2f) * smooth(0, 0.018f, blowAge) * 0.42f
+                           : 0;
         const float gear = whine(sp * 23 + e * 0.02f, R) * 0.010f * smooth(8, 40, sp) * (0.3f + 0.7f * ld);
         shiftAge += dt;
         const float clunk = shiftAge < 0.12f ? std::sin(2 * kPi * 74 * shiftAge) * std::exp(-shiftAge * 55) * 0.22f +
@@ -353,7 +349,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
                                                                  (0.7f + 0.3f * n4()) * 0.8f
                                                            : 0;
         const float mid = eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
-                          clunk + pop * 0.42f,
+                          clunk + pop * 0.62f,
                     tyre = drive(front + rear) * 0.42f, pan = side(tSide) * 0.45f;
         const float loud = mid * 0.55f + tyre * 0.6f + crackL * 0.5f;
         wall[0].put(loud);

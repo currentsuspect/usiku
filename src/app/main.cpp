@@ -1,6 +1,6 @@
 #include "app/camera.hpp"
 #include "app/menu.hpp"
-#include "audio/sound.hpp"
+#include "app/speaker.hpp"
 #include "render/scene.hpp"
 
 #include <cstring>
@@ -54,80 +54,6 @@ Options read(int argc, char** argv) {
             fprintf(stderr, "don't know %s\n", a.c_str());
     }
     return o;
-}
-/// The loudspeaker side: SDL asks for sound on its own thread, and the car answers from the last numbers it was given.
-class Speaker {
-public:
-    Speaker() : car(48000) {
-        const SDL_AudioSpec want{SDL_AUDIO_F32, 2, 48000};
-        SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
-        out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, feed, this);
-        if (out)
-            SDL_ResumeAudioStreamDevice(out);
-        else
-            fprintf(stderr, "no sound: %s\n", SDL_GetError());
-    }
-    ~Speaker() {
-        if (out)
-            SDL_DestroyAudioStream(out);
-    }
-    Speaker(const Speaker&) = delete;
-    Speaker& operator=(const Speaker&) = delete;
-    Hear hear;
-
-private:
-    static void SDLCALL feed(void* self, SDL_AudioStream* s, int need, int) {
-        Speaker& me = *static_cast<Speaker*>(self);
-        float block[2048];
-        while (need > 0) {
-            const int f = std::min(1024, need / 8 + (need % 8 ? 1 : 0));
-            me.car.render(me.hear, block, f);
-            SDL_PutAudioStreamData(s, block, f * 8);
-            need -= f * 8;
-        }
-    }
-    CarSound car;
-    SDL_AudioStream* out = nullptr;
-};
-/// What the microphone in the car would notice about the world around it.
-void listen(Hear& h, const Game& g, bool inside, float volume) {
-    const Car& car = g.car;
-    h.from(car, g.gas);
-    h.inside = inside ? 1.f : 0.f;
-    h.volume = volume;
-    const Spot s = car.here;
-    float town = 0, left = 0, right = 0;
-    if (s.road >= 0 && std::fabs(s.lateral) < 40) {
-        const Road& r = g.world.roads[size_t(s.road)];
-        const size_t i = size_t(s.i);
-        town = std::max(r.town[i], r.isStreet() ? .55f : 0.f);
-        const bool with = dot(car.fwd(), r.at(s.i).dir) > 0;
-        left = std::max(r.rail[i] & (with ? 1 : 2) ? 1.f : 0.f, town * .6f);
-        right = std::max(r.rail[i] & (with ? 2 : 1) ? 1.f : 0.f, town * .6f);
-    }
-    h.village = town;
-    h.wallL = left;
-    h.wallR = right;
-    h.scrape = car.scrape * clamp01(car.speed() / 12);
-    h.thump = std::max(g.traffic.hit, car.crash);
-    const Mover* near = nullptr;
-    float closest = 1e9f;
-    for (const Mover& m : g.traffic.all) {
-        const float d = len(m.pos - car.pos) - (m.horn > 0 ? 25 : 0);
-        if (d < closest) {
-            closest = d;
-            near = &m;
-        }
-    }
-    if (!near)
-        return;
-    const V3 d = near->pos - car.pos;
-    const float l = std::max(.5f, len(d));
-    h.nearGap = l;
-    h.nearPan = std::clamp(dot(d, car.right()) / l, -1.f, 1.f);
-    h.nearRush = -dot(near->vel - car.vel, d) / l;
-    h.nearKind = near->ride == Ride::Boda || near->ride == Ride::TukTuk ? 1.f : near->ride == Ride::Lorry ? 2.f : 0.f;
-    h.horn = near->horn > 0 ? 1.f : 0.f;
 }
 bool photograph(const char* file, int W, int H) {
     std::vector<unsigned char> px(size_t(W * H * 3));
@@ -317,6 +243,8 @@ int main(int argc, char** argv) {
                 game.me.fullscreen = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN);
                 SDL_SetWindowFullscreen(win, game.me.fullscreen);
             } else if (menu.page != Menu::Page::None) {
+                if (speaker)
+                    speaker->foley.play(c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_SPACE ? Sfx::Accept : Sfx::Move);
                 if (c == SDL_SCANCODE_UP || c == SDL_SCANCODE_W)
                     menu.key(K::Up, game);
                 else if (c == SDL_SCANCODE_DOWN || c == SDL_SCANCODE_S)
@@ -423,6 +351,7 @@ int main(int argc, char** argv) {
                             {p.p + p.right * (s * (r.width(kStartLine) + .6f)) + V3{0, h, 0}, {.9f, .36f, .12f}, 1.5f});
         }
         if (speaker) {
+            speaker->loud = float(game.me.volume) / 10;
             listen(speaker->hear, game, now.hideOwnCar,
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
