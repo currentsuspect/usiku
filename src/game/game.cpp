@@ -28,6 +28,10 @@ void Game::pockets(bool save) {
 }
 void Game::home() {
     race.reset();
+    past.reset();
+    finish = {};
+    asleep = false;
+    traffic.clear();
     rivalry.clear();
     work.drop(Work::End::Dropped, foot, guide);
     work.offer = nullptr;
@@ -65,7 +69,9 @@ bool Game::enter(const Event& e) {
     race = std::move(r);
     mode = Mode::Race;
     hands = Hands{.automatic = me.automatic};
-    after = Autopilot{.push = .45f};
+    past.reset();
+    finish = {};
+    asleep = false;
     traffic.density = .3f;
     slide = slideShown = 0;
     slideAge = 9;
@@ -93,8 +99,8 @@ void Game::putBack() {
 }
 std::vector<Car*> Game::cars() {
     std::vector<Car*> c{&car};
-    if (race)
-        for (auto& r : race->rivals)
+    if (const Race* on = race ? race.get() : past.get())
+        for (auto& r : on->rivals)
             c.push_back(&r->car);
     if (rivalry.them)
         c.push_back(&rivalry.them->car);
@@ -128,8 +134,10 @@ bool Game::use() {
     return used;
 }
 void Game::afoot(FootKeys& walk, float dt) {
-    if (mode != Mode::Drive)
+    if (mode == Mode::Race || (mode == Mode::Menu && !foot.out()))
         return;
+    if (mode == Mode::Menu)
+        walk = {};
     Body& b = foot.folk.me();
     if (work.offer) // nobody walks off in the middle of a sentence
         walk = {};
@@ -186,6 +194,18 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         if (guide.on() && !work.now && std::hypot(at().x - guide.goal.x, at().z - guide.goal.z) < 22)
             guide.clear();
     }
+    finish.since += dt;
+    if (past && finish.since > 5) { // each goes home once nobody is looking
+        for (size_t i = past->rivals.size(); i-- > 0;) {
+            const V3 d = past->rivals[i]->car.pos - at();
+            if (len(d) > 130 || (len(d) > 40 && dot(d, facing()) < 0) || (finish.since > 25 && len(d) > 70)) {
+                past->rivals.erase(past->rivals.begin() + long(i));
+                past->all.erase(past->all.begin() + long(i) + 1);
+            }
+        }
+        if (past->rivals.empty())
+            past.reset();
+    }
     lookWait -= dt;
     if (lookWait > 0)
         return;
@@ -201,14 +221,17 @@ void Game::step(const Keys& keys, FootKeys& walk) {
     Keys k = keys;
     if (mode == Mode::Menu || foot.out())
         k = {};
-    else if (mode == Mode::Over && race)
-        k = after(race->route, car, kStep);
+    asleep = asleep && !foot.out() && !(k.gas || k.brake || k.left || k.right || k.hand || k.up || k.down);
+    if (asleep)
+        k = drift();
     Controls c = hands(k, car, kStep);
-    if (mode == Mode::Menu || foot.out() || (race && race->stage == Race::Stage::Grid))
+    if ((mode == Mode::Menu && !asleep) || foot.out() || (race && race->stage == Race::Stage::Grid))
         c.handbrake = 1; // revving on the line is allowed, leaving it is not
     gas = hands.gas;
     brake = hands.gear < 0 ? 0 : hands.brk;
     car.step(world, c, kStep);
+    if (past)
+        past->step(world, car, kStep);
     if (race)
         race->step(world, car, kStep);
     else if (mode == Mode::Drive) {
@@ -292,13 +315,27 @@ void Game::score() {
         slide = 0;
     }
 }
+/// Over the line. What was won is won, and the road goes on: same car, same speed, your hands.
 void Game::close() {
-    mode = Mode::Over;
-    levelBefore = me.level();
-    won = race->prize();
-    wonRep = race->reputation();
-    me.money += won;
-    me.rep += wonRep;
-    best = race->all[0].time > 0 && me.finish(race->event.id, {race->won() ? 1 : std::max(2, race->place()),
-                                                               race->all[0].time, int(race->score)});
+    const int before = me.level();
+    const Progress& mine = race->all[0];
+    finish = {.event = &race->event,
+              .place = race->place(),
+              .of = int(race->all.size()),
+              .won = race->won(),
+              .home = mine.time > 0,
+              .time = mine.time,
+              .money = race->prize(),
+              .rep = race->reputation(),
+              .since = 0,
+              .fresh = true};
+    me.money += finish.money;
+    me.rep += finish.rep;
+    finish.level = me.level() > before ? me.level() : 0;
+    finish.best = finish.home &&
+                  me.finish(race->event.id, {finish.won ? 1 : std::max(2, finish.place), mine.time, int(race->score)});
+    past = std::move(race);
+    mode = Mode::Drive;
+    traffic.density = 1;
+    slide = 0;
 }

@@ -146,6 +146,11 @@ void Foot::look(const FootKeys& k, float dt) {
 void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, const std::vector<Car*>& others,
                 const std::vector<Mover>* parked) {
     Body& b = folk.me();
+    const bool asked = k.ahead || k.back || k.left || k.right || k.guard || k.jump || k.strike || k.kick || k.reload ||
+                       k.arm > 0 || door != Door::Out || b.carrying || b.struck || b.act != Act::Free;
+    if (b.habit != Habit::None && (asked || b.settled < 1)) // whatever you were doing, you stop
+        if ((b.settled -= dt / .45f) <= 0)
+            b.habit = Habit::None, b.settled = 0;
     // Everything on wheels near anyone on foot
     folk.blocks.clear();
     auto put = [&](V3 p, V3 f, V3 v, float half, float longHalf, float high, float down) {

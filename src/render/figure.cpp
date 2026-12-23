@@ -648,5 +648,18 @@ void Figures::draw(Shape& out, const Folk& folk, V3 eye, float time, float dt, f
                    : far < 32 || b.arm != Arm::Fists ? Close::Mid
                                                      : Close::Far,
                    b.arm, std::max(b.aim, b.act == Act::Reload ? .5f : 0.f), b.carrying);
+        if (b.settled > .5f && (b.habit == Habit::Call || b.habit == Habit::Write)) { // a phone, its light on the face
+            const V3 r{std::cos(face), 0, -std::sin(face)}, z{std::sin(face), 0, std::cos(face)}, h = s.hand[1];
+            const bool call = b.habit == Habit::Call;
+            const V3 up = call ? norm(V3{0, 1, 0} + z * .35f) : norm(V3{0, .75f, 0} - z * .6f),
+                     out2 = call ? r : norm(cross(r, up));
+            const V3 o =
+                at + r * (h.x - (call ? .02f : .045f)) + V3{0, h.y + .05f, 0} + z * (h.z - (call ? 0.f : .04f));
+            Builder put{out};
+            const Frame p{o, call ? z : r, up, out2};
+            put.block(p, {-.036f, -.075f, -.005f}, {.036f, .075f, .005f}, {.02f, .02f, .025f}, kind::Gloss);
+            put.block(p, {-.032f, -.068f, call ? -.0065f : .005f}, {.032f, .068f, call ? -.005f : .0065f},
+                      {.45f, .60f, .75f}, kind::Lit);
+        }
     }
 }

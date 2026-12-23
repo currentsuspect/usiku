@@ -12,7 +12,17 @@
 /// A whole evening: the land, the car, everyone on the road, and the race if there is one. No graphics in here.
 class Game {
 public:
-    enum class Mode : uint8_t { Menu, Drive, Race, Over };
+    enum class Mode : uint8_t { Menu, Drive, Race };
+    /// How the last race ended. You drive on; this is only said.
+    struct Finish {
+        const Event* event = nullptr;
+        int place = 1, of = 1, level = 0; // level: the new one, when it went up
+        bool won = false, home = false, best = false;
+        float time = 0;
+        long money = 0, rep = 0;
+        float since = 99;   // seconds
+        bool fresh = false; // whoever makes the noise and the save clears it
+    } finish;
     explicit Game(const World& world);
     const World& world;
     Career me;
@@ -23,7 +33,7 @@ public:
     Weather sky;
     std::vector<Place> spots;
     Guide guide;
-    std::unique_ptr<Race> race;
+    std::unique_ptr<Race> race, past; // past: the one just run, while the others are still about
     Foot foot;
     Work work;
     Police police;
@@ -40,8 +50,13 @@ public:
     float leftoverAfoot() const { return owed + trafficOwed; } // people move in longer steps
     void drive();                                              // out on the open road from here
     bool enter(const Event& e);
-    void leave(); // drops the race, back on the open road
-    void home();  // parked under the lights, behind the menu
+    void leave();             // drops the race, back on the open road
+    void home();              // parked under the lights, behind the menu
+    void wake(unsigned seed); // somewhere, in the middle of something: opening.cpp
+    bool asleep = false;      // the car is keeping to the road by itself, until the first key
+    const Event* again() const {
+        return mode == Mode::Drive && finish.since < 12 && !foot.out() ? finish.event : nullptr;
+    }
     void putBack();
     void refit();                                                       // after buying parts
     const Event* nearby() const { return near; }                        // the race whose start the car is standing at
@@ -58,9 +73,6 @@ public:
     bool nicked = false;              // just let go by the police, with `lost` paid; whoever draws clears it
     bool open(const Event& e) const { return me.level() >= e.level; }
     float slide = 0, slideAge = 9, slideShown = 0; // the slide going on, seconds since it ended, and the points to show
-    long won = 0, wonRep = 0;                      // from the race just finished
-    int levelBefore = 1;
-    bool best = false;
     float gas = 0, brake = 0, time = 0;
     V3 startOf(const Event& e) const;
     std::vector<Car*> cars();
@@ -71,7 +83,11 @@ private:
     size_t heard = 0; // how much of what happened on foot the police have been told
     const Event* near = nullptr;
     std::vector<V3> starts;
-    Autopilot after{.push = .45f};
+    Autopilot idler;
+    Route way;
+    float cruise = 20;
+    bool roll(float which, float where, bool other, float pace);
+    Keys drift();
     void step(const Keys& keys, FootKeys& walk);
     void afoot(FootKeys& walk, float dt);
     void pockets(bool save);

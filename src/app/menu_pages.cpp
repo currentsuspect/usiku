@@ -28,10 +28,8 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
     if (page == Page::None)
         return;
     const float k = h.k;
-    h.wall(age,
-           page == Page::Races || page == Page::Tapes || (page == Page::Result && g.race && !g.race->rivals.empty()));
-    if (page != Page::Result)
-        h.purse(g.me, age);
+    h.wall(age, page == Page::Races || page == Page::Tapes);
+    h.purse(g.me, age);
     switch (page) {
     case Page::Races:
         races(h, g);
@@ -89,22 +87,17 @@ void Menu::list(Hud& h, const Game& g) {
     const float k = h.k, x = kLeft * k, row = 48 * k;
     Text& t = h.t;
     const auto all = lines(g);
-    float y = h.Y * .42f;
+    const float y = h.Y * .42f;
     if (page == Page::Main)
         h.sign(x, 172 * k, "USIKU", ink::Hot, age);
-    else if (page == Page::Pause) {
+    else {
         h.sign(x, 172 * k, "Paused", ink::Hot, age);
         if (g.race)
             t.text(t.small, x, 222 * k, g.race->event.name, ink::Dim);
-    } else {
-        result(h, g);
-        y = h.Y - 176 * k;
     }
     h.paper(x, y - 32 * k + slide * row, 330 * k, 42 * k, age);
     for (size_t i = 0; i < all.size(); ++i)
         line(h, int(i), y + float(i) * row, 300, -1, all[i], "", ink::Paper, ink::Dim);
-    if (page == Page::Result)
-        return;
     // What waits behind the chosen line, so the page is worth reading twice
     std::string about;
     const std::string& at = all[size_t(pick)];
@@ -340,63 +333,5 @@ void Menu::tapes(Hud& h, const Game& g) {
             t.text(t.mid, tx, y + 2 * k, s ? "Heard of" : "Not found", (s ? ink::Paper : ink::Dim).fade(a));
             t.text(t.small, tx, y + 28 * k, s ? p.clue : "The radio crackles when one is close.", ink::Dim.fade(a));
         }
-    }
-}
-void Menu::result(Hud& h, const Game& g) {
-    if (!g.race)
-        return;
-    const Race& r = *g.race;
-    const float k = h.k, x = kLeft * k;
-    Text& t = h.t;
-    const bool home = r.all[0].time > 0;
-    static const char* order[] = {"First", "Second", "Third", "Fourth", "Fifth", "Sixth"};
-    const Kind kind = r.event.kind;
-    const std::string head = !home                                        ? "Out of time"
-                             : kind == Kind::Clock || kind == Kind::Drift ? (r.won() ? "Done it" : "Not this time")
-                                                                          : order[std::clamp(r.place() - 1, 0, 5)];
-    t.text(t.small, x, 84 * k, r.event.name, ink::Dim.fade(h.arrive(0, age)));
-    h.sign(x, 164 * k, head, r.won() ? ink::Hot : ink::Paper, age);
-    // Money counts up, because it should feel like money
-    const float up = smooth(.5f, 1.7f, age), y = 236 * k, step = 78 * k;
-    int n = 0;
-    auto say2 = [&](const char* name, const std::string& value, const Ink& c) {
-        h.stat(x + float(n % 2) * 200 * k, y + float(n / 2) * step, name, value, c, h.arrive(4 + 3 * n, age));
-        ++n;
-    };
-    if (home)
-        say2("Time", h.clock(r.all[0].time), ink::Paper);
-    if (kind == Kind::Clock)
-        say2("To beat", h.clock(r.target), ink::Dim);
-    if (kind == Kind::Drift) {
-        say2("Points", Hud::money(int(r.score)), ink::Paper);
-        say2("To beat", Hud::money(int(r.target)), ink::Dim);
-    }
-    say2("Money", "KES " + Hud::money(long(float(g.won) * up)), ink::Hot);
-    say2("Name", "+" + std::to_string(int(float(g.wonRep) * up)), ink::Paper);
-    const float ny = y + float((n + 1) / 2) * step + 6 * k;
-    if (g.me.level() > g.levelBefore)
-        t.text(t.small, x, ny, "Level " + std::to_string(g.me.level()) + ". New races are open.",
-               ink::Teal.fade(smooth(1.6f, 1.9f, age)));
-    else if (g.best)
-        t.text(t.small, x, ny, "Your best so far.", ink::Teal.fade(smooth(1.2f, 1.5f, age)));
-    if (r.rivals.empty())
-        return;
-    std::vector<std::pair<float, std::string>> board; // home first, then whoever is furthest along
-    for (size_t i = 0; i < r.all.size(); ++i)
-        board.push_back({r.all[i].time > 0 ? r.all[i].time : 1e6f - r.all[i].done, i ? r.rivals[i - 1]->name : "You"});
-    std::sort(board.begin(), board.end());
-    const float bx = h.X * .58f, wide = h.X - bx - 48 * k;
-    float by = 164 * k;
-    for (size_t i = 0; i < board.size(); ++i, by += 56 * k) {
-        const float in = h.arrive(6 + 4 * int(i), age), shift = (1 - in) * 60 * k;
-        const bool you = board[i].second == "You";
-        h.slab(bx + shift - 14 * k, by - 32 * k, wide, 46 * k, (you ? ink::Paper : ink::Faint.fade(.55f)).fade(in));
-        const Ink c = you ? kOnPaper : ink::Paper, d = you ? kQuiet : ink::Dim;
-        t.text(t.mid, bx + shift + 8 * k, by, std::to_string(i + 1), (i ? d : ink::Hot).fade(in));
-        t.text(t.mid, bx + shift + 48 * k, by, board[i].second, c.fade(in));
-        const std::string when = board[i].first > 9e5f ? "still out there"
-                                 : i                   ? "+" + h.clock(board[i].first - board[0].first).substr(2)
-                                                       : h.clock(board[i].first);
-        t.text(t.small, bx + shift + wide - 34 * k, by - 3 * k, when, d.fade(in), 1);
     }
 }

@@ -3,7 +3,7 @@
 /// The pages shown while not driving. Arrow keys move, Enter chooses, Esc goes back.
 class Menu {
 public:
-    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Result, Tapes };
+    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Tapes };
     enum class Ask : uint8_t { Nothing, Drive, Race, Again, Leave, Home, Quit, Changed };
     enum class Key : uint8_t { Up, Down, Left, Right, Enter, Back };
     Page page = Page::Main;
@@ -30,7 +30,6 @@ private:
     void tapes(Hud& h, const Game& g);
     void garage(Hud& h, const Game& g);
     void settings(Hud& h, const Game& g);
-    void result(Hud& h, const Game& g);
     void tell(std::string what) {
         say = std::move(what);
         said = 0;
