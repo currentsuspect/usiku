@@ -353,11 +353,14 @@ void Scene::draw(const Moment& now, int width, int height) {
         effects.rain(v, w, rain, sky_.wind, len(moved) < 120 ? moved : V3{}, mix(1.f, .55f, night), stream.v);
     }
     lastEye = v.eye;
+    if (now.rush > .15f)
+        effects.air(v, me, now.rush, mix(1.f, .5f, night), stream.v);
     if (!now.hideOwnCar)
         effects.strokes(v, me, stream.v);
     stream.draw();
     glDepthMask(GL_TRUE);
     watch.mark("smoothing");
+    canvas.rush = now.rush;
     canvas.close();
     watch.mark("end");
     watch.next();

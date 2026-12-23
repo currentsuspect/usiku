@@ -23,6 +23,7 @@ enum class Sfx : uint8_t {
     Move, // the menu
     Accept,
     Splash,
+    Pass, // something standing by the road as you tear past it
     Thunder,
     Static, // the radio, near a tape
     Count

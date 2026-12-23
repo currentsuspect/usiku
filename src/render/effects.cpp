@@ -199,6 +199,26 @@ void Effects::rain(const View& v, const World& w, float much, float wind, V3 mov
         }
     }
 }
+void Effects::air(const View& v, const Pose& me, float much, float light, std::vector<FxV>& out) const {
+    constexpr float kBox = 26, kTall = 2.6f;
+    const V3 vel = me.car->vel, way = norm(vel), across = norm(cross(way, {0, 1, 0})), mid = me.p + way * (kBox * .30f);
+    const V3 streak = vel * -.040f;
+    const int n = int(130 * much);
+    for (int i = 0; i < n; ++i) { // they hang still in the world; it is the car that moves
+        V3 p{hash2(i, 91) * kBox, hash2(i, 92) * kTall, hash2(i, 93) * kBox};
+        p.x += kBox * std::round((mid.x - p.x) / kBox);
+        p.z += kBox * std::round((mid.z - p.z) / kBox);
+        p.y += me.p.y - .4f;
+        const V3 to = p - v.eye;
+        const float d = dot(to, v.dir), aside = std::fabs(dot(p - me.p, across));
+        if (d < 1.2f || aside < 1.7f) // never across the car or the way ahead
+            continue;
+        const float a = .34f * much * smooth(1.2f, 3, d) * smooth(1.7f, 3, aside) * (.4f + .6f * hash2(i, 94));
+        const V3 s = norm(cross(streak, to)) * (.0035f + .0012f * d);
+        for (V3 z : {p, p + streak - s, p + streak + s})
+            out.push_back({z, {.97f * light, .93f * light, .84f * light, a}, 0, 0});
+    }
+}
 /// Pen strokes in the air: redrawn ten times a second like a flip book, thrown out on the side the car slides towards.
 void Effects::strokes(const View& v, const Pose& me, std::vector<FxV>& out) const {
     // A blow, the way a pen would put it: wedges thrown out from the point of contact, redrawn as they fly

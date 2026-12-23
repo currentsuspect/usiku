@@ -12,6 +12,7 @@ public:
     int width() const { return w; }
     int height() const { return h; }
     float scale = 1, gpuMs = 0;
+    float rush = 0;     // 0..1: how much the edges of the picture are drawn out by speed
     bool fixed = false; // keep the scale as it is, for pictures
 
 private:

@@ -15,18 +15,26 @@ public:
     }
     View chase(const World& world, const Pose& me, float dt, float time, float aspect) {
         const Car& car = *me.car;
-        const float v = car.speed(), fast = clamp01(v / 65), moving = smooth(2, 10, v) * (car.ahead() > -1 ? 1 : 0);
+        const float v = car.speed(), moving = smooth(2, 10, v) * (car.ahead() > -1 ? 1 : 0);
         V3 want = norm(mix(me.f, v > 2 ? norm(car.vel) : me.f, .62f * moving));
         want.y *= .6f;
         aim = norm(mix(aim, norm(want), 1 - std::exp(-dt * (4.2f + v * .05f))));
         if (dot(aim, me.f) < -.2f)
             aim = norm(mix(aim, me.f, .2f));
-        fov += (mix(56, 78, fast * fast * .55f + fast * .45f) - fov) * (1 - std::exp(-dt * 3));
-        jolt = std::max(car.crash > lastCrash + .1f ? car.crash : 0, jolt * std::exp(-dt * 6));
+        // Speed is what goes by at the edges of the picture: the faster, the wider it opens, while the eye drops
+        // towards the road and closes up on the car, which so stays about as large as it was
+        const float hurry = rush(v);
+        fov += (mix(56, 90, hurry) - fov) * (1 - std::exp(-dt * 3.2f));
+        jolt = std::max(car.crash > lastCrash + .1f ? car.crash * (.6f + .9f * smooth(8, 42, car.blow.speed)) : 0,
+                        jolt * std::exp(-dt * 6));
         lastCrash = car.crash;
-        shake += ((fast * fast * .012f + .009f * car.rough * clamp01(v / 10)) - shake) * (1 - std::exp(-dt * 8));
+        // Still in town, a tremble at 120, alive at 180: it grows like the wind does, and rough ground adds its own
+        const float gale = clamp01(v / 58);
+        shake += ((.0042f * gale * gale * gale + .0050f * car.rough * std::pow(clamp01(v / 40), 1.5f)) - shake) *
+                 (1 - std::exp(-dt * 5));
         sway.step(car.vel, dt);
-        const float much = shake + jolt * .05f, jx = std::sin(time * 41) * std::sin(time * 17.3f) * much,
+        const V3 hang{sway.off.x, sway.off.y * mix(.35f, .85f, gale), sway.off.z};
+        const float much = shake + jolt * .035f, jx = std::sin(time * 41) * std::sin(time * 17.3f) * much,
                     jy = std::sin(time * 47 + 1) * std::sin(time * 23.1f) * much;
         V3 eye, dir, up{0, 1, 0};
         if (seat == Bonnet) {
@@ -35,21 +43,23 @@ public:
             if (behind)
                 eye = me.p + me.u * .95f - me.f * .9f, dir = me.f * -1.f;
             up = norm(mix(up, me.u, .7f));
-            eye = eye + sway.off * .10f;
+            eye = eye + hang * .10f;
         } else {
             const float back = seat == Far ? 7.6f : 5.4f, high = seat == Far ? 2.35f : 1.55f;
             const V3 to = behind ? aim * -1.f : aim; // behind: from in front of the car, looking back past it
-            eye = me.p - to * (back - fast * .5f) + V3{0, high, 0} + sway.off;
+            eye = me.p - to * (back - 1.15f * hurry) + V3{0, high - .45f * hurry, 0} + hang;
             eye.y = std::max(eye.y, world.height(eye.x, eye.z) + .5f);
             // It looks where it did, not at the car, or none of this would show; and leans a little into the turn
             const V3 across = norm(cross(to, {0, 1, 0}));
-            const float side = dot(sway.off, across);
-            dir = me.p + V3{0, .72f, 0} + to * 2.2f + sway.off * .8f - eye;
+            const float side = dot(hang, across);
+            dir = me.p + V3{0, .72f, 0} + to * 2.2f + hang * .8f - eye;
             up = norm(up - across * (side * .055f));
         }
         return View(eye, norm(dir) + V3{jx, jy, 0}, up, (seat == Bonnet ? fov + 8 : fov) * .0174533f * .86f, aspect,
                     seat == Bonnet ? .12f : .35f, 5200);
     }
+    /// 0 in town traffic, more than half of the way at 100 km/h, all of it at 160.
+    static float rush(float speed) { return smooth(5, 45, speed); }
     /// Walks slowly round the car: behind the menu, on the grid and after a race.
     static View round(const World& world, const Pose& me, float angle, float far, float high, float aside,
                       float aspect) {
@@ -94,7 +104,7 @@ public:
         room = clear < room ? clear : room + (clear - room) * (1 - std::exp(-dt * 5));
         V3 eye = mix(side, to, room);
         eye.y = std::max(eye.y, g.world.height(eye.x, eye.z) + .25f);
-        const float k = knock * knock * .035f, stride = std::sin(b.stride * 12.566f) * .006f * smooth(3, 6, b.pace);
+        const float k = knock * knock * .022f, stride = std::sin(b.stride * 12.566f) * .006f * smooth(3, 6, b.pace);
         const V3 jolt{std::sin(time * 71) * k, std::sin(time * 57 + 1) * k + stride, std::sin(time * 63 + 2) * k};
         return View(eye, dir + jolt, {0, 1, 0}, lens * .0174533f, aspect, .12f, 5200);
     }

@@ -32,6 +32,8 @@ public:
     void marks(const View& v, std::vector<FxV>& out) const;
     void smoke(const View& v, std::vector<FxV>& out) const;
     void strokes(const View& v, const Pose& player, std::vector<FxV>& out) const;
+    /// Air made visible: dust and leaves the car runs through, drawn as strokes that get longer with speed.
+    void air(const View& v, const Pose& me, float much, float light, std::vector<FxV>& out) const;
     /// Rain round the eye, drawn as slanting pen strokes, and the small crowns where it lands.
     void rain(const View& v, const World& w, float much, float wind, V3 moving, float light,
               std::vector<FxV>& out) const;

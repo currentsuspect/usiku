@@ -170,6 +170,26 @@ void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt)
     if (g.race)
         for (const auto& r : g.race->rivals)
             listen(r->car);
+    // Poles, trees and corners close by are heard as they go past, and nothing says speed like it
+    passed -= dt;
+    const V3 to = g.car.pos, way = g.car.fwd(), step = to - wasAt;
+    if (speaker && !g.foot.out() && passed < 0 && g.car.speed() > 13 && len(step) < 6 && len(step) > .01f) {
+        std::vector<Solid> near;
+        g.world.solids(to, 7, near);
+        float best = 7, side = 0;
+        for (const Solid& s : near) {
+            const V3 d = s.o - to;
+            const float ahead = dot(d, way), aside = dot(d, g.car.right()),
+                        gap = std::fabs(aside) - (s.round ? s.w : std::min(s.w, s.d));
+            if (ahead <= 0 && ahead + dot(step, way) > 0 && gap < best)
+                best = std::max(.8f, gap), side = aside > 0 ? 1.f : -1.f;
+        }
+        if (side != 0) {
+            passed = .07f;
+            speaker->foley.play(Sfx::Pass, smooth(11, 45, g.car.speed()) * 1.5f / best + .05f, side * .9f, 3);
+        }
+    }
+    wasAt = to;
     // The springs run out of room: felt in the seat
     bottomed -= dt;
     float most = 0;

@@ -15,7 +15,7 @@ struct Sway {
             return;
         V3 shove = last - vel;
         last = vel;
-        if (len(shove) > 30) // moved by hand, not by the road
+        if (len(shove) > 80) // moved by hand, not by the road
             shove = {};
         rate = rate + shove;
         dt = std::min(dt, .06f);

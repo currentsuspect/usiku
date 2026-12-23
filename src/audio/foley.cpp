@@ -70,6 +70,8 @@ const Recipe& recipe(Sfx s) {
             {{{Tone, 0, .050f, 587, 587, 1, .002f, .05f}, {Tone, .045f, .055f, 880, 880, 1, .002f, .10f}}});
         set(Sfx::Splash,
             {{{Air, 0, .40f, 1100, 2400, .5f, .012f, .13f}, {Rumble, 0, .40f, 500, 260, .7f, .006f, .09f}}});
+        set(Sfx::Pass,
+            {{{Air, 0, .34f, 1500, 520, .7f, .045f, .050f}, {Rumble, .012f, .60f, 520, 210, .7f, .040f, .070f}}});
         // the crack, then the hills handing it on
         set(Sfx::Thunder, {{{Rumble, 0, 1.6f, 900, 120, .7f, .012f, .22f},
                             {Rumble, .10f, 2.2f, 240, 70, .7f, .10f, .75f},
@@ -87,8 +89,8 @@ const Recipe& recipe(Sfx s) {
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
-const float kLoud[] = {4.89f, 5.01f, 4.00f, 6.24f, 2.63f, 2.41f,  28.57f, 4.83f, 3.00f, 7.89f,
-                       0.84f, 2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f,  3.75f, 1.00f, 2.40f};
+const float kLoud[] = {4.89f, 5.01f, 4.00f, 6.24f, 2.63f,  2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f,
+                       2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f, 3.75f,  3.0f,  1.00f, 2.40f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {

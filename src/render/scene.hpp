@@ -32,6 +32,7 @@ struct Moment {
     const Loose* loose = nullptr;
     std::vector<Beacon> beacons;
     bool hideOwnCar = false;
+    float rush = 0;                     // 0..1, how fast it should feel
     const Folk* folk = nullptr;         // whoever is on foot, the player first
     float ahead = 0, dt = 0, swing = 0; // swing: 0 in the car .. 1 out of it
     std::vector<Prop> props;
