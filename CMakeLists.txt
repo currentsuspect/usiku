@@ -62,6 +62,16 @@ if(USIKU_GAME)
     src/render/art.cpp src/render/facades.cpp src/render/logo.cpp)
   target_link_libraries(usiku usiku_shapes PkgConfig::SDL3 PkgConfig::FT PkgConfig::SNDFILE)
   target_compile_definitions(usiku PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
+  # The songs on the tapes are programs. Each is played once when the game is built, and lies next to it.
+  add_executable(usiku_mwema tapes/usiku_mwema.cpp)
+  target_include_directories(usiku_mwema PRIVATE libs/aestra-sound/include)
+  target_compile_options(usiku_mwema PRIVATE -ffast-math -fno-finite-math-only)
+  target_link_libraries(usiku_mwema PkgConfig::SNDFILE Threads::Threads)
+  add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/tapes/mwema.flac
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tapes
+    COMMAND usiku_mwema ${CMAKE_BINARY_DIR}/tapes/mwema.flac DEPENDS usiku_mwema)
+  add_custom_target(tapes ALL DEPENDS ${CMAKE_BINARY_DIR}/tapes/mwema.flac)
+  add_dependencies(usiku tapes)
   add_executable(art_check tools/art_check.cpp src/render/art.cpp src/render/facades.cpp)
   target_include_directories(art_check PRIVATE src)
   target_link_libraries(art_check PkgConfig::FT)

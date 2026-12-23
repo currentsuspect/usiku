@@ -25,12 +25,25 @@ public:
     void skip();
     void back();         // to the start of the song, or to the one before
     void play(int song); // one you asked for by name; the station goes on after it
+    /// One song and nothing after it, from `wait` seconds on: a cassette. Turning the dial or skipping takes it out.
+    /// The radio is quiet when it is over, until `resume` or a hand on the knobs.
+    void lone(int song, float wait);
+    bool alone() const { return single; }
+    void halt() { // takes the cassette out, if one is in
+        if (single)
+            stop();
+    }
+    void resume(); // back to the station there was before
     /// Something is about to happen, in so many seconds: let the music hit just then. It stays with the song that plays
     /// if that has it in it, and otherwise takes one kept for this. `gently`: only if it is not about to hit anyway.
     /// False when it leaves everything as it is.
     bool hit(float seconds, bool gently);
     bool on() const { return station >= 0; }
-    std::string tuned() const { return station < 0 ? off ? "off" : hoped : songs.stations[size_t(station)].id; }
+    std::string tuned() const {
+        return !behind.empty() ? behind == "?" ? "" : behind
+               : station < 0   ? off ? "off" : hoped
+                               : songs.stations[size_t(station)].id;
+    }
     bool empty() const { return songs.stations.empty(); }
     int awaited() const { return fetching; }        // a song asked for by name and still on its way, or -1
     bool asking() const { return helper && !told; } // still being told what there is
@@ -75,6 +88,11 @@ private:
     bool cueing = false;              // which is not playing yet: the one before goes on until then
     float beg = 0;
     int fetching = -1;                // a song asked for by name
+    bool single = false;              // a cassette is in
+    float soon = 0;                   // and it starts in so many seconds
+    int inside = -1;                  // which one
+    std::string behind;               // the station that was on when it went in, or "off"
+    void stop();                      // it is over, or somebody took it out
     bool coming = false, ran = false; // the next one is lined up; this one is unpacked to its end
     unsigned began = 0, number = 0, live = 0;
     float patience = 0, retry = 0, flicker = 0;

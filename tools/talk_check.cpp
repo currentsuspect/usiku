@@ -195,7 +195,23 @@ int main() {
         want(g.tapes.near == &t && !g.first.watching(), tag + "the radio crackles there");
         g.foot.stand(t.at, 0);
         run(g, .3f);
-        want(g.me.tapes["mwema"] == 2 && !g.first.on() && !g.busy(), tag + "it is found, and the town is yours");
+        want(g.me.tapes["mwema"] == 2 && g.first.beat == Night::Beat::Deck && g.busy() && !g.guide.on(),
+             tag + "it is found, and it wants a player");
+        want(!g.load(), tag + "which you are not standing next to");
+        g.foot.folk.me().away = true, g.foot.door = Foot::Door::In;
+        g.car.place(w, w.roads[0].at(300).p, w.roads[0].at(300).dir);
+        run(g, .3f);
+        want(!g.foot.out() && g.load() && !g.load(), tag + "at the wheel it goes in, once");
+        g.traffic.clear();
+        run(g, 60);
+        want(g.first.beat == Night::Beat::Tape && g.busy() && !g.guide.on() && !g.lead && !g.work.now && !g.talk.on(),
+             tag + "then nobody wants anything from you");
+        want(g.sky.rain < .05f && g.traffic.all.size() < 5, tag + "the rain is over and the roads are nearly empty");
+        want(g.use() && g.foot.out(), tag + "you can stop somewhere and get out");
+        run(g, 3);
+        want(g.first.beat == Night::Beat::Tape, tag + "and it goes on");
+        run(g, Night::kTape - 62);
+        want(!g.first.on() && !g.busy() && g.traffic.density == 1, tag + "when it is over the town is yours");
         want(g.lead && g.guide.on() && g.leadSince < 1, tag + "with somebody to go and see");
         g.guide.clear();
         const Place& home = *g.work.place("garage");

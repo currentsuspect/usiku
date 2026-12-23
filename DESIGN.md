@@ -61,6 +61,11 @@ your own ghost on every route, new events, weather and rivals each night.
 - `Tapes` are 24 hidden radio cassettes. The radio crackles within 170 m, the map gets a circle at 130 m or when
   somebody you worked for tells you, and `tape_check` proves each can be walked to. When the land changes it names a
   better place. `--foot tape:kona` stands beside one, `held:kona` picks it up.
+- What is on the tapes is made here too. Each song is a program in `tapes/`, played once when the game is built
+  (`build/tapes/<id>.flac`); `tapes/band.hpp` holds the players. A finished recording in `assets/tapes/<id>.flac` is
+  taken before the sketch. Found tapes are the station *Tapes*. `TapeDeck` puts the first one in on the first night:
+  `Radio::lone` plays one song and nothing after it, and `Night::left` ends the drive when the song has ended. No
+  arrow, no mission, hardly any traffic. `--foot deck`, `deck:car` and `deck:in` show it.
 - `Radio` plays songs from a folder, or from a program on the other side of a pipe (docs/RADIO.md). It unpacks them on a
   thread of its own into `Deck`, which the audio thread empties without waiting, and `Cabin` makes them sound like a car
   radio from where you are. The song leads: at its usual setting it is louder than

@@ -31,6 +31,7 @@ enum class Sfx : uint8_t {
     Latch,    // a car's door let go of its lock
     Seat,     // and somebody sitting down in it
     Keys,     // on their ring, landing in a hand
+    Cassette, // pushed into its player, and the player taking hold of it
     Count
 };
 class Foley {

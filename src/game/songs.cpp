@@ -144,6 +144,20 @@ void Songs::folder(const std::string& path, unsigned seed) {
         stations.push_back(std::move(s));
     }
 }
+int Songs::tape(const std::string& id, const std::string& title, const std::string& from, const std::string& file) {
+    const std::string whole = "file:tape:" + id; // nobody outside is told about it
+    if (const int had = find(whole); had >= 0)
+        return had;
+    add({whole, title, from, "Tapes", 0, {}, file});
+    int s = station(kTapes);
+    if (s < 0) {
+        s = int(stations.size());
+        stations.push_back({kTapes, "Tapes", 0, {}, 0});
+    }
+    Station& t = stations[size_t(s)];
+    t.own.push_back(int(all.size()) - 1), ++t.count;
+    return t.own.back();
+}
 int Songs::next(Station& s) {
     return s.own.empty() ? -1 : s.own[s.at++ % s.own.size()];
 }

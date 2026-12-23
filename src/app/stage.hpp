@@ -303,6 +303,23 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
         }
         return;
     }
+    if (what.rfind("deck", 0) == 0) { // deck: the first tape in your pocket; deck:car, at the wheel; deck:in, playing
+        static int put = 0;
+        if (put++)
+            return;
+        g.first = {Night::Beat::Deck, 0}, g.talk = {};
+        g.me.tapes["mwema"] = 2;
+        const Spot s = g.world.nearest(g.tapes.all[0].at.x, g.tapes.all[0].at.z, 200);
+        const RoadPoint& q = g.world.at(s);
+        g.car.place(g.world, q.p - q.right * (g.world.roads[size_t(s.road)].half * .5f), q.dir);
+        if (what == "deck")
+            g.foot.stand(g.car.pos + q.right * 4, 1);
+        else
+            g.foot.folk.me().away = true, g.foot.door = Foot::Door::In;
+        if (what == "deck:in")
+            g.load();
+        return;
+    }
     if (what.rfind("home", 0) == 0) { // home: three cars of yours, one of them hurt; home:talk, on foot with her
         static int put = 0;
         if (!put++) {

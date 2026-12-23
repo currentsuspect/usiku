@@ -157,7 +157,7 @@ void Radio::silence() {
     wake.notify_all();
 }
 bool Radio::hit(float seconds, bool gently) {
-    if (!on())
+    if (!on() || single)
         return false;
     const int lead = int(seconds * 1000), now = int(at() * 1000);
     const std::string& id = songs.stations[size_t(station)].id;
@@ -219,11 +219,39 @@ void Radio::tune(const std::string& id) {
     off = id == "off";
     hoped = off ? "" : id;
 }
+void Radio::lone(int which, float wait) {
+    if (behind.empty())
+        behind = tuned().empty() ? "?" : tuned(); // "?": nobody has chosen one yet
+    leave(false);
+    silence();
+    station = songs.station(Songs::kTapes);
+    off = false, hoped.clear(), trouble.clear();
+    single = true, inside = which, soon = wait;
+    touched = 99;
+}
+void Radio::stop() {
+    leave(false);
+    silence();
+    single = false;
+    station = -1, off = true;
+}
+void Radio::resume() {
+    if (single || behind.empty())
+        return;
+    if (!on())
+        tune(behind == "?" ? "" : behind);
+    behind.clear();
+}
 void Radio::turn(int way) {
     const int n = int(songs.stations.size());
     touched = 0;
     if (!n)
         return;
+    if (single) { // the tape comes out, and the dial is where it was
+        stop(), resume();
+        return;
+    }
+    behind.clear();
     leave(false);
     silence();
     station = (station + 1 + way + n + 1) % (n + 1) - 1; // off lies between the last and the first
@@ -235,6 +263,8 @@ void Radio::turn(int way) {
 }
 void Radio::skip() {
     touched = 0;
+    if (single)
+        return stop();
     if (song < 0 || !on())
         return;
     leave(true);
@@ -249,6 +279,8 @@ void Radio::skip() {
 }
 void Radio::back() {
     touched = 0;
+    if (single) // wound back to the start
+        return lone(inside, .6f);
     int to = song;
     if (song >= 0 && at() < 4 && !before.empty()) {
         to = before.back();
@@ -262,6 +294,12 @@ void Radio::play(int which) {
     touched = 0;
     if (which < 0 || size_t(which) >= songs.all.size() || songs.stations.empty())
         return;
+    if (single || !behind.empty()) { // that station goes on after it, not the tape
+        single = false;
+        leave(false);
+        station = std::max(0, songs.station(behind));
+        off = false, behind.clear();
+    }
     if (!on())
         station = 0, off = false;
     if (which != song)
@@ -311,8 +349,12 @@ void Radio::step(float dt) {
             coming = false, retry = std::max(retry, .5f), trouble = "That one does not play.";
         }
     }
+    if (single && soon > 0 && (soon -= dt) <= 0)
+        give({inside, songs.all[size_t(inside)].file, 0});
+    if (single && soon <= 0 && !coming && (song < 0 || (ran && cabin.deck.waiting() == 0)))
+        stop(); // played out, or it would not play
     patience = std::max(0.f, patience - dt);
-    if (on() && !coming && fetching < 0 && patience <= 0 && retry <= 0) {
+    if (on() && !single && !coming && fetching < 0 && patience <= 0 && retry <= 0) {
         const int ms = song < 0 ? 0 : songs.all[size_t(song)].ms;
         if (song < 0 || ran || (ms && float(ms) / 1000 - at() < 25)) // lined up while the last one ends
             ask();
@@ -325,7 +367,10 @@ void Radio::step(float dt) {
     // Near a hidden tape the music comes and goes, more so the closer it is
     flicker += dt;
     const float torn = tape * swell(.1f, .8f, std::sin(flicker * 7.3f) * std::sin(flicker * 2.1f + 1));
-    cabin.hunting.store(!on() || empty() ? 0 : song < 0 && !cueing ? 1 : .75f * torn, std::memory_order_relaxed);
+    cabin.hunting.store(!on() || empty() || single ? 0
+                        : song < 0 && !cueing      ? 1
+                                                   : .75f * torn,
+                        std::memory_order_relaxed);
 }
 void Radio::unpack() {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);

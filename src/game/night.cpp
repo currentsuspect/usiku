@@ -308,6 +308,16 @@ void Game::firstNight() {
     talk.idle = Say::Fold;
     first = {Night::Beat::Arrive, 0};
 }
+/// From here there is nothing to do and nowhere to be. It stops raining, the last matatus go home, and a song plays.
+bool Game::load() {
+    if (mode != Mode::Drive || first.beat != Night::Beat::Deck || foot.out() || held())
+        return false;
+    first = {Night::Beat::Tape, 0};
+    first.left = Night::kTape;
+    traffic.density = .12f;
+    sky.held = 0;
+    return true;
+}
 void Game::tonight(float dt) {
     talk.step(dt);
     company(dt);
@@ -340,8 +350,13 @@ void Game::tonight(float dt) {
             first = {}, rivalry.clear(); // it came to nothing, and the town is open all the same
     }
     if (first.beat == Night::Beat::Crackle && me.tapes.contains(tapes.all[0].id) && me.tapes.at(tapes.all[0].id) == 2) {
-        first = {}; // found, and the town is open
+        first = {Night::Beat::Deck, 0}; // found: the car has a player in it
         guide.clear();
+    }
+    if (first.beat == Night::Beat::Tape && (first.left -= dt) <= 0) { // it has played out, and the town is open
+        first = {};
+        traffic.density = 1;
+        sky.held = -1;
         point();
         if (lead) // the first time, the way there as well
             guide.to(at(), facing(), work.place(lead->from)->door, work.place(lead->from)->name);

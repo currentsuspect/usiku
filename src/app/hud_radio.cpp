@@ -1,6 +1,7 @@
 // What is on: a sign that comes when a song begins or a knob is touched, and goes again.
 #include "app/hud.hpp"
 #include "app/icons.hpp"
+#include "app/radio.hpp"
 std::string Hud::fit(const Font& f, const std::string& s, float width) const {
     if (t.width(f, s) <= width)
         return s;
@@ -13,6 +14,20 @@ std::string Hud::fit(const Font& f, const std::string& s, float width) const {
     while (!out.empty() && out.back() == ' ')
         out.pop_back();
     return out + "...";
+}
+void OnAir::show(const Radio& r, float loud, int set, float knob, bool afoot) {
+    const bool lit = r.song >= 0;
+    const Song* s = lit ? &r.songs.all[size_t(r.song)] : nullptr;
+    station = r.on() ? r.songs.stations[size_t(r.station)].name : "Radio off";
+    title = s ? s->title : "", artist = s ? s->artist : "";
+    note = !r.on()              ? ""
+           : !r.trouble.empty() ? r.trouble
+           : r.awaited() >= 0   ? "Fetching " + r.songs.all[size_t(r.awaited())].title
+                                : "Finding the station...";
+    level = loud;
+    volume = knob < 1.6f ? set : -1;
+    age = std::min({lit ? r.since : r.touched, r.touched, knob + kShown - 2.2f}) +
+          (afoot ? 99.f : 0.f); // it is a thing in the car
 }
 void Hud::playing() {
     const OnAir& r = onAir;

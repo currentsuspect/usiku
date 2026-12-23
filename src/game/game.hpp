@@ -44,6 +44,7 @@ public:
     Night first;
     std::optional<Career> kept; // your own life, put aside while the first night is told again
     void firstNight();          // night.cpp
+    bool load(); // the tape goes into the player; false when there is none to put in, or you are not there
     /// What belongs in the save: never what happens in a night that is only being told.
     Career lasting() const;
     /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
