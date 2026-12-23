@@ -16,10 +16,10 @@ bool onScreen(const View& v, V3 p, float X, float Y, V3& out) {
 /// A key to press, drawn as a key, and what it does. Returns how wide it came out.
 float Hud::key(float x, float y, const char* cap, const std::string& does, float solid) {
     const float w = std::max(24 * k, t.width(t.small, cap) + 14 * k), h = 24 * k;
-    slab(x, y - 17 * k, w, h, ink::Paper.fade(solid));
-    t.text(t.small, x + w * .5f + h * .11f, y, cap, ink::Night.fade(solid), .5f);
+    slab(x, y - 17 * k, w, h, ink::Paper.fade(solid), int(cap[0]));
+    t.text(t.small, x + w * .5f, y, cap, ink::Night.fade(solid), .5f);
     if (does.empty())
-        return w + h * .22f;
+        return w + h * kLean;
     t.text(t.small, x + w + 14 * k, y, does, ink::Paper.fade(solid));
     return w + 14 * k + t.width(t.small, does);
 }

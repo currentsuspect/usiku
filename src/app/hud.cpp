@@ -2,12 +2,46 @@
 
 #include "render/logo.hpp"
 #include "render/shaders.hpp"
+/// 256 by 256, and it meets itself on every side.
+static GLuint bristles() {
+    constexpr int N = 256;
+    auto cell = [](int x, int y, int nx, int ny, int s) {
+        return hash2(((x % nx) + nx) % nx + s * 131, ((y % ny) + ny) % ny + s * 57);
+    };
+    auto cloud = [&](float x, float y, int nx, int ny, int s) { // x, y: 0..1
+        const float a = x * float(nx), b = y * float(ny), u = smooth(0, 1, a - std::floor(a)),
+                    v = smooth(0, 1, b - std::floor(b));
+        const int i = int(a), j = int(b);
+        return mix(mix(cell(i, j, nx, ny, s), cell(i + 1, j, nx, ny, s), u),
+                   mix(cell(i, j + 1, nx, ny, s), cell(i + 1, j + 1, nx, ny, s), u), v);
+    };
+    std::vector<unsigned char> px(size_t(N * N * 4));
+    for (int y = 0; y < N; ++y)
+        for (int x = 0; x < N; ++x) {
+            const float a = float(x) / N, b = float(y) / N,
+                        r = .5f * cloud(a, b, 5, 5, 1) + .3f * cloud(a, b, 13, 13, 2) + .2f * cloud(a, b, 37, 37, 3),
+                        g = .45f * cloud(a, b, 3, 61, 4) + .35f * cloud(a, b, 5, 128, 5) + .20f * cloud(a, b, 9, 23, 6),
+                        w = .5f * cloud(a, b, 64, 64, 7) + .5f * cloud(a, b, 128, 128, 8);
+            const float out[3] = {(r - .5f) * 1.7f + .5f, (g - .5f) * 1.9f + .5f, (w - .5f) * 1.4f + .5f};
+            for (size_t c = 0; c < 3; ++c)
+                px[size_t(y * N + x) * 4 + c] = static_cast<unsigned char>(255 * clamp01(out[c]));
+        }
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    return t;
+}
 Hud::Hud(int width, int height, const std::string& assets, bool screen)
     : X(float(width)), Y(float(height)), k(std::min(float(height) / 768, float(width) / 1366)),
       flat{screen ? program(kHudV, kHudF) : 0} {
     t.load(k, screen);
     if (!screen)
         return;
+    inks = bristles();
     const int size = int(150 * k);
     mark = t.picture(paintMark(assets + "/aestra-mark.svg", size), size);
 }
@@ -26,6 +60,10 @@ void Hud::end() {
     glUseProgram(flat.id);
     glUniform2f(flat["uSize"], X, Y);
     glUniform1i(flat["uFont"], 0);
+    glUniform1i(flat["uInk"], 1);
+    glUniform1f(flat["uPx"], k);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, inks);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, t.tex);
     t.s.draw();
@@ -109,21 +147,47 @@ void Hud::disc(V3 at, float r, const Ink& i) {
 }
 /// A round ground for the map, dark in the middle and soft at the edge.
 void Hud::dish(V3 at, float r, const Ink& i) {
-    constexpr int N = 48;
-    auto put = [&](float a, float far, float solid) {
-        t.s.v.push_back(
-            {at.x + std::cos(a) * far, at.y + std::sin(a) * far, -1, -1, {i.c[0], i.c[1], i.c[2], i.c[3] * solid}});
-    };
-    for (int n = 0; n < N; ++n) {
-        const float a = 6.2831853f * float(n) / N, b = 6.2831853f * float(n + 1) / N;
-        put(0, 0, 1), put(a, r, 1), put(b, r, 1);
-        put(a, r, 1), put(b, r, 1), put(b, r + 1.5f, 0);
-        put(a, r, 1), put(b, r + 1.5f, 0), put(a, r + 1.5f, 0);
+    const float e = r + 3 * k;
+    for (int n : {0, 1, 2, 0, 2, 3}) {
+        const float x = n == 1 || n == 2 ? e : -e, y = n > 1 ? e : -e;
+        t.s.v.push_back({at.x + x,
+                         at.y + y,
+                         -1,
+                         -1,
+                         {i.c[0], i.c[1], i.c[2], i.c[3]},
+                         {x / k, y / k, r / k, 0},
+                         {float(Stuff::Round), 3}});
     }
 }
-void Hud::slab(float x, float y, float w, float h, const Ink& i) {
-    const float lean = h * .22f;
-    quad({x + lean, y, 0}, {x + w + lean, y, 0}, {x + w - lean * 0, y + h, 0}, {x, y + h, 0}, i);
+void Hud::stroke(V3 a, V3 b, V3 c, V3 d, const Ink& i, Stuff s, int which) {
+    const float w = (std::hypot(b.x - a.x, b.y - a.y) + std::hypot(c.x - d.x, c.y - d.y)) / 2,
+                h = (std::hypot(d.x - a.x, d.y - a.y) + std::hypot(c.x - b.x, c.y - b.y)) / 2;
+    // The corners stray, never out of the room the shape was given by more than a hair
+    const float stray = std::min(2.6f * k, .07f * std::min(w, h));
+    V3 p[4] = {a, b, c, d};
+    for (int n = 0; n < 4; ++n) {
+        p[n].x += (hash2(which * 4 + n, 11) - .5f) * stray;
+        p[n].y += (hash2(which * 4 + n, 29) - .5f) * stray;
+    }
+    const float q[4][2] = {{0, 0}, {w / k, 0}, {w / k, h / k}, {0, h / k}};
+    for (int n : {0, 1, 2, 0, 2, 3})
+        t.s.v.push_back({p[n].x,
+                         p[n].y,
+                         -1,
+                         -1,
+                         {i.c[0], i.c[1], i.c[2], i.c[3]},
+                         {q[n][0], q[n][1], w / k, h / k},
+                         {float(s), float(which % 97)}});
+}
+void Hud::slab(float x, float y, float w, float h, const Ink& i, int which) {
+    const float lean = h * kLean;
+    const bool night = i.c[0] < .1f && i.c[1] < .1f,
+               paper = i.c[0] == ink::Paper.c[0] && i.c[1] == ink::Paper.c[1] && i.c[3] > .4f;
+    stroke({x + lean, y, 0}, {x + w + lean, y, 0}, {x + w, y + h, 0}, {x, y + h, 0}, i,
+           night                 ? Stuff::Wash
+           : paper && h > 20 * k ? Stuff::Paper
+                                 : Stuff::Paint,
+           which);
 }
 std::string Hud::clock(float s) const {
     char b[32];

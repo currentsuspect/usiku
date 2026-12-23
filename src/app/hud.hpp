@@ -71,7 +71,7 @@ public:
     // hud_sheet.cpp: what every page is built from. `age`: seconds since the page opened
     void wall(float age, bool whole);
     float sign(float x, float y, const std::string& what, const Ink& board, float age);
-    void paper(float x, float y, float w, float h, float age);
+    void paper(float x, float y, float w, float h, float age, int which = 0);
     float arrive(int row, float age) const; // 0..1, each row a moment after the one above
     void keys(float x, float y, const Keycaps& all, float align = 0, float solid = 1);
     float keysWide(const Keycaps& all) const;
@@ -82,6 +82,11 @@ public:
     static constexpr float kFoot = 500; // how wide a board at the foot may be
     float X, Y, k;                      // size of the screen, and pixels per design unit (768 high)
     Text t;
+    /// What a shape is made of. Paint, a wash of ink and torn paper have rough edges and hide a little of themselves.
+    enum class Stuff : uint8_t { Flat, Letter, Paint, Wash, Paper, Round };
+    static constexpr float kLean = .05f; // nobody hangs a sign quite straight
+    /// One stroke: from the upper left round to the lower left. `which` picks its hairs and its crooked corners.
+    void stroke(V3 a, V3 b, V3 c, V3 d, const Ink& i, Stuff s, int which);
     void quad(V3 a, V3 b, V3 c, V3 d, const Ink& i);
     void line(V3 a, V3 b, float width, const Ink& i);
     void ribbon(V3 a, V3 b, float width, const Ink& i, float fromAlpha = 1, float toAlpha = 1);
@@ -89,7 +94,7 @@ public:
     void fall(float from, float to, float dark);
     void disc(V3 at, float r, const Ink& i);
     void dish(V3 at, float r, const Ink& i);
-    void slab(float x, float y, float w, float h, const Ink& i); // a leaning box, the shape everything here is cut from
+    void slab(float x, float y, float w, float h, const Ink& i, int which = 0); // a box, as a hand would paint it
     /// The roads inside a rectangle of world, for the race page. `route` is drawn on top.
     void chart(const World& w, const Route& route, float x, float y, float width, float height);
     std::string clock(float seconds) const;
@@ -102,6 +107,7 @@ public:
 
 private:
     Prog flat;
+    GLuint inks = 0; // bristles, clouds and grain for all of it
     Glyph mark;
     struct Seen {
         float on = 0, y = 0;

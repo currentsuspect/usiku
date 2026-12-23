@@ -37,8 +37,19 @@ struct Font {
 struct Text {
     Stream<HudV> s;
     GLuint tex = 0;
+    float unit = 1; // pixels to a design unit
     Font big, title, mid, small;
+    /// No sign painter makes the same letter with a ruler: every corner lands a little beside where it was meant to.
+    static void cut(FT_Outline& o, float size, int which) {
+        const float much = size * 64 * (size > 24 * .6f ? .016f : .010f), wide = size * 64 * .42f;
+        for (int i = 0; i < o.n_points; ++i) {
+            const float x = float(o.points[i].x) / wide, y = float(o.points[i].y) / wide, s = float(which) * 1.7f;
+            o.points[i].x += FT_Pos(much * (std::sin(y * 2.9f + s) + .6f * std::sin(x * 4.3f + y * 5.1f + s * 2)));
+            o.points[i].y += FT_Pos(much * (std::sin(x * 2.3f + s * 3) + .6f * std::sin(y * 4.7f - x * 3.7f + s)));
+        }
+    }
     void load(float k, bool screen = true) { // without a screen: only how wide everything is
+        unit = k;
         FT_Library ft;
         FT_Init_FreeType(&ft);
         std::vector<unsigned char> px(kAtlas * kAtlas);
@@ -54,7 +65,9 @@ struct Text {
             FT_Set_Pixel_Sizes(fc, 0, FT_UInt(size + .5f));
             for (size_t n = 0; n < chars.size();) {
                 const int c = letter(chars, n);
-                FT_Load_Char(fc, FT_ULong(c), FT_LOAD_RENDER);
+                if (!FT_Load_Char(fc, FT_ULong(c), FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP))
+                    cut(fc->glyph->outline, size, c);
+                FT_Render_Glyph(fc->glyph, FT_RENDER_MODE_NORMAL);
                 const FT_Bitmap& b = fc->glyph->bitmap;
                 const int w = int(b.width), h = int(b.rows);
                 if (x + w + 2 > kAtlas) {
@@ -98,7 +111,7 @@ struct Text {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kAtlas, kAtlas, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        s.make(180000, {2, 2, 4});
+        s.make(180000, {2, 2, 4, 4, 2});
     }
     /// Puts a drawing of `size` pixels into a free corner of the letter sheet and returns where it is.
     Glyph picture(const std::vector<unsigned char>& mask, int size) {
@@ -131,6 +144,7 @@ struct Text {
         x -= width(f, t, tab) * align;
         x = std::floor(x + .5f);
         y = std::floor(y + .5f);
+        const float left = x, seed = float(t.size() % 7) + (t.empty() ? 0.f : float(t[0] % 13)) * .31f;
         for (size_t i = 0; i < t.size();) {
             const int ch = letter(t, i);
             const Glyph* found = f.of(ch);
@@ -141,7 +155,14 @@ struct Text {
                         x0 = std::floor(x + (cell - g.adv) / 2 + .5f) + g.x, y0 = y - g.y;
             const float q[4][2] = {{x0, y0}, {x0 + g.w, y0}, {x0 + g.w, y0 + g.h}, {x0, y0 + g.h}},
                         u[4][2] = {{g.u0, g.v0}, {g.u1, g.v0}, {g.u1, g.v1}, {g.u0, g.v1}};
-            poly(q, u, c);
+            for (int n : {0, 1, 2, 0, 2, 3})
+                s.v.push_back({q[n][0],
+                               q[n][1],
+                               u[n][0],
+                               u[n][1],
+                               {c[0], c[1], c[2], c[3]},
+                               {(q[n][0] - left) / unit, (q[n][1] - y) / unit, f.px / unit, 0},
+                               {1, seed}});
             x += cell;
         }
     }

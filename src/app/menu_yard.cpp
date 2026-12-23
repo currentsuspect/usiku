@@ -46,7 +46,8 @@ void Menu::yard(Hud& h, const Game& g) {
     const float in = h.arrive(4, age), w = 296 * k, bx = h.X - 40 * k - w, by = 118 * k, lh = 25 * k;
     const float tall = 470 * k, left = bx + 46 * k;
     t.rect(bx + 5 * k, by + 6 * k, w, tall, Ink{{0, 0, 0, .35f}}.fade(in));
-    t.rect(bx, by, w, tall, kPaper.fade(in));
+    h.stroke({bx, by, 0}, {bx + w, by, 0}, {bx + w, by + tall, 0}, {bx, by + tall, 0}, kPaper.fade(in),
+             Hud::Stuff::Paper, 8);
     for (float y = by + 96 * k; y < by + tall - 8 * k; y += lh)
         t.rect(bx, y, w, k, kWritten.fade(.13f * in));
     t.rect(bx + 34 * k, by, 1.5f * k, tall, kMargin.fade(in));

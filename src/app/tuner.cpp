@@ -130,7 +130,7 @@ void Tuner::draw(Hud& h, const Radio& r, float dt) {
                      wide),
                ink::Dim.fade(na));
     // Every song, or those that were looked for
-    const float rx = 550 * k + h.Y * .22f, right = h.X - 48 * k, each = 50 * k,
+    const float rx = 600 * k + h.Y * .13f, right = h.X - 48 * k, each = 50 * k,
                 mid =
                     std::min(h.Y * .53f, 190 * k + slide * each); // it stands still until the choice reaches the middle
     const float sa = h.arrive(3, age);
@@ -173,12 +173,8 @@ void Tuner::draw(Hud& h, const Radio& r, float dt) {
                        .fade(in),
                    1, !now);
     }
-    h.keys(x, foot,
-           {{"Left", ""},
-            {"Right", "station"},
-            {"Up", ""},
-            {"Down", "songs"},
-            {"Enter", "play"},
-            {"Esc", words.empty() ? "drive on" : "all songs"}},
-           0, h.arrive(10, age));
+    h.keys(x, foot, {{"Left", ""}, {"Right", "station"}}, 0, h.arrive(10, age));
+    h.keys(right, foot,
+           {{"Up", ""}, {"Down", "songs"}, {"Enter", "play"}, {"Esc", words.empty() ? "drive on" : "all songs"}}, 1,
+           h.arrive(10, age)); // under the songs they move through
 }

@@ -88,6 +88,8 @@ struct FxV {
 };
 struct HudV {
     float x, y, u, v, c[4];
+    float q[4] = {0, 0, 0, 0}; // how far along and down the stroke this is, and how long and tall it is; design units
+    float m[2] = {0, 0};       // what it is made of (see Hud::Stuff), and which one of many
 };
 template <class V> struct Stream {
     GLuint vao = 0, vb = 0;

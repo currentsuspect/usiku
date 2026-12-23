@@ -19,7 +19,7 @@ void Hud::dares(const Game& g) {
                ink::Dim.fade(b.a));
         t.text(t.mid, b.x + b.w, b.y + (28 + 7 * pop) * k, "+" + money(pay), ink::Hot.fade(b.a), 1, true);
         if (on)
-            t.rect(b.x, b.y + b.h - 4 * k, b.w * clamp01(all.closeFor / 5), 3 * k, ink::Teal.fade(b.a));
+            slab(b.x, b.y + b.h - 5 * k, b.w * clamp01(all.closeFor / 5), 5 * k, ink::Teal.fade(b.a));
     }
     const Dare* d = all.ahead;
     if (!d || g.rivalry.on() || g.police.state != Police::State::Quiet || (!all.doing && all.metres > 300))
