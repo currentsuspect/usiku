@@ -24,6 +24,10 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
 Arrow keys or WASD to drive, space for the handbrake, M for the map, C for the camera, R to be put back on the road, Enter at a pair of
 violet flares to race, Esc for the menu.
 
+F gets out of the car, talks, picks things up and gets back in. On foot: WASD to walk, Shift to run, arrows or the mouse to
+look, Space to jump. J strikes or fires, L kicks, K guards or aims, K with Space dodges, Shift with J charges, R reloads,
+1 to 3 choose what is in your hands. People with a mark over them have work for you.
+
     ctest --test-dir build        # drives, crashes, races and measures without a window
 
 ## It has to run on your PC

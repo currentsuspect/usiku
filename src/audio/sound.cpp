@@ -40,6 +40,7 @@ CarSound::CarSound(float rate) : R(rate) {
     rough.time(0.05f, R);
     cut.time(0.004f, R);
     inside.time(0.15f, R);
+    on.time(0.25f, R);
     vol.time(0.05f, R);
     rpm.y = 900;
     headLp[0].set(6200, 0.6f, R);
@@ -98,7 +99,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tRough = get(h.rough), tCut = get(h.cut), tIn = get(h.inside), tVol = get(h.volume),
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
                 tScr = get(h.scrape), tTh = get(h.thump), tNear = get(h.nearGap), tPan = get(h.nearPan),
-                tRush = get(h.nearRush), tKind = get(h.nearKind), tHorn = get(h.horn);
+                tRush = get(h.nearRush), tKind = get(h.nearKind), tHorn = get(h.horn), tOn = get(h.running);
     if (tTh > wasThump + 0.08f) {
         thumpAge = 0;
         thumpSize = tTh;
@@ -124,7 +125,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
         wobble += (n4() - wobble) * 0.0006f;
         const float e = rpm(tRpm) * (1 + wobble * 0.05f * (1 - clamp01((rpm.y - 900) / 2500))), ld = load(tLoad),
                     th = thr(tThr), bo = boost(tBoost), sp = speed(tSpeed), cu = cut(tCut),
-                    v01 = clamp01((e - 900) / 6400), in = inside(tIn);
+                    v01 = clamp01((e - 900) / 6400), in = inside(tIn), lives = on(tOn);
         // --- firing: six times every two turns
         cycle += e / 120 * dt;
         if (cycle >= 1) {
@@ -198,7 +199,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
             bl += q * (0.5f - x.pan);
             br += q * (0.5f + x.pan);
         }
-        const float pop = bangBody.lp(drive(body2 * 1.6f) + snap * 0.8f), crackL = bangSnap.hp(bl + br);
+        const float pop = bangBody.lp(drive(body2 * 1.6f) + snap * 0.8f), crackL = bangSnap.hp(bl + br) * lives;
         const float down = pipeLp.lp(pipe.get(R * 0.0097f));
         const float tail = sum * 0.55f + pop * 1.5f - 0.40f * down;
         pipe.put(tail);
@@ -348,8 +349,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
         const float bite = scr(tScr), grind = bite > 0.01f ? (metal.bp(n1()) * 1.3f + metal2.bp(n2())) * bite *
                                                                  (0.7f + 0.3f * n4()) * 0.8f
                                                            : 0;
-        const float mid = eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
-                          clunk + pop * 0.62f,
+        const float mid = (eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
+                           clunk + pop * 0.62f) *
+                          lives,
                     tyre = drive(front + rear) * 0.42f, pan = side(tSide) * 0.45f;
         const float loud = mid * 0.55f + tyre * 0.6f + crackL * 0.5f;
         wall[0].put(loud);

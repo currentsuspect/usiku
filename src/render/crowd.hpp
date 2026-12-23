@@ -1,9 +1,18 @@
 #pragma once
+#include "render/figure.hpp"
 #include "render/tilemesh.hpp"
+#include "render/view.hpp"
 #include "sim/traffic.hpp"
 /// Other people's vehicles: right is x, up is y from the road, and they look along -z.
 Shape vehicle(Ride ride, int look);
 constexpr int kRides = 5, kLooks = 4;
-/// Everyone within sight, posed for this moment. They turn to look as you pass, and cheer when you go by sideways.
-void drawPeople(const std::vector<const Person*>& people, V3 eye, V3 car, float slide, float time, Shape& out);
+struct Alarm { // the last shot fired: where, and how many seconds ago
+    V3 at;
+    float age = 99;
+};
+V3 placeOf(const Person& p, float time); // where they have walked to by now
+/// Everyone within sight, posed for this moment.
+void drawPeople(const std::vector<const Person*>& people, const View& view, V3 player, float slide, float time,
+                const Alarm& alarm, Shape& out);
+void drawProps(const std::vector<Prop>& props, float time, Shape& out);
 void drawBirds(V3 eye, float time, Shape& out);

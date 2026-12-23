@@ -142,7 +142,8 @@ void Hud::loading(float done, float time, const char* what) {
     t.text(t.small, cx, by + 30 * k, what, ink::Dim.fade(on), .5f);
 }
 void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
-    dial(g);
+    if (!g.foot.out())
+        dial(g);
     minimap(g, at, heading, facing);
     if (g.race)
         racing(g);
@@ -165,14 +166,15 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                    g.open(*e) ? std::string(kindName(e->kind)) + ". Press Enter to race."
                               : "Opens at level " + std::to_string(e->level) + ".",
                    ink::Hot, .5f);
-        } else if (message > 0 && !g.guide.on()) {
+        } else if (message > 0 && !g.guide.on() && !g.foot.out()) {
             message -= g.gas > 0 ? dt : 0;
             const Ink c = ink::Paper.fade(std::min(1.f, message) * .85f);
             // Lit windows can be right behind the words: a strip of night that fades out to both sides
             shade(X / 2, Y * .17f + 7 * k, 420 * k, 34 * k, .8f * std::min(1.f, message));
             t.text(t.small, X / 2, Y * .17f,
                    "Arrows or WASD to drive. Space for the handbrake. R puts you back on the road.", c, .5f);
-            t.text(t.small, X / 2, Y * .17f + 24 * k, "M for the map. C camera. Esc for the menu.", c, .5f);
+            t.text(t.small, X / 2, Y * .17f + 24 * k, "F to get out. M for the map. C camera. Esc for the menu.", c,
+                   .5f);
         }
     }
 }
@@ -279,7 +281,8 @@ void Hud::racing(const Game& g) {
 }
 /// The map: only the roads, turning with you, clear just ahead and almost gone at the rim. No frame.
 void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
-    const float rad = 118 * k, cx = 150 * k, cy = Y - 150 * k, zoom = k * mix(.42f, .25f, clamp01(g.car.speed() / 65));
+    const float rad = 118 * k, cx = 150 * k, cy = Y - 150 * k,
+                zoom = k * (g.foot.out() ? .85f : mix(.42f, .25f, clamp01(g.car.speed() / 65)));
     const V3 f = norm(V3{heading.x, 0, heading.z}), r{-f.z, 0, f.x}, mid = at + f * (rad * .30f / zoom);
     auto on = [&](V3 p) {
         const V3 d = p - mid;
@@ -325,6 +328,8 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
             spot(v->car.pos, 4, ink::Hot);
     else
         for (const Event& e : events()) { // race starts show at the rim too, so there is always somewhere to go
+            if (g.work.now)
+                break;
             const V3 d = g.startOf(e) - mid;
             const float l = std::max(1.f, len(d)), edge = reach * .62f;
             const V3 q = on(l > edge ? mid + d * (edge / l) : g.startOf(e));
@@ -332,6 +337,26 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
                 disc(q, (l > edge ? 2.6f : 4.5f) * k,
                      g.open(e) ? ink::Violet.fade(l > edge ? .55f : 1) : ink::Dim.fade(.35f));
         }
+    if (g.foot.out()) { // the car, waiting where you left it
+        const V3 d = g.car.pos - mid;
+        const float l = std::max(1.f, len(d)), edge = reach * .62f;
+        const V3 q = on(l > edge ? mid + d * (edge / l) : g.car.pos);
+        disc(q, 7 * k, ink::Night.fade(.75f));
+        icon(*this, Icon::Race, q.x, q.y, 9 * k, ink::Paper);
+    }
+    for (size_t i = 1; i < g.foot.folk.all.size(); ++i)
+        if (const Body& o = g.foot.folk.all[i]; !o.out)
+            spot(o.pos, 3.2f, ink::Red);
+    if (!g.race && !g.work.now)
+        for (const Job& j : jobs())
+            if (g.work.open(j, g.me) && !g.me.jobs.contains(j.id)) { // someone with work
+                const V3 p = g.work.stands(j), d = p - mid;
+                const float l = std::max(1.f, len(d)), edge = reach * .62f;
+                if (l < 1800) {
+                    const V3 q = on(l > edge ? mid + d * (edge / l) : p);
+                    icon(*this, Icon::Job, q.x, q.y, (l > edge ? 9 : 13) * k, ink::Teal);
+                }
+            }
     const V3 q = on(at), h{dot(facing, r), -dot(facing, f), 0}, s{-h.y, h.x, 0};
     for (int pass = 0; pass < 2; ++pass) {
         const float z = 7.5f * k * (pass ? 1.f : 1.55f);

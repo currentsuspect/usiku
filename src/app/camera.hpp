@@ -1,4 +1,5 @@
 #pragma once
+#include "game/game.hpp"
 #include "render/effects.hpp"
 /// The eye behind the car. It follows where the car goes more than where it points, so a slide shows its angle.
 class Camera {
@@ -47,8 +48,54 @@ public:
         const V3 to = me.p + V3{0, .25f, 0} - eye, across = norm(cross(to, {0, 1, 0}));
         return View(eye, to - across * aside, {0, 1, 0}, .72f, aspect, .3f, 5200); // aside: leaves room for words
     }
+    /// Over the shoulder of somebody on foot. `jolt` shakes, `kick` lifts, both 0..1.
+    View walk(const Game& g, float dt, float time, float aspect, float knock, float climb) {
+        const Foot& f = g.foot;
+        const Body& b = f.folk.me();
+        const bool gun = b.arm != Arm::Fists, talk = g.work.offer != nullptr;
+        const float guard = b.wish.guard && !talk ? 1.f : 0.f;
+        const float back = talk            ? 1.9f
+                           : guard > 0     ? (gun ? 1.75f : 3.0f)
+                           : b.pace > 4.8f ? 3.7f
+                                           : 3.1f,
+                    beside = talk        ? .62f
+                             : guard > 0 ? (gun ? .52f : .60f)
+                                         : .34f,
+                    wide = talk               ? 42.f
+                           : guard > 0 && gun ? 46.f
+                           : b.pace > 4.8f    ? 63.f
+                                              : 57.f;
+        const float q = 1 - std::exp(-dt * 7);
+        reach += (back - reach) * q;
+        shoulder += (beside - shoulder) * q;
+        lens += (wide - lens) * q;
+        const V3 at = b.pos + (b.held > 0 ? V3{} : b.vel * g.leftoverAfoot());
+        const float want = at.y + (b.out ? .6f : 1.50f);
+        high = std::fabs(want - high) > 3 ? want : high + (want - high) * (1 - std::exp(-dt * 11));
+        const float pitch = f.pitch + climb * climb * .045f, cp = std::cos(pitch);
+        const V3 dir{-std::sin(f.yaw) * cp, std::sin(pitch), -std::cos(f.yaw) * cp},
+            right{std::cos(f.yaw), 0, -std::sin(f.yaw)};
+        const V3 from{at.x, high, at.z};
+        // The eye never goes through a wall: first out to the shoulder, then back
+        const V3 side = from + right * (shoulder * f.folk.sight(from, from + right * shoulder, .12f));
+        const V3 to = side - dir * reach + V3{0, .10f, 0};
+        const float clear = std::max(.12f, f.folk.sight(side, to, .16f));
+        room = clear < room ? clear : room + (clear - room) * (1 - std::exp(-dt * 5));
+        V3 eye = mix(side, to, room);
+        eye.y = std::max(eye.y, g.world.height(eye.x, eye.z) + .25f);
+        const float k = knock * knock * .035f, stride = std::sin(b.stride * 12.566f) * .006f * smooth(3, 6, b.pace);
+        const V3 jolt{std::sin(time * 71) * k, std::sin(time * 57 + 1) * k + stride, std::sin(time * 63 + 2) * k};
+        return View(eye, dir + jolt, {0, 1, 0}, lens * .0174533f, aspect, .12f, 5200);
+    }
+    /// From one eye to the other while the door opens.
+    static View between(const View& a, const View& b, float k, float aspect) {
+        k = smooth(0, 1, k);
+        return View(mix(a.eye, b.eye, k), norm(mix(a.dir, b.dir, k)), {0, 1, 0}, 2 * std::atan(mix(a.tanY, b.tanY, k)),
+                    aspect, .15f, 5200);
+    }
     V3 aim{0, 0, -1};
 
 private:
+    float reach = 3.1f, shoulder = .34f, lens = 57, high = 0, room = 1; // on foot
     float fov = 60, shake = 0, jolt = 0, lastCrash = 0;
 };

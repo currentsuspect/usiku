@@ -24,6 +24,8 @@ public:
     std::array<int, kParts> parts{};
     float hue = 0, km = 0;
     std::map<std::string, Result> results;
+    std::map<std::string, int> jobs; // how often each was done
+    int pistol = 0, shotgun = 0;     // rounds owned; a weapon with none left stays at home
     // Settings live here too: one file to keep
     int quality = 1, volume = 8;
     bool automatic = true, fullscreen = true;

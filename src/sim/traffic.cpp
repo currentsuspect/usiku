@@ -84,16 +84,16 @@ bool Traffic::plan(const World& world, Mover& m) {
     }
     return true;
 }
-void Traffic::spawn(const World& world, const Car& player) {
+void Traffic::spawn(const World& world, V3 player, V3 ahead) {
     const float turn = random() * 6.2832f, away = 170 + 200 * random();
-    const V3 at = player.pos + V3{std::cos(turn) * away, 0, std::sin(turn) * away};
+    const V3 at = player + V3{std::cos(turn) * away, 0, std::sin(turn) * away};
     const Spot s = world.nearest(at.x, at.z, 60);
     if (s.road < 0 || world.roads[size_t(s.road)].kind == RoadKind::Track)
         return;
     const Road& r = world.roads[size_t(s.road)];
-    const V3 where = r.at(s.i).p, to = where - player.pos;
+    const V3 where = r.at(s.i).p, to = where - player;
     const float far = len(to);
-    if (far < 150 || (far < 260 && dot(norm(to), player.fwd()) > .5f))
+    if (far < 150 || (far < 260 && dot(norm(to), ahead) > .5f))
         return; // never appear in front of the player's eyes
     int jAt = 0;
     for (int d : {-1, 1})
@@ -210,6 +210,8 @@ float Traffic::wanted(const World& world, Mover& m, size_t self, const std::vect
             follow(all[k].pos, all[k].vel, all[k].half, all[k].longHalf, false);
     for (const Car* c : cars)
         follow(c->pos, c->vel, .92f, 2.1f, c == cars[0]);
+    if (afoot)
+        follow(*afoot, {}, .45f, .5f, true);
     return want;
 }
 void Traffic::move(Mover& m, float dt) {
@@ -266,23 +268,23 @@ void Traffic::meet(Mover& m, Car& c) {
         m.calm = 9;
     }
 }
-void Traffic::step(const World& world, std::vector<Car*>& cars, float dt) {
+void Traffic::step(const World& world, std::vector<Car*>& cars, float dt, const V3* walker) {
+    afoot = walker;
     holds.resize(world.junctions.size());
     clock += dt;
     hit = std::max(0.f, hit - dt * 5);
     const Car& player = *cars[0];
     spawnWait -= dt;
-    const V3 land = world.biome(player.pos.x, player.pos.z);
+    const V3 middle = walker ? *walker : player.pos, land = world.biome(middle.x, middle.z);
     const size_t most = size_t(density * (land.x > .4f ? 30 : land.y > .5f ? 6 : 13));
     if (spawnWait <= 0 && all.size() < most) {
         spawnWait = .05f;
-        spawn(world, player);
+        spawn(world, middle, player.fwd());
     }
     for (size_t i = 0; i < all.size(); ++i) {
         Mover& m = all[i];
         const bool more = plan(world, m);
-        if (len(m.pos - player.pos) > kForget || (!more && m.along > float(m.line.size() - 6) * kStep) ||
-            m.waited > 40) {
+        if (len(m.pos - middle) > kForget || (!more && m.along > float(m.line.size() - 6) * kStep) || m.waited > 40) {
             all[i] = all.back();
             all.pop_back();
             --i;

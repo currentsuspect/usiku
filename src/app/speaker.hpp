@@ -47,6 +47,7 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     h.from(car, g.gas);
     h.inside = inside ? 1.f : 0.f;
     h.volume = volume;
+    h.running = g.foot.out() ? 0.f : 1.f;
     const Spot s = car.here;
     float town = 0, left = 0, right = 0;
     if (s.road >= 0 && std::fabs(s.lateral) < 40) {

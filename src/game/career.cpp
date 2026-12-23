@@ -91,6 +91,9 @@ bool Career::save(const std::string& file) const {
             f << "part " << info(Part(p)).key << ' ' << parts[size_t(p)] << '\n';
         for (auto& [id, r] : results)
             f << "result " << id << ' ' << r.place << ' ' << r.time << ' ' << r.score << '\n';
+        for (auto& [id, n] : jobs)
+            f << "job " << id << ' ' << n << '\n';
+        f << "pistol " << pistol << "\nshotgun " << shotgun << '\n';
         f.flush();
         if (!f)
             return false;
@@ -124,7 +127,16 @@ bool Career::load(const std::string& file) {
             in >> c.automatic;
         else if (word == "fullscreen")
             in >> c.fullscreen;
-        else if (word == "part") {
+        else if (word == "pistol")
+            in >> c.pistol;
+        else if (word == "shotgun")
+            in >> c.shotgun;
+        else if (word == "job") {
+            std::string id;
+            int n = 0;
+            if (in >> id >> n)
+                c.jobs[id] = std::max(0, n);
+        } else if (word == "part") {
             std::string key;
             int n = 0;
             in >> key >> n;
@@ -140,6 +152,8 @@ bool Career::load(const std::string& file) {
     }
     c.money = std::max(0L, c.money);
     c.rep = std::max(0L, c.rep);
+    c.pistol = std::clamp(c.pistol, 0, 999);
+    c.shotgun = std::clamp(c.shotgun, 0, 999);
     c.quality = std::clamp(c.quality, 0, 2);
     c.volume = std::clamp(c.volume, 0, 10);
     *this = c;

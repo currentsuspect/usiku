@@ -126,12 +126,14 @@ void Scene::draw(const Moment& now, int width, int height) {
     flames.clear();
     for (V3 f : tiles.fires)
         flames.push_back({f + V3{0, .45f, 0}, {1, .38f, .08f}, kFire, f.y});
+    for (const Lamp& l : now.flashes)
+        flames.push_back(l);
     float pool[8][4] = {}, poolC[8][3] = {};
     {
         std::pair<float, const Lamp*> best[8];
         for (auto& b : best)
             b = {1e9f, nullptr};
-        const V3 mid = me.p + v.dir * 12;
+        const V3 mid = now.middle + v.dir * 12;
         auto offer = [&](const Lamp& l) {
             const float d = len(l.p - mid);
             if (d > 130 || d >= best[7].first)
@@ -197,7 +199,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform1f(p["uNight"], now.night);
         glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
-        glUniform3f(p["uGust"], me.p.x, me.p.y, me.p.z);
+        glUniform3f(p["uGust"], now.middle.x, now.middle.y, now.middle.z);
         glUniform4f(p["uPoolAll"], middle.x, middle.y, middle.z, reach * reach);
         glUniform4fv(p["uPool"], 8, pool[0]);
         glUniform3fv(p["uPoolC"], 8, poolC[0]);
@@ -219,7 +221,25 @@ void Scene::draw(const Moment& now, int width, int height) {
     glEnable(GL_CULL_FACE);
     living.v.clear();
     living.i.clear();
-    drawPeople(tiles.people, v.eye, me.p, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, living);
+    drawPeople(tiles.people, v, now.middle, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, now.alarm, living);
+    if (now.folk)
+        figures.draw(living, *now.folk, v.eye, t, now.dt, now.ahead, now.swing);
+    for (const Moment::Waiting& p : now.waiting) {
+        const float far = len(p.at - v.eye);
+        if (far > 140 || !v.sees(p.at + V3{0, 1, 0}, 1.3f))
+            continue;
+        Body b;
+        b.pos = p.at;
+        b.look = p.look;
+        Stance s = stanceOf(b, t + float(p.look), 0, 0);
+        if (p.talks) {
+            s.hand[0] = {-.20f + .07f * std::sin(t * 2.1f), 1.16f + .08f * std::sin(t * 2.9f), -.32f};
+            s.hand[1] = {.24f + .05f * std::sin(t * 1.7f + 1), 1.08f + .12f * std::sin(t * 2.3f + 2), -.28f};
+            s.nod += .05f * std::sin(t * 3.1f);
+        }
+        drawFigure(living, p.at, p.face, s, lookOf(p.look), far < 14 ? Close::Near : Close::Mid);
+    }
+    drawProps(now.props, t, living);
     drawBirds(v.eye, t, living);
     glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
     glBindVertexArray(alive.vao);
@@ -260,6 +280,23 @@ void Scene::draw(const Moment& now, int width, int height) {
     for (size_t k = 1; k < now.cars.size(); ++k)
         if (len(now.cars[k].p - v.eye) < 200)
             shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * 1.15f, now.cars[k].f * 2.25f, .8f);
+    auto under = [&](V3 p, float r, float a) { // everyone on their feet stands on something
+        if (len(p - v.eye) < 60 && v.sees(p, 2))
+            for (int i = 0; i < 10; ++i) {
+                const float b = .62831853f * float(i), c = b + .62831853f, y = w.height(p.x, p.z) + .04f;
+                stream.v.push_back({{p.x, y, p.z}, {0, 0, 0, a}, 0, 0});
+                stream.v.push_back({{p.x + std::cos(b) * r, y, p.z + std::sin(b) * r}, {0, 0, 0, a * .3f}, 1, 0});
+                stream.v.push_back({{p.x + std::cos(c) * r, y, p.z + std::sin(c) * r}, {0, 0, 0, a * .3f}, 1, 0});
+            }
+    };
+    if (now.folk)
+        for (const Body& b : now.folk->all)
+            if (!b.away)
+                under(b.pos, b.standing() ? .46f : .85f, b.grounded ? .85f : .45f);
+    for (const Moment::Waiting& p : now.waiting)
+        under(p.at, .46f, .85f);
+    for (const Person* p : tiles.people)
+        under(placeOf(*p, t), .44f * p->scale, .8f);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-2, -8);
     stream.draw();
@@ -340,7 +377,11 @@ void Scene::glow(const View& v, V3 p, float size, V3 c, float heart) {
     const float l = len(d);
     if (l > 900 || !v.sees(p, size))
         return;
-    const float f = std::exp(-l * .0018f);
+    // A glow that reaches the eye would cover the whole picture and light nothing: it is gone before it gets there
+    const float close = smooth(size * .75f, size * 1.7f, dot(d, v.dir));
+    if (close <= 0)
+        return;
+    const float f = std::exp(-l * .0018f) * close;
     p = p - d * (std::min(.6f, l * .1f) / l);
     for (int j : {0, 1, 2, 0, 2, 3})
         stream.v.push_back({p + v.right * (kQuad[j][0] * size) + v.up * (kQuad[j][1] * size),
