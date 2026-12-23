@@ -4,6 +4,7 @@
 // a gearbox and a limited-slip differential. Nothing in here fakes a drift; the keyboard help is all in `Hands`.
 struct Controls {
     float throttle = 0, brake = 0, steer = 0, handbrake = 0;
+    float aid = 0; // turning moment asked of the stability system, newton metres, + right
     int gear = 1;
     bool clutch = false;
 }; // steer: wheel angle in radians, + right
@@ -13,7 +14,8 @@ struct CarSpec { // Working name "Kifaru": rear drive, straight six, one turbo.
     float front = 1.24f, rear = 1.36f, track = 0.77f, hub = 0.19f; // from the centre of mass, metres
     float radius = 0.33f, wheelI = 1.25f, rest = 0.42f, travel = 0.17f;
     float kF = 41000, kR = 37000, cF = 3900, cR = 3700, barF = 21000, barR = 12000;
-    float muF = 1.20f, muR = 1.17f, peakAngle = 0.125f, peakSlip = 0.105f, slideGrip = 0.80f;
+    float muF = 1.42f, muR = 1.40f, peakAngle = 0.125f, peakSlip = 0.105f, slideGrip = 0.90f;
+    float aid = 12000; // the most the stability system can turn the car with, as uneven braking does in a real one
     float idle = 900, redline = 7300, engineI = 0.17f, torque = 470;
     float gears[7] = {-3.4f, 0, 3.55f, 2.25f, 1.60f, 1.22f, 0.97f};
     float top = 0.79f, final = 3.75f;

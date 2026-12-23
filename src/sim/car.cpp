@@ -160,6 +160,11 @@ void Car::step(const World& world, const Controls& c, float dt) {
         force += f;
         torque += cross(a, f);
     }
+    // The stability system works through the tyres: no grip under them, no help from it.
+    float held = 0;
+    for (const Wheel& x : w)
+        held += x.touching ? .25f * std::min(1.f, x.ground) : 0;
+    torque += U * (-std::clamp(c.aid, -s.aid, s.aid) * held);
     water = 0;
     for (const Ground& g : gr)
         water += g.water / 4;
@@ -343,16 +348,28 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     // Hands: the key asks for a tyre slip angle, not a wheel angle. With no key the wheels follow the way the car is
     // really going, as a wheel does through your fingers, so a slide is caught by letting go and steered by leaning on
     // it.
-    const float want = float(k.right) - float(k.left), quick = 5.2f - 2.4f * smooth(15, 60, v);
+    const float want = float(k.right) - float(k.left), quick = 6.5f - 3.2f * smooth(15, 60, v);
     wheel = toward(wheel, want, dt * (want * wheel < 0 || want == 0 ? quick * 1.7f : quick));
     // On top of that they chase the turn rate the corner needs, which damps the car: it settles instead of fishtailing.
     const float path = v < 2.5f ? 0 : std::atan2(dot(c.vel, c.right()), std::max(1.f, std::fabs(fwd))),
                 turning = -dot(c.om, c.up());
-    const float corner = 10.5f / std::max(v, 9.f), slow = 0.60f, fast = c.s.peakAngle * 1.0f,
+    const float corner = 13.0f / std::max(v, 7.5f), slow = 0.60f, fast = c.s.peakAngle * 1.0f,
                 lean = mix(slow, fast, smooth(3, 16, v)), help = fwd > 0 ? smooth(4, 10, v) : 0;
     o.steer = std::clamp(path * help * 0.96f + wheel * lean + help * kDamp * (wheel * corner - turning), -0.80f, 0.80f);
     steer = toward(steer, o.steer, dt * 7.5f);
     o.steer = steer; // arms are only so fast
+    // The aid turns the nose towards what the keys ask. Leaning into a corner it brings the car round, more so on the
+    // handbrake; leaning the other way, or letting go, it calls the slide off. How far out the tail may hang is
+    // limited.
+    if (fwd > 2) {
+        const float out = -beta * (wheel < 0 ? -1.f : 1.f); // + when the nose already points further into the turn
+        const float room = 1 - smooth(.50f, .85f, out), swing = hand > .3f ? 2.3f : corner * (gas > .5f ? 1.25f : 1.1f);
+        const float settle = std::clamp(beta, -.9f, .9f) * (std::fabs(want) < .5f ? 2.6f
+                                                            : want * beta > 0     ? 3.4f
+                                                                                  : 0.f);
+        const float ask = wheel * swing * room + settle;
+        o.aid = std::clamp((ask - turning) * 6500.f, -c.s.aid, c.s.aid) * smooth(2, 7, fwd);
+    }
     // Throttle foot: no pointless wheelspin in a straight line, and it eases off before a slide becomes a spin.
     float foot = gas;
     const float spin = std::max(c.w[2].slip, c.w[3].slip), wide = std::fabs(beta);
@@ -360,7 +377,9 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
         const float straight = 1 - smooth(0.08f, 0.2f, wide);
         if (!k.hand)
             foot *= 1 - 0.6f * straight * smooth(1.2f, 2.6f, spin);
-        foot *= 1 - 0.75f * smooth(0.78f, 1.05f, wide);
+        foot *= 1 - 0.75f * smooth(0.70f, 0.95f, wide);
+        if (want * beta > 0 || (want == 0 && !k.hand)) // coming out of a slide: let the back wheels find their grip
+            foot *= 1 - (want == 0 ? .35f : .7f) * smooth(.16f, .40f, wide);
     }
     if (!k.gas && !k.brake && v < 1.2f)
         brk = std::max(brk, 0.25f); // hold it on a hill
