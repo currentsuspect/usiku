@@ -213,11 +213,13 @@ int main(int argc, char** argv) {
     }
     if (o.page) {
         const std::string p = o.page;
+        stage::page(game, p);
         menu.show(p == "races"      ? Menu::Page::Races
                   : p == "garage"   ? Menu::Page::Garage
                   : p == "settings" ? Menu::Page::Settings
                   : p == "pause"    ? Menu::Page::Pause
                   : p == "result"   ? Menu::Page::Result
+                  : p == "tapes"    ? Menu::Page::Tapes
                                     : Menu::Page::Main);
     }
     if (o.guide)

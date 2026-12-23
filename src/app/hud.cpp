@@ -110,12 +110,6 @@ std::string Hud::clock(float s) const {
     snprintf(b, sizeof b, "%d:%05.2f", int(s) / 60, double(s - float(int(s) / 60 * 60)));
     return b;
 }
-std::string Hud::money(long v) {
-    std::string s = std::to_string(v);
-    for (int i = int(s.size()) - 3; i > 0; i -= 3)
-        s.insert(size_t(i), ",");
-    return s;
-}
 void Hud::loading(float done, float time, const char* what) {
     const float in = smooth(0, .7f, time), size = mark.w, cx = X / 2, cy = Y * .44f;
     t.rect(0, 0, X, Y, ink::Night);
@@ -175,19 +169,19 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
         t.text(t.small, X - 48 * k, 78 * k, hour, ink::Faint.fade(3), 1);
         if (const Event* e = g.nearby()) {
             t.text(t.mid, X / 2, Y - 130 * k, e->name, ink::Paper, .5f);
-            t.text(t.small, X / 2, Y - 102 * k,
-                   g.open(*e) ? std::string(kindName(e->kind)) + ". Press Enter to race."
-                              : "Opens at level " + std::to_string(e->level) + ".",
-                   ink::Hot, .5f);
+            if (g.open(*e))
+                keys(X / 2, Y - 96 * k, {{"Enter", kindName(e->kind)}}, .5f);
+            else
+                t.text(t.small, X / 2, Y - 102 * k, "Opens at level " + std::to_string(e->level) + ".", ink::Hot, .5f);
         } else if (message > 0 && !g.guide.on() && !g.foot.out()) {
             message -= g.gas > 0 ? dt : 0;
-            const Ink c = ink::Paper.fade(std::min(1.f, message) * .85f);
+            const float a = std::min(1.f, message);
             // Lit windows can be right behind the words: a strip of night that fades out to both sides
-            shade(X / 2, Y * .17f + 7 * k, 420 * k, 34 * k, .8f * std::min(1.f, message));
-            t.text(t.small, X / 2, Y * .17f,
-                   "Arrows or WASD to drive. Space for the handbrake. R puts you back on the road.", c, .5f);
-            t.text(t.small, X / 2, Y * .17f + 24 * k,
-                   "F to get out. M for the map. C camera. B looks back. Esc for the menu.", c, .5f);
+            shade(X / 2, Y * .17f + 12 * k, 480 * k, 60 * k, .8f * a);
+            keys(X / 2, Y * .17f,
+                 {{"WASD", "drive"}, {"Space", "handbrake"}, {"R", "back on the road"}, {"F", "get out"}}, .5f, a);
+            keys(X / 2, Y * .17f + 36 * k, {{"M", "map"}, {"C", "camera"}, {"B", "look back"}, {"Esc", "menu"}}, .5f,
+                 a);
         }
     }
 }

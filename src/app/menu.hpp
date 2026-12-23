@@ -3,7 +3,7 @@
 /// The pages shown while not driving. Arrow keys move, Enter chooses, Esc goes back.
 class Menu {
 public:
-    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Result };
+    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Result, Tapes };
     enum class Ask : uint8_t { Nothing, Drive, Race, Again, Leave, Home, Quit, Changed };
     enum class Key : uint8_t { Up, Down, Left, Right, Enter, Back };
     Page page = Page::Main;
@@ -15,13 +15,19 @@ public:
 private:
     Page before = Page::Main;
     int pick = 0;
-    float age = 0, slide = 0, said = 9;
+    float age = 0, slide = 0, said = 9, come = 0; // come: how far the right-hand side has come in
+    static constexpr float kLeft = 76;            // where every page begins, in design units
     std::string say;
     Route route;
     int routed = -1;
     int count(const Game& g) const;
     std::vector<std::string> lines(const Game& g) const;
+    static std::vector<const char*> regions(const Game& g);
+    void line(Hud& h, int i, float y, float wide, int sign, const std::string& name, const std::string& note,
+              const Ink& c, const Ink& noted);
+    void list(Hud& h, const Game& g);
     void races(Hud& h, const Game& g);
+    void tapes(Hud& h, const Game& g);
     void garage(Hud& h, const Game& g);
     void settings(Hud& h, const Game& g);
     void result(Hud& h, const Game& g);

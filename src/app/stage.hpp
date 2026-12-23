@@ -57,6 +57,27 @@ inline void visit(Game& g, const std::string& what, float t) { // a hidden tape,
                 taken = true, g.foot.stand(q.at + d * 1.2f, std::atan2(d.x, d.z));
         }
 }
+/// Something to show on a page: a life half lived, or a race just run.
+inline void page(Game& g, const std::string& what) {
+    int n = 0;
+    if (what == "tapes")
+        for (const Tape& t : g.tapes.all)
+            if (n++; n % 5)
+                g.me.tapes[t.id] = n % 3 ? 2 : 1;
+    if (what == "races")
+        for (const Event& e : events())
+            if (g.open(e) && n++ < 2)
+                g.me.results[e.id] = {n, 83.4f + float(n), 0};
+    if (what == "garage")
+        g.me.parts = {2, 1, 0, 3, 0, 1, 0};
+    if (what == "result" && g.race) {
+        for (Progress& p : g.race->all)
+            p.time = 84.31f + 1.73f * float(n++);
+        g.won = g.race->event.prize;
+        g.wonRep = g.race->event.rep;
+        g.best = true;
+    }
+}
 inline void yard(Game& g, const std::string& what) { // yard:<kind of thing>:<which one> behind the street fronts
     static bool there = false;
     if (std::exchange(there, true))
