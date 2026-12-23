@@ -62,6 +62,7 @@ struct Body {
     float jumpFor = 0, strikeFor = 0, kickFor = 0, reloadFor = 0; // a press is remembered for a moment
     float air = 0, wade = 0, fired = -9;                          // fired: when the gun last did
     int combo = 0, mark = -1;
+    V3 push;   // how the speed is changing, m/s2, in the body's own space: x right, z behind
     V3 thrown; // which way the last hit pushed
     Surface on = Surface::Paving;
     int look = 0;

@@ -98,9 +98,12 @@ void Folk::move(Body& b, float dt) {
     b.guardAge = ready ? b.guardAge + dt : 0;
     V3 flat{b.vel.x, 0, b.vel.z};
     if (free && !b.out) {
-        float top = ready ? 2.1f : b.wish.run ? 6.2f : 3.4f;
+        float top = ready                     ? 2.1f
+                    : b.wish.run              ? 6.2f
+                    : b.side == 0 && !awake() ? 2.0f
+                                              : 3.4f; // nobody strolls into a fight
         if (b.carrying)
-            top = b.wish.run ? 3.7f : 2.3f;
+            top = b.wish.run ? 3.7f : 1.7f;
         if (b.side != 0)
             top *= ready ? .8f : .82f;
         top *= 1 - .55f * clamp01(b.wade);
@@ -112,7 +115,12 @@ void Folk::move(Body& b, float dt) {
             want = want * std::clamp(1.12f - rise * .75f, .0f, 1.f);
         }
         const V3 dv = want - flat;
-        const float most = (b.grounded ? (dot(want, want) > dot(flat, flat) ? 17.f : 24.f) : 3.5f) * dt, l = len(dv);
+        const float most =
+                        (b.grounded ? (dot(want, want) > dot(flat, flat) ? mix(16.f, 7.f, smooth(1.5f, 5.5f, len(flat)))
+                                                                         : 20.f)
+                                    : 3.5f) *
+                        dt,
+                    l = len(dv);
         flat = l > most ? flat + dv * (most / l) : want;
         const float v = len(flat);
         if (ready || (b.arm != Arm::Fists && b.recoil > .05f))
@@ -134,6 +142,8 @@ void Folk::move(Body& b, float dt) {
         b.grounded = false;
         news.push_back({News::Jump, b.pos, {}, 1, index(b), b.on});
     }
+    const V3 gain = (flat - V3{b.vel.x, 0, b.vel.z}) * (1 / std::max(1e-4f, dt));
+    b.push = mix(b.push, V3{dot(gain, b.right()), 0, -dot(gain, b.forward())}, 1 - std::exp(-dt * 9));
     b.vel = {flat.x, b.vel.y - 12.5f * dt, flat.z};
     b.pos += b.vel * dt;
     meet(b);

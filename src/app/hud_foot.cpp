@@ -142,13 +142,10 @@ void Hud::afoot(const Game& g, const View& view, float time, float dt) {
         struct Tip {
             const char *cap, *does;
         };
-        const Tip calm[] = {{"WASD", "walk"}, {"Shift", "run"}, {"Arrows", "look"}, {"Space", "jump"}, {"F", "do"}},
-                  hands[] = {{"J", "punch"},
-                             {"L", "kick"},
-                             {"K", "guard"},
-                             {"K + Space", "dodge"},
-                             {"Shift + J", "charge"}},
-                  shots[] = {{"K", "aim"}, {"J", "fire"}, {"R", "reload"}, {"Arrows", "next one"}, {"1 2 3", "weapon"}};
+        const Tip
+            calm[] = {{"WASD", "walk"}, {"Shift", "run, one tap"}, {"Arrows", "look"}, {"Space", "jump"}, {"F", "do"}},
+            hands[] = {{"J", "punch"}, {"L", "kick"}, {"K", "guard"}, {"K + Space", "dodge"}, {"Shift + J", "charge"}},
+            shots[] = {{"K", "aim"}, {"J", "fire"}, {"R", "reload"}, {"Arrows", "next one"}, {"1 2 3", "weapon"}};
         const Tip* tips = fight ? (gun ? shots : hands) : calm;
         taught += dt * (fight ? 1.f : me.pace > 1 ? 1.f : .25f);
         const float a = smooth(14, 13, taught) * .92f;

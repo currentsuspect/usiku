@@ -503,7 +503,9 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         const V3 hip = s.pelvis + swung({e * .088f * W, -.045f, 0}, s.hips);
         V3 ankle = s.foot[i];
         const V3 toes = swung({e * std::sin(s.out[i]), 0, -std::cos(s.out[i])}, s.hips * .3f);
-        const V3 knee = bend(hip, ankle, kThigh, kShin, toes + V3{e * .10f, .12f, 0});
+        // The knee points where the toes do, and up once the leg itself does
+        const float raised = std::max(0.f, dot(norm(ankle - hip), toes));
+        const V3 knee = bend(hip, ankle, kThigh, kShin, toes + V3{e * .10f, .12f + 2.5f * raised, 0});
         knees[i] = knee;
         const bool bare = l.top == Look::Dress;
         const V3 cloth = bare ? l.skin : l.legs;
@@ -535,7 +537,8 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         // Arms
         const V3 joint = s.chest + swung({e * .158f * W, -.072f, 0}, s.shoulders);
         V3 wrist = s.hand[i];
-        const V3 elbow = bend(joint, wrist, kUpper, kFore, swung({e * (.45f + .5f * armUp), -.75f, .55f}, s.shoulders));
+        const V3 elbow =
+            bend(joint, wrist, kUpper, kFore, swung({e * (s.elbows + .5f * armUp), -.75f, .55f}, s.shoulders));
         const bool sleeve = l.top == Look::Jacket || l.top == Look::Hood || l.top == Look::Coat;
         const V3 arms = l.top == Look::Jacket ? l.trim
                         : l.top == Look::Vest ? l.trim

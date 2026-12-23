@@ -37,7 +37,8 @@ public:
 
 private:
     const World& w;
-    float side = 1, idle = 0, walked = 0, flick = 0;
+    float side = 1, idle = 0, walked = 0, flick = 0, rested = 0;
+    bool running = false, shift = false; // running: one press starts it, standing still ends it
     V3 from, aim{0, 0, -1};
     V3 seat(const Car& car) const { return car.pos + car.right() * (side * .38f) - car.up() * .5f; }
     V3 beside(const Car& car, float s) const;

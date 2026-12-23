@@ -24,7 +24,7 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
 Arrow keys or WASD to drive, space for the handbrake, M for the map, C for the camera, B to look back, R to be put back on the road, Enter at a pair of
 violet flares to race or beside a rival who is out tonight, Esc for the menu.
 
-F gets out of the car, talks, picks things up and gets back in. On foot: WASD to walk, Shift to run, arrows or the mouse to
+F gets out of the car, talks, picks things up and gets back in. On foot: WASD to walk, a tap of Shift to run, arrows or the mouse to
 look, Space to jump. J strikes or fires, L kicks, K guards or aims, K with Space dodges, Shift with J charges, R reloads,
 1 to 3 choose what is in your hands. People with a mark over them have work for you.
 

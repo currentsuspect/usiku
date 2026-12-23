@@ -16,6 +16,7 @@ Stance mix(const Stance& a, const Stance& b, float k) {
         s.out[i] = mix(a.out[i], b.out[i], k);
     }
     s.fist = mix(a.fist, b.fist, k);
+    s.elbows = mix(a.elbows, b.elbows, k);
     s.tip = mix(a.tip, b.tip, k);
     s.over = b.tip > .01f ? b.over : a.over;
     s.drop = mix(a.drop, b.drop, k);
@@ -42,55 +43,78 @@ constexpr float kPi = 3.14159265f;
 float hump(float x) { // 0 at both ends, 1 in the middle
     return x <= 0 || x >= 1 ? 0 : std::sin(x * kPi);
 }
-/// Standing and going: the feet hold the ground they are put down on, everything above follows from that.
+/// A foot through the air: leaves and lands with something of the ground's speed, so it reaches, then draws back.
+float carried(float from, float to, float leaves, float lands, float q) {
+    const float a = q * q, c = a * q;
+    return (2 * c - 3 * a + 1) * from + (c - 2 * a + q) * leaves + (3 * a - 2 * c) * to + (c - a) * lands;
+}
+/// Standing and going: the feet hold the ground they are put down on, everything above follows from that. The numbers
+/// are what is measured on people: a walk rolls from heel to toe over a nearly straight leg, a run falls from one bent
+/// leg to the other and has both feet off the ground in between.
 Stance going(const Body& b, float time) {
     Stance s;
     const V3 r = b.right(), f = b.forward(), flat{b.vel.x, 0, b.vel.z};
-    const float v = b.pace, moving = smooth(.1f, .9f, v), running = smooth(2.2f, 4.6f, v), along = dot(flat, f);
+    const float v = b.pace, moving = smooth(.1f, .9f, v), run = smooth(2.0f, 3.0f, v), fast = smooth(3, 6.2f, v),
+                along = dot(flat, f);
     V3 dir{dot(flat, r), 0, -along};
     dir = len(dir) > .05f ? norm(dir) : V3{0, 0, -1};
-    const float back = along < -.3f * len(flat) ? -1.f : 1.f;
-    const float cycle = .95f + .36f * v, duty = mix(.62f, .36f, smooth(1.4f, 5, v)), reach = duty * cycle * .5f;
+    const float back = along < -.3f * len(flat) ? -1.f : 1.f, ahead = std::fabs(dir.z);
+    const float cycle = .95f + .36f * v, duty = mix(mix(.63f, .58f, smooth(1, 2, v)), mix(.36f, .25f, fast), run),
+                reach = duty * cycle * .5f,
+                // less in front of you than behind, and the faster the more so
+        shift = mix(.03f, .15f, run) * ahead * (back > 0 ? 1.f : 0.f);
     const float breath = std::sin(time * 1.9f), rest = 1 - moving;
     for (int i = 0; i < 2; ++i) {
-        const float e = i ? 1.f : -1.f;
+        const float e = i ? 1.f : -1.f, off = mix(.95f, 1.15f, run); // off: how steep the foot is when it leaves
         float p = b.stride + (i ? .5f : 0);
         p -= std::floor(p);
-        float at, lift = 0, toe = 0;
+        float at, lift, toe;
         if (p < duty) {
             const float q = p / duty;
-            at = reach * (1 - 2 * q);
-            toe = -.35f * smooth(.18f, 0, q) + .75f * smooth(.62f, 1, q);
-            lift = .055f * smooth(.70f, 1, q);
+            at = reach * (1 - 2 * q) - shift;
+            toe = -mix(.32f, .08f, run) * smooth(.16f, 0, q) + off * smooth(mix(.52f, .45f, run), 1, q);
+            lift = .135f * std::sin(std::max(0.f, toe)); // it turns about the ball, so the heel has to come up
         } else {
-            const float q = (p - duty) / (1 - duty);
-            at = -reach + 2 * reach * smooth(0, 1, q) * (1 + .06f * hump(q));
-            lift = .055f * (1 - q) + hump(std::pow(q, mix(.9f, .62f, running))) * mix(.10f, .34f, running);
-            toe = mix(.75f, -.35f, smooth(.1f, .9f, q)) + running * .5f * hump(q);
+            const float q = (p - duty) / (1 - duty), pull = -2 * reach * (1 - duty) / duty;
+            at = carried(-reach - shift, reach - shift, pull * .35f, pull * mix(.30f, .22f, run), q);
+            const float leave = .135f * std::sin(off) * (1 - smooth(0, mix(.75f, .6f, run), q));
+            lift = leave + mix(.050f * hump(std::pow(q, .55f)) + .022f * hump((q - .45f) * 1.8f),
+                               mix(.27f, .43f, fast) * hump(std::pow(q, .72f)), run);
+            toe = mix(off, -mix(.32f, .08f, run), smooth(mix(0.f, .25f, run), .92f, q));
         }
-        s.foot[i] = V3{e * mix(.115f, .085f, moving), kAnkle, .02f} + dir * (back * at * moving) +
+        s.foot[i] = V3{e * mix(.115f, mix(.075f, .055f, run), moving), kAnkle, .02f} + dir * (back * at * moving) +
                     V3{0, lift * moving, 0} + V3{0, 0, rest * (i ? .06f : -.05f)};
         s.toe[i] = toe * moving * back;
-        s.out[i] = mix(.24f, .07f, moving);
+        s.out[i] = mix(.24f, mix(.10f, .04f, run), moving);
     }
-    const float turn = 2 * kPi * b.stride, twice = std::cos(2 * (turn - duty * kPi));
-    const float lean = (.02f + .040f * v * (back > 0 ? 1.f : -.4f)) * moving, side = dir.x * .03f * v;
-    s.pelvis = {.022f * std::sin(turn + .6f) * moving + .018f * std::sin(time * .55f) * rest,
-                .985f - .025f * moving - .085f * running + twice * moving * mix(.014f, -.034f, running), 0};
-    const float reachHip = .17f * std::cos(turn) * moving;
-    s.hips = -reachHip * .8f;
-    s.shoulders = reachHip * mix(1.1f, 1.9f, running);
-    s.chest = s.pelvis + V3{side, .470f + .006f * breath * rest, -std::sin(lean) * .55f};
-    s.head = s.chest + V3{side * .2f, .190f, -.015f - lean * .10f};
-    s.nod = -lean * .3f + .02f * std::sin(time * .8f) * rest;
+    // Highest over the standing leg when walking, lowest there when running; and always over the foot that carries
+    const float turn = 2 * kPi * b.stride, over = turn - duty * kPi, twice = std::cos(2 * over);
+    const float lean = (mix(.035f, .06f + .10f * fast, run) * (back > 0 ? 1.f : -.4f) - b.push.z * .022f) * moving,
+                side = b.push.x * .018f * moving;
+    s.pelvis = {-mix(.024f, .012f, run) * std::cos(over) * moving + .018f * std::sin(time * .55f) * rest,
+                .985f - mix(.006f, .034f, run) * moving + twice * moving * mix(.022f, -.028f, run), 0};
+    const float swing = std::cos(turn) * moving * ahead;
+    s.hips = -mix(.09f, .15f, run) * swing;
+    s.shoulders = mix(.10f, .20f, run) * swing; // against the hips
+    s.chest = s.pelvis + V3{side, .470f + .006f * breath * rest, -std::sin(lean) * .50f};
+    s.head = s.chest + V3{side * .3f - s.pelvis.x * .5f, .190f, -.015f - lean * .06f};
+    s.nod = -lean * .25f + .02f * std::sin(time * .8f) * rest;
+    s.roll = -side * .8f;
     s.gaze = .22f * std::sin(time * .37f + b.look) * std::sin(time * .21f) * rest;
     for (int i = 0; i < 2; ++i) {
-        const float e = i ? 1.f : -1.f, sw = std::cos(turn) * -e; // the hand goes with the other foot
-        const V3 calm{e * (.255f + .012f * breath), .80f, -.03f}, walk{e * .25f, .82f + .05f * sw, -.05f - .24f * sw},
-            run{e * (.20f - .05f * sw), 1.10f + .13f * sw, -.17f - .30f * sw};
-        s.hand[i] = mix(mix(calm, walk, moving), run, running);
+        const float e = i ? 1.f : -1.f, sw = std::cos(turn) * e * back; // each arm goes with the other side's leg
+        // Arms hang and swing from the shoulder, and the elbow closes as they come forward
+        const float upper = mix(-.08f + .36f * sw * std::min(1.f, v / 1.3f), -.42f + mix(.50f, .78f, fast) * sw, run),
+                    elbow = mix(.30f + .16f * sw, mix(1.50f, 1.62f, fast) + .22f * sw, run),
+                    in = mix(.030f, -.035f - .055f * sw, run);
+        const V3 joint = swung({e * .158f, -.072f, 0}, s.shoulders),
+                 arm{e * in, -kUpper * std::cos(upper) - kFore * std::cos(upper + elbow),
+                     -kUpper * std::sin(upper) - kFore * std::sin(upper + elbow)};
+        const V3 calm{e * (.235f + .010f * breath), .83f, -.045f};
+        s.hand[i] = mix(calm, s.chest + joint + arm, moving);
     }
-    s.fist = .35f + .5f * running;
+    s.elbows = mix(.30f, mix(.16f, .24f, run), moving);
+    s.fist = .35f + .4f * run;
     if (!b.grounded && b.air > .05f) { // off the ground
         const float k = smooth(.05f, .2f, b.air);
         s.foot[0] = mix(s.foot[0], {-.11f, .30f, -.18f}, k);
@@ -117,6 +141,8 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     Stance s = going(b, time);
     const float up = std::asin(std::clamp(b.wish.look.y, -.9f, .9f)), moving = smooth(.1f, .9f, b.pace);
     // A little spread and low when there is trouble about
+    if (b.carrying)
+        s.elbows = .45f;
     if (const float k = std::max(b.guard, tense * (b.arm == Arm::Fists ? .55f : .2f)); k > .01f && b.standing()) {
         const float bounce = .012f * std::sin(time * 9) * (1 - moving);
         s.pelvis.y -= .095f * k - bounce;
@@ -137,6 +163,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
                 const V3 to = mix(open[i], shut[i], b.guard);
                 s.hand[i] = mix(s.hand[i], to + V3{0, b.recoil * -.03f, b.recoil * .07f}, std::min(1.f, k * 1.6f));
             }
+            s.elbows = mix(s.elbows, .45f, k);
             s.fist = mix(s.fist, 1, k);
             s.nod += .16f * k;
         }
@@ -175,6 +202,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     }
     if (bent > 0) { // folded up to fit through a door
         Stance q = s;
+        q.elbows = .45f;
         q.pelvis = {0, .52f, .06f};
         q.chest = {0, .98f, -.12f};
         q.head = {0, 1.15f, -.20f};
@@ -196,6 +224,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
         const float x = thrown(at, k), on = smooth(0, k.hits * .4f, at) * smooth(k.ends, k.ends - .12f, at),
                     go = std::max(0.f, x);
         Stance q = s;
+        q.elbows = .45f;
         q.pelvis = {0, .87f, -.06f - .12f * go};
         q.chest = q.pelvis + V3{0, .49f, -.10f - .10f * go};
         q.head = q.chest + V3{0, .18f, -.05f};
@@ -254,6 +283,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     case Act::Dodge: {
         const float k = smooth(0, .08f, t) * smooth(.40f, .24f, t);
         Stance q = s;
+        q.elbows = .45f;
         const V3 d = norm(V3{dot(b.vel, b.right()), 0, -dot(b.vel, b.forward())});
         q.pelvis = {0, .70f, 0};
         q.chest = V3{0, 1.13f, -.14f} + d * .16f;
@@ -274,6 +304,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
                    -dot(b.thrown, b.forward())}; // the head goes with the blow, the hips after it
         const float sway = big ? std::sin(t * 13) * .06f * smooth(ends, 0, t) : 0;
         Stance q = s;
+        q.elbows = .45f;
         q.pelvis = V3{sway, .85f, 0} + d * .02f;
         q.chest = V3{sway * .4f, 1.33f, 0} + d * .19f;
         q.head = V3{-sway, 1.48f, 0} + d * .34f;
@@ -294,6 +325,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     case Act::Rise: {
         // Thrown off the feet: arms go wide, the back lands first, then the head
         Stance q = s;
+        q.elbows = .45f;
         const V3 d{dot(b.thrown, b.right()), 0, -dot(b.thrown, b.forward())};
         const bool faceUp = d.z > -.2f;
         const float slack = b.act == Act::Fall ? 1 - smooth(0, .5f, t) * .6f : .4f;
@@ -339,6 +371,7 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     case Act::Lift: {
         const float k = smooth(0, .24f, t) * smooth(.62f, .32f, t);
         Stance q = s;
+        q.elbows = .45f;
         q.pelvis = {0, .56f, .16f};
         q.chest = {0, .94f, -.18f};
         q.head = {0, 1.08f, -.32f};

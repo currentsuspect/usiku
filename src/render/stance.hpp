@@ -7,6 +7,7 @@ struct Stance {
     float hips = 0, shoulders = 0, gaze = 0, nod = 0, roll = 0;   // turned left by, radians; roll: head to the side
     V3 hand[2], foot[2];                                          // 0 left, 1 right. foot: the ankle
     float toe[2] = {}, out[2] = {.12f, .12f};                     // toe: heel up; out: feet turned outward
+    float elbows = .45f;                                          // how far out they point
     float fist = 0;                                               // 0 open .. 1 closed
     float tip = 0;                                                // how far the whole body has gone over
     V3 over{0, 0, 1};                                             // and which way, in the world
