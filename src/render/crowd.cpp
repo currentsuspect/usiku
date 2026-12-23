@@ -236,53 +236,6 @@ Shape vehicle(Ride ride, int look) { // in its own space: x right, y up from the
     return s;
 }
 namespace {
-/// Somebody with nothing to do but be here: standing about, going home, sitting outside a shop.
-Stance idly(const Person& p, float T, Body& b, float joy, float fear) {
-    Stance s = stanceOf(b, T, 0, 0);
-    const int habit = int(p.seed * 5) % 4;
-    if (p.pose == Person::Sits) {
-        s.pelvis = {0, .50f, .02f};
-        s.chest = {0, 1.00f, .02f + .02f * std::sin(T * .6f)};
-        s.head = s.chest + V3{0, .19f, -.03f};
-        for (int i = 0; i < 2; ++i) {
-            const float e = i ? 1.f : -1.f;
-            s.foot[i] = {e * .13f, kAnkle, -.44f - .05f * float(i)};
-            s.toe[i] = 0;
-            s.hand[i] = {e * .14f, .62f, -.30f};
-        }
-    } else if (p.pose == Person::Stands) {
-        if (habit == 0) { // on the phone
-            s.hand[1] = {.115f, 1.60f, -.05f};
-            s.roll = -.14f;
-        } else if (habit == 1) { // telling a story
-            s.hand[0] = {-.22f + .08f * std::sin(T * 2.1f), 1.14f + .09f * std::sin(T * 2.9f), -.30f};
-            s.hand[1] = {.24f + .06f * std::sin(T * 1.7f + 1), 1.10f + .10f * std::sin(T * 2.3f + 2), -.28f};
-        } else if (habit == 2) { // arms folded
-            s.hand[0] = {.13f, 1.14f, -.20f};
-            s.hand[1] = {-.12f, 1.19f, -.22f};
-        }
-    }
-    if (joy > 0)
-        for (int i = 0; i < 2; ++i)
-            s.hand[i] = mix(s.hand[i],
-                            V3{(i ? 1.f : -1.f) * (.30f + .08f * std::sin(T * 11 + float(i) * 2)), 1.95f, -.06f}, joy);
-    if (fear > 0) { // down, with both arms over the head
-        Stance q = s;
-        q.pelvis = {0, .42f, .10f};
-        q.chest = {0, .84f, -.14f};
-        q.head = {0, .96f, -.28f};
-        q.nod = .7f;
-        q.foot[0] = {-.13f, kAnkle, -.16f};
-        q.foot[1] = {.13f, kAnkle, .14f};
-        q.toe[1] = .9f;
-        q.hand[0] = {-.07f, 1.08f, -.22f};
-        q.hand[1] = {.07f, 1.10f, -.20f};
-        s = mix(s, q, fear);
-    }
-    return s;
-}
-} // namespace
-namespace {
 int nameOf(const Person& p) { // a number that stays theirs when their square of land is built again
     return int(p.a.x * 8) * 73856093 ^ int(p.a.z * 8) * 19349663;
 }
@@ -328,8 +281,9 @@ void drawPeople(const World& world, const std::vector<const Person*>& people, co
         if (far > 130 || !view.sees(b.pos + V3{0, 1, 0}, 1.3f))
             continue;
         // They turn to look as you come by, throw their arms up if you come by sideways, and get down when it is loud
-        if (dc < 26 && p.pose == Person::Stands)
-            b.face = std::atan2(-to.x, -to.z);
+        const Heed eyes = heed(b.face, to, p.pose != Person::Stands);
+        if (p.pose == Person::Stands)
+            b.face = eyes.face;
         const float joy = dc < 45 ? smooth(.15f, .4f, slide) : 0,
                     scared = len(alarm.at - b.pos) < 55 ? smooth(0, .35f, alarm.age - .04f * std::fmod(p.seed, 5.f)) *
                                                               smooth(9, 7.5f, alarm.age)
@@ -356,7 +310,19 @@ void drawPeople(const World& world, const std::vector<const Person*>& people, co
                     put.block(f, {e * .17f - .018f, 0, q}, {e * .17f + .018f, .40f, q + .036f}, {.10f, .055f, .03f});
             put.block(f, {-.21f, .40f, -.15f}, {.21f, .44f, .26f}, {.42f, .10f, .06f});
         }
-        Stance pose = idly(p, T, b, std::max(joy, fright), scared);
+        // Children wave at anybody with a car, and go on until it is past
+        const float wave =
+            p.scale < .8f && !leap
+                ? smooth(21, 16, dc) * smooth(1.6f, 1.0f, std::fabs(eyes.gaze)) *
+                      smooth(2.4f, 1.6f, std::fabs(std::remainder(std::atan2(-to.x, -to.z) - b.face, 6.2831853f)))
+                : 0;
+        Stance pose = idly(p.seed,
+                           p.pose == Person::Sits     ? Idle::Sits
+                           : p.pose == Person::Stands ? Idle::Stands
+                                                      : Idle::Goes,
+                           T, b, std::max(joy, fright), scared, wave);
+        if (!leap)
+            pose.gaze = std::clamp(pose.gaze + eyes.gaze * (1 - scared), -1.1f, 1.1f);
         const float open = smooth(.12f, .40f, rain - .15f * std::fmod(p.seed * 3.1f, 1.f)) * (1 - scared);
         if (open > 0 && std::fmod(p.seed * 7.7f, 1.f) < .72f) { // most people here own an umbrella
             const bool low = p.pose == Person::Sits;

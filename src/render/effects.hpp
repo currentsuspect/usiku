@@ -22,9 +22,10 @@ class Effects {
 public:
     Effects();
     void update(const World& world, const std::vector<Pose>& cars, const std::vector<V3>& fires, float dt, float time);
-    void bang() { flame = 1; }                                      // an exhaust crack from the player's car
-    void dust(V3 at, V3 dir, int n, float tint, float size = .16f); // knocked loose by a boot, a body or a bullet
-    void chips(V3 at, V3 dir, int n);                               // sparks off something hard
+    void bang() { flame = 1; }                                       // an exhaust crack from the player's car
+    void dust(V3 at, V3 dir, int n, float tint, float size = .16f);  // knocked loose by a boot, a body or a bullet
+    void breath(V3 at, V3 vel, float tint, float size, float thick); // one wisp out of a pipe
+    void chips(V3 at, V3 dir, int n);                                // sparks off something hard
     enum class Star : uint8_t { Hit, Heavy, Block, Parry, Crash };
     void star(V3 at, Star kind, float much = 0) {
         stars[nextStar++ % stars.size()] = {at, kind, 0, much};

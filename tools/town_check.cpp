@@ -1,4 +1,5 @@
 // The town and the car, side by side: rolling along you hear the street, and only a hard foot covers it.
+#include "audio/cooling.hpp"
 #include "audio/sound.hpp"
 #include "audio/town.hpp"
 
@@ -53,6 +54,41 @@ int main() {
     }
     check(street[0] > -32 && street[0] < -22, "a street by day is there to be heard", street[0]);
     check(street[1] > -34 && street[1] < street[0] + 1, "and a quieter one at night", street[1], street[0]);
+    { // Rain in town is rain on tin
+        auto roofs = [](float rain) {
+            Town t(kRate);
+            Streets s;
+            s.busy = 1, s.rain = rain, s.dark = 1;
+            return loud(12, [&](float* b, int n) { t.render(s, b, n, 1); });
+        };
+        const double dry = roofs(0), light = roofs(.25f), pours = roofs(1);
+        check(light > dry - 6 && light < pours - 2, "a shower patters on the roofs", light, dry);
+        CarSound road(kRate);
+        Hear h;
+        h.running = 0, h.rain = 1;
+        const double sky = loud(8, [&](float* b, int n) { road.render(h, b, n); });
+        check(pours > sky - 12 && pours < sky + 1, "and when it pours they drum, under the rain itself", pours, sky);
+    }
+    { // Metal cooling after a drive: often at first, seldom later, and then never again
+        Cooling c;
+        uint32_t seed = 7;
+        auto ticks = [&](bool runs, float work, float seconds) {
+            int n = 0;
+            for (float t = 0; t < seconds; t += .01f) {
+                seed = seed * 1664525u + 1013904223u;
+                n += c.step(runs, work, float((seed >> 8) & 0xffff) / 65535.f, .01f);
+            }
+            return n;
+        };
+        check(ticks(true, .7f, 120) == 0, "a running engine does not tick", 0);
+        const int first = ticks(false, 0, 10), then = ticks(false, 0, 30), last = ticks(false, 0, 60);
+        ticks(false, 0, 60);
+        const int never = ticks(false, 0, 60);
+        check(first > 12 && first < 70, "switched off hot, it ticks: in the first ten seconds", first);
+        check(then / 3. < first * .8 && last / 6. < then / 3. * .7, "then less and less, every ten seconds", then / 3.,
+              last / 6.);
+        check(never == 0, "until it is cold", never);
+    }
     const double idle = car(900, .2f, 0), roll = car(2300, .25f, 8.3f), pull = car(3000, 1, 8.3f),
                  flat = car(6300, 1, 50);
     check(idle < street[0] + 1, "standing, the engine is under the street", idle, street[0]);

@@ -70,13 +70,13 @@ bool Traffic::plan(const World& world, Mover& m) {
         const Road& to = world.roads[size_t(way.road)];
         const V3 a = m.line.empty() ? place(r, m.i, m.dir, lane) : m.line.back().p,
                  b = place(to, way.i, way.dir, laneOf(to, m.ride)), da = in, db = to.at(way.i).dir * float(way.dir);
-        const float gap = len(b - a), pull = gap * .42f;
+        const float gap = len(b - a), pull = gap * .42f, off = dot(db, cross(da, {0, 1, 0}));
         const int steps = std::max(2, int(gap / kStep + .5f));
         for (int k = 1; k <= steps; ++k) { // a smooth curve that leaves and arrives in the right direction
             const float t = float(k) / float(steps), u = 1 - t;
             const V3 p = a * (u * u * u) + (a + da * pull) * (3 * u * u * t) + (b - db * pull) * (3 * u * t * t) +
                          b * (t * t * t);
-            m.line.push_back({p, k == 1 ? j : -1, k == steps ? j : -1});
+            m.line.push_back({p, k == 1 ? j : -1, k == steps ? j : -1, off > .5f ? 1 : off < -.5f ? -1 : 0});
         }
         m.road = way.road;
         m.i = way.i + way.dir;
@@ -234,6 +234,30 @@ void Traffic::move(Mover& m, float dt) {
         m.along -= 30 * kStep;
     }
 }
+/// Two wheels lie into a bend as far as the bend asks; four lean out of it on their springs, tall ones the most. Every
+/// nose goes down for the brakes, and comes up past level once it has stopped.
+void Traffic::sit(Mover& m, V3 was, float pull, float dt) {
+    const float yaw = cross(was, m.fwd).y / dt, // + turning left
+        aside = std::clamp(m.v * yaw, -6.f, 6.f);
+    const bool boda = m.ride == Ride::Boda;
+    const float soft = m.ride == Ride::Lorry    ? .014f
+                       : m.ride == Ride::Saloon ? .010f
+                                                : .017f,
+                lean = boda ? -std::atan(aside / 9.8f) : aside * soft, dip = -pull * (boda ? .012f : soft * .55f),
+                stiff = boda                    ? 60.f
+                        : m.ride == Ride::Lorry ? 26.f
+                                                : 48.f,
+                damp = boda ? 14.f : 5.5f;
+    m.leanV += ((lean - m.lean) * stiff - m.leanV * damp) * dt;
+    m.lean += m.leanV * dt;
+    m.dipV += ((dip - m.dip) * stiff - m.dipV * damp) * dt;
+    m.dip += m.dipV * dt;
+    // They say which way they are going from thirty metres before it until they are round. Half the bodas do not bother
+    m.blink = 0;
+    const size_t here = size_t(m.along / kStep);
+    for (size_t k = here; k < std::min(m.line.size(), here + 15) && !m.blink && !(boda && (m.look & 1)); ++k)
+        m.blink = m.line[k].turn;
+}
 /// Contact with a real car, as two boxes seen from above.
 void Traffic::meet(Mover& m, Car& c) {
     const V3 gap = c.pos - m.pos;
@@ -295,11 +319,14 @@ void Traffic::step(const World& world, std::vector<Car*>& cars, float dt, const 
         const float want = wanted(world, m, i, cars);
         const float a = std::clamp((want - m.v) * 1.8f, -8.f, m.ride == Ride::Lorry ? 1.1f : 2.2f);
         m.brake = a < -.8f || m.v < .3f ? 1 : std::max(0.f, m.brake - dt * 4);
+        const V3 faced = m.fwd;
+        const float went = m.v;
         m.v = std::max(0.f, m.v + a * dt);
         m.waited = m.v < .5f ? m.waited + dt : 0;
         m.horn = std::max(0.f, m.horn - dt);
         m.calm -= dt;
         move(m, dt);
+        sit(m, faced, (m.v - went) / dt, dt);
         for (Car* c : cars)
             meet(m, *c);
     }

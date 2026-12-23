@@ -35,7 +35,9 @@ private:
         asnd::Svf low, high;
     };
     std::array<Talker, 6> crowd;
-    asnd::Svf hum[2];
+    asnd::Svf hum[2], tin[2], sheet[2]; // rain on corrugated roofs, near and further along
+    float drop[2] = {};
+    asnd::Smooth pour;
     asnd::Space walls;
     void begin(What k, float ex, float ez);
     float voice(Voice& v, float dt);

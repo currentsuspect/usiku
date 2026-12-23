@@ -9,6 +9,7 @@ struct Mover {
         V3 p;
         int gate = -1;    // the junction that starts here, if one does
         int release = -1; // the junction that ends here
+        int turn = 0;     // -1 on a way off to the left, 1 to the right
     };
     Ride ride = Ride::Saloon;
     int look = 0;
@@ -17,6 +18,8 @@ struct Mover {
     float along = 0;              // metres travelled past line[0]
     int road = 0, i = 0, dir = 1; // where the line has been planned up to
     float v = 0, off = 0, offV = 0, yaw = 0, yawV = 0, brake = 0, horn = 0, calm = 0, turn = 0, waited = 0;
+    float lean = 0, leanV = 0, dip = 0, dipV = 0; // how the body sits on its springs: + to its right, + nose down
+    int blink = 0;                                // which indicators are going: -1 left, 1 right
     V3 pos, vel, fwd{0, 0, -1}, up{0, 1, 0};
 };
 /// Everyone else. They keep left, stop at red lights, give way, slow down for bends and shops, brake for you, and hoot.
@@ -49,5 +52,6 @@ private:
     bool plan(const World& world, Mover& m);
     float wanted(const World& world, Mover& m, size_t self, const std::vector<Car*>& cars);
     void move(Mover& m, float dt);
+    void sit(Mover& m, V3 was, float pull, float dt);
     void meet(Mover& m, Car& c);
 };

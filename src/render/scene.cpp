@@ -496,16 +496,21 @@ void Scene::strings(const Moment& now) {
         }
     }
 }
+/// Where somebody else's body is on its springs: x right, y up, -z ahead, as `vehicle` is built.
+static Frame seated(const Mover& m, float time) {
+    const V3 r = norm(cross(m.fwd, m.up));
+    const float shiver = m.ride == Ride::Boda ? 0 : .010f * std::sin(time * 6 + m.cruise * 3) * std::min(1.f, m.v / 3),
+                bob = .012f * std::sin(m.turn * .7f) * std::min(1.f, m.v / 8);
+    const V3 x = norm(r - m.up * std::tan(m.lean + shiver)), ahead = norm(m.fwd - m.up * std::tan(m.dip)),
+             y = norm(cross(x, ahead)), z = cross(x, y);
+    return {m.pos + m.up * bob, x, y, z};
+}
 void Scene::drawTraffic(const std::vector<Mover>& some, const Moment& now) {
     for (const Mover& m : some) {
         if (len(m.pos - now.view.eye) > 520 || !now.view.sees(m.pos, 5))
             continue;
-        const V3 r = norm(cross(m.fwd, m.up));
-        const float roll =
-            m.ride == Ride::Boda ? 0 : .015f * std::sin(now.time * 6 + m.cruise * 3) * std::min(1.f, m.v / 3);
-        const float bob = .012f * std::sin(m.turn * .7f) * std::min(1.f, m.v / 8);
-        glUniformMatrix4fv(car["uM"], 1, GL_FALSE,
-                           basis(norm(r + m.up * roll), norm(m.up - r * roll), -m.fwd, m.pos + m.up * bob).m);
+        const Frame f = seated(m, now.time);
+        glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(f.x, f.y, f.z, f.o).m);
         glUniform1f(car["uLit"], m.brake);
         const Mesh& q = ride[int(m.ride)][m.look & 3];
         glBindVertexArray(q.vao);
@@ -551,11 +556,7 @@ void Scene::streak(const View& v, V3 p, float ground, float width, V3 c) {
         stream.v.push_back({{m.x + o.x, y, m.z + o.z}, {c.x * s, c.y * s, c.z * s, 0}, kQuad[j][0], kQuad[j][1]});
     }
 }
-struct Fittings { // where its lights and its exhaust are: across, up from its middle, and out towards that end
-    V3 head, tail, pipe;
-    int pipes;
-};
-static const Fittings& fittings(Model m) {
+const Fittings& fittings(Model m) {
     static const Fittings all[kModels] = {{{.60f, .10f, 2.05f}, {.56f, .24f, 2.24f}, {.50f, -.19f, 2.32f}, 2},
                                           {{.47f, .135f, 1.69f}, {.65f, .24f, 1.72f}, {.40f, -.23f, 1.80f}, 1},
                                           {{.57f, .02f, 2.07f}, {.52f, .25f, 1.99f}, {.13f, -.20f, 2.08f}, 2}};
@@ -585,13 +586,14 @@ void Scene::lightsInTheAir(const Moment& now) {
         for (const Mover& m : now.traffic->all) {
             if (!v.sees(m.pos, 6))
                 continue;
-            const V3 rr = norm(cross(m.fwd, m.up));
+            const Frame at = seated(m, t);
+            const V3 rr = at.x;
             const bool boda = m.ride == Ride::Boda || m.ride == Ride::TukTuk;
             const float ahead = dot(norm(v.eye - m.pos), m.fwd), y = boda ? .80f : m.ride == Ride::Lorry ? .93f : .68f;
             for (float e : {-1.f, 1.f}) {
                 if (boda && e > 0)
                     continue;
-                const V3 x = rr * (boda ? 0 : e * (m.half - .3f)), up = m.up * y, on = m.fwd * (m.longHalf + .05f);
+                const V3 x = rr * (boda ? 0 : e * (m.half - .3f)), up = at.y * y, on = at.z * -(m.longHalf + .05f);
                 if (ahead > 0) {
                     glow(v, m.pos + on + x + up, .5f + 1.5f * ahead * ahead, V3{.62f, .52f, .34f} * ahead, 1);
                     streak(v, m.pos + on + x + up, m.pos.y, .30f, V3{.5f, .42f, .28f} * ahead);
@@ -599,6 +601,16 @@ void Scene::lightsInTheAir(const Moment& now) {
                     const float k = .25f + .55f * m.brake;
                     glow(v, m.pos - on + x * 1.2f + up, .42f, {k, .02f, .015f}, .5f);
                     streak(v, m.pos - on + x * 1.2f + up, m.pos.y, .22f, {k * .6f, .012f, .01f});
+                }
+            }
+            // Every relay ticks in its own time, and the bulb behind the glass takes a moment to die
+            if (const float beat = std::fmod(t * (1.35f + .02f * m.cruise) + m.cruise, 1.f); m.blink && beat < .62f) {
+                const float lit = smooth(0, .06f, beat) * smooth(.62f, .48f, beat);
+                for (float e : {-1.f, 1.f}) {
+                    const V3 p = m.pos + rr * (float(m.blink) * (boda ? .24f : m.half - .06f)) + at.y * (y + .04f) +
+                                 at.z * (e * (m.longHalf - .02f));
+                    glow(v, p, .40f, V3{.95f, .42f, .03f} * lit, .7f);
+                    streak(v, p, m.pos.y, .18f, V3{.40f, .17f, .01f} * lit);
                 }
             }
         }

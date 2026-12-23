@@ -209,6 +209,45 @@ int main() {
         if (run)
             need(aslant < 10, "a runner goes where they face, degrees off", aslant);
     }
+    { // Standing about, whatever the habit, is slow, and waving is no faster than an arm
+        float idle = 0, wave = 0;
+        for (int h = 0; h < kHabits; ++h)
+            for (int i = 0; i < 4000; ++i) {
+                const float t = float(i) * .01f, seed = .2f * float(h) + .05f;
+                for (float up : {0.f, 1.f}) {
+                    const Stance p = idly(seed, Idle::Stands, t, Body{}, 0, 0, up),
+                                 q = idly(seed, Idle::Stands, t + .01f, Body{}, 0, 0, up);
+                    float& most = up > 0 ? wave : idle;
+                    for (int k = 0; k < 2; ++k)
+                        most = std::max(most, len(p.hand[k] - q.hand[k]) / .01f);
+                    most = std::max(most, len(p.head - q.head) / .01f);
+                }
+            }
+        need(idle < .6f, "nobody fidgets, metres a second", idle);
+        need(wave > .8f && wave < 2, "and children wave like children", wave);
+    }
+    { // Driven past, people turn to look; nobody spins round in one picture, from whichever side you come
+        float spin = 0, looked = 0, ignored = 0;
+        for (float face = -3; face < 3.2f; face += .25f)
+            for (bool walking : {false, true}) {
+                Heed was = heed(face, {5, 0, 60}, walking);
+                for (float z = 60; z > -60; z -= 8.3f * dt) {
+                    const V3 to{5, 0, z};
+                    const Heed h = heed(face, to, walking);
+                    spin = std::max(spin, std::fabs(h.face + h.gaze - was.face - was.gaze) / dt);
+                    was = h;
+                }
+            }
+        for (float a = -1.5f; a < 1.6f; a += .1f) {
+            const Heed h = heed(0, V3{-std::sin(a), 0, -std::cos(a)} * 9.f, false);
+            looked = std::max(looked, std::fabs(h.face + h.gaze - a));
+        }
+        const Heed h = heed(0, {0, 0, 12}, false);
+        ignored = std::fabs(h.face) + std::fabs(h.gaze);
+        need(spin < 9, "heads turn as you drive past at 30, radians a second", spin);
+        need(looked < .01f, "and have found you when you are close", looked);
+        need(ignored < .01f, "nobody sees what is behind them", ignored);
+    }
     // Everybody keeps their place in memory however many arrive: a fight holds on to them
     const Body* first = &folk.me();
     for (int i = 0; i < 100; ++i)

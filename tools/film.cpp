@@ -2,6 +2,7 @@
 // film out.ppm <metres a second> ...            every phase of a stride, from the side and from the front
 // film out.ppm turn <metres a second> <degrees>  a second of play: straight on, then the keys ask for another way
 // film out.ppm near <metres a second>            large, from behind, the side and the front, to look at the joints
+// film out.ppm idle                              what people do with themselves while they stand about
 #include "game/foot.hpp"
 #include "render/figure.hpp"
 
@@ -134,6 +135,20 @@ int main(int argc, char** argv) {
         return !save(turning(float(atof(argv[3])), float(atof(argv[4]))), argv[1]);
     if (!strcmp(argv[2], "near") && argc > 3)
         return !save(close(float(atof(argv[3]))), argv[1]);
+    if (!strcmp(argv[2], "idle")) { // what people do with themselves: one habit a row, and last a child waving
+        Sheet sheet(kW * kPhases, kH * (kHabits + 1));
+        for (int r = 0; r <= kHabits; ++r)
+            for (int i = 0; i < kPhases; ++i) {
+                const Body b;
+                Shape shape;
+                const float T = 1.7f * float(i) + (r == kHabits ? .05f : 0);
+                drawFigure(shape, {}, 0, idly(.2f * float(r) + .05f, Idle::Stands, T, b, 0, 0, r == kHabits),
+                           lookOf(11 + r), Close::Near);
+                picture(sheet, shape, i & 1 ? 1.3f * kQuarter : 2 * kQuarter, kW * (float(i) + .5f),
+                        float(kH * (r + 1) - 14), 125, false);
+            }
+        return !save(sheet, argv[1]);
+    }
     const int rows = (argc - 2) * 2;
     Sheet sheet(kW * kPhases, kH * rows);
     for (int r = 0; r < rows; ++r) {

@@ -31,6 +31,11 @@ Town::Town(float rate) : R(rate) {
     }
     hum[0].set(210, .5f, R);
     hum[1].set(240, .5f, R);
+    for (int i = 0; i < 2; ++i) {
+        tin[i].set(i ? 1480 : 1230, 2.4f, R);
+        sheet[i].set(i ? 610 : 520, 1.3f, R);
+    }
+    pour.time(1.2f, R);
     walls.make(R, .031f, 2600, .55f);
     for (size_t k = 0; k < wait.size(); ++k)
         wait[k] = kHabits[k].every * n3.unit();
@@ -137,6 +142,15 @@ void Town::render(const Streets& s, float* out, int frames, float much) {
     for (int f = 0; f < frames; ++f) {
         const float in = busy(tBusy);
         float l = hum[0].lp(n1()) * .10f, r = hum[1].lp(n2()) * .10f, far = 0; // streets further off
+        if (const float wet = pour(rain); wet > .003f) { // every awning is a drum: single drops, then a roar
+            for (int i = 0; i < 2; ++i) {
+                drop[i] *= .990f;
+                if (n1.unit() < .00005f + .0042f * wet)
+                    drop[i] = .35f + .65f * n3.unit();
+                const float x = n2() * drop[i];
+                (i ? r : l) += (tin[i].bp(x) * .50f + sheet[i].bp(x) * .62f) * std::sqrt(wet) * 1.5f;
+            }
+        }
         for (Talker& t : crowd) { // syllables, in runs, with breaths between them
             t.wait -= dt;
             if (t.wait <= 0) {

@@ -38,6 +38,8 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
                                                                          : Sfx::StepHard;
         switch (n.what) {
         case News::Latch:
+            if (mine && g.foot.door == Foot::Door::Leaving) // nobody gets out before it is on
+                play(Sfx::Handbrake, n.at, 1);
             play(Sfx::Latch, n.at, 1);
             break;
         case News::Shut:
@@ -145,6 +147,7 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
     }
     g.loose.news.clear();
     knocks(g, fx, speaker, ear, right, dt);
+    little(g, fx, speaker, ear, right, dt);
     // The closer the tape, the harder the radio tries
     if (g.tapes.near && g.mode == Game::Mode::Drive && (crackle -= dt) < 0) {
         crackle = mix(1.9f, .30f, g.tapes.signal * g.tapes.signal);
