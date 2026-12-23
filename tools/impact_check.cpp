@@ -60,6 +60,18 @@ template <class F> Sound hear(Impacts& s, F&& play) {
     }
     return r;
 }
+/// The share of the first tenth of a second in which the wave stands still at its own top, which only clipping does.
+float squared(const std::vector<float>& x) {
+    int flat = 0, all = 0;
+    for (size_t i = 0; i + 480 < size_t(kRate * .1f); i += 480) {
+        float top = 0;
+        for (size_t k = i; k < i + 480; ++k)
+            top = std::max(top, std::fabs(x[k]));
+        for (size_t k = i + 1; k < i + 480 && top > .05f; ++k)
+            flat += std::fabs(x[k]) > top * .85f && std::fabs(x[k] - x[k - 1]) < top * .03f, ++all;
+    }
+    return float(flat) / float(std::max(1, all));
+}
 float apart(const Sound& a, const Sound& b) { // 0 the same .. 1 nothing in common
     float d = 0;
     for (size_t k = 0; k < kBands; ++k)
@@ -122,6 +134,44 @@ int main(int argc, char** argv) {
         expect(c.note < .25f, "a crash is not a note:", kNames[size_t(on)]);
         expect(c.lasts > .12f, "it goes on longer than a click:", kNames[size_t(on)]);
         keep(tap, .8f), keep(c, 1.7f);
+    }
+    { // twice as fast is not twice as loud: there is more of it
+        Impacts s(kRate);
+        const Sound town = hear(s, [&](Impacts& i) { i.crash(Stuff::Stone, 1); }),
+                    fast = hear(s, [&](Impacts& i) { i.crash(Stuff::Stone, 1, 0, 0, 1); });
+        double low = 0;
+        for (int k = 0; hzOf(k) < 200; ++k)
+            low += fast.band[size_t(k)];
+        printf("a wall at 50 km/h lasts %.0f ms, at 150 %.0f, peak %.2f\n", town.lasts * 1e3f, fast.lasts * 1e3f,
+               fast.peak);
+        expect(fast.lasts > town.lasts * 1.5f, "speed is heard in how long it goes on");
+        expect(fast.peak < .95f && low > .2f, "and in its weight, not in noise");
+        keep(fast, 2.4f);
+    }
+    for (Stuff on : {Stuff::Stone, Stuff::Steel, Stuff::Panel}) { // a wave cut square buzzes
+        Impacts s(kRate);
+        const Sound c = hear(s, [&](Impacts& i) { i.crash(on, 1); });
+        const float flat = squared(c.x);
+        printf("%s: %.0f%% of its first waves is cut square\n", kNames[size_t(on)], flat * 100);
+        expect(flat < .025f, "hard, but not a buzz:", kNames[size_t(on)]);
+    }
+    { // through a market with the foot down
+        Impacts s(kRate);
+        std::vector<float> x(960);
+        float peak = 0;
+        for (int i = 0; i < 100; ++i) {
+            for (int k = 0; k < (i % 8 < 3 ? 5 : 0); ++k) {
+                s.hit(Stuff((i + k * 3) % int(Stuff::Glass)), .2f + .1f * float((i * 7 + k) % 8), 0, 3);
+                s.hit(Stuff::Panel, .25f, 0, 3);
+            }
+            std::fill(x.begin(), x.end(), 0.f);
+            s.render(x.data(), 480, 1);
+            for (float v : x)
+                peak = std::max(peak, std::fabs(v));
+        }
+        printf("a market at speed: peak %.2f, %d cut short\n", peak, s.cutShort());
+        expect(peak < .95f, "a market does not hit the ceiling");
+        expect(s.cutShort() <= 12, "and things are left to finish");
     }
     { // everything at once
         Impacts s(kRate);

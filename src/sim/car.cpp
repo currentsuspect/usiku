@@ -237,7 +237,7 @@ void Car::rails(const World& world, V3& force, V3& torque) {
         V3 along = cv - nn * vn;
         along.y = 0;
         if (vn < -1.2f)
-            struck(std::min(1.f, -vn / 14), Stuff::Steel, p);
+            struck(-vn, Stuff::Steel, p);
         const V3 f = nn * push - norm(along) * (push * 0.16f * std::min(1.f, len(along)));
         force += f;
         torque += cross(V3{a.x, a.y * 0.3f, a.z}, f);
@@ -247,11 +247,12 @@ void Car::rails(const World& world, V3& force, V3& torque) {
         }
     }
 }
-void Car::struck(float hard, Stuff on, V3 at) {
+void Car::struck(float speed, Stuff on, V3 at) {
+    const float hard = std::min(1.f, speed / 14);
     if (hard < ringing + .05f)
         return;
     ringing = hard;
-    blow = {hard, on, at, blow.count + 1};
+    blow = {hard, speed, on, at, blow.count + 1};
 }
 /// One knock at a point on the body: stops it going further in, and spins the car by how far off centre it was.
 void Car::knock(V3 arm, V3 n, float depth, float bounce, Stuff on) {
@@ -274,7 +275,7 @@ void Car::knock(V3 arm, V3 n, float depth, float bounce, Stuff on) {
     if (-vn > 1.2f) {
         crash = std::max(crash, std::min(1.f, -vn / 14));
         crashAt = pos + arm;
-        struck(std::min(1.f, -vn / 14), on, crashAt);
+        struck(-vn, on, crashAt);
     } else if (len(along) > 2) {
         scrape = std::max(scrape, .5f);
         scrapeAt = pos + arm;
@@ -362,7 +363,7 @@ void collide(Car& a, Car& b) {
                 o.om.y -= tb * j / o.s.iy;
                 const float hard = std::min(1.f, -vn / 11);
                 if (hard > .04f)
-                    p.struck(hard, Stuff::Panel, p.pos + arm), o.struck(hard, Stuff::Panel, p.pos + arm);
+                    p.struck(-vn, Stuff::Panel, p.pos + arm), o.struck(-vn, Stuff::Panel, p.pos + arm);
                 for (Car* c : {&p, &o})
                     if (hard > c->crash) {
                         c->crash = hard;
