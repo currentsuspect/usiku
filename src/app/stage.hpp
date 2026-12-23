@@ -97,8 +97,25 @@ inline void yard(Game& g, const std::string& what) { // yard:<kind of thing>:<wh
                             return;
                         }
 }
+/// mark:<n>:<metres>: in front of the n-th landmark.
+inline void mark(Game& g, const std::string& what) {
+    static bool there = false;
+    if (std::exchange(there, true))
+        return;
+    const size_t dot = what.find(':', 5);
+    const float away = dot == std::string::npos ? 30 : float(atof(what.c_str() + dot + 1));
+    for (int z = 0; z < g.world.tilesAcross(); ++z)
+        for (int x = 0; x < g.world.tilesAcross(); ++x)
+            for (const Thing& t : g.world.things(x, z))
+                if (t.kind == ThingKind::Landmark && int(t.seed) == atoi(what.c_str() + 5)) {
+                    printf("it stands at %.0f, %.0f\n", double(t.o.x), double(t.o.z));
+                    g.foot.stand(t.o + V3{std::sin(t.face), 0, std::cos(t.face)} * (t.d + away), t.face);
+                }
+}
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if (what.rfind("mark:", 0) == 0)
+        return mark(g, what);
     if (what.rfind("yard:", 0) == 0)
         return yard(g, what);
     if (what.rfind("tape:", 0) == 0 || what.rfind("held:", 0) == 0)

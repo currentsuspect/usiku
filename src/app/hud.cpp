@@ -138,11 +138,13 @@ void Hud::loading(float done, float time, const char* what) {
 void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
     // By day the picture is as bright as the words: give each corner a little evening of its own
     if (const float day = g.sky.day(); day > .02f) {
-        shade(120 * k, 62 * k, 260 * k, 62 * k, .50f * day);
-        shade(X - 130 * k, 62 * k, 260 * k, 62 * k, .50f * day);
+        fall(0, 150 * k, .56f * day);
         shade(X - 170 * k, Y - 96 * k, 300 * k, 105 * k, .46f * day);
         shade(150 * k, Y - 150 * k, 230 * k, 165 * k, .44f * day);
     }
+    // Before any words: what is drawn after them would dim them too
+    if (message > 0 && g.mode == Game::Mode::Drive && !g.guide.on() && !g.foot.out() && !g.nearby() && !g.tapes.near)
+        fall(0, 300 * k, .62f * std::min(1.f, message));
     if (!g.foot.out())
         dial(g);
     minimap(g, at, heading, facing);
@@ -161,23 +163,24 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
         turning(g);
     if (g.mode == Game::Mode::Drive) {
         t.text(t.small, 44 * k, 54 * k, "KES " + Hud::money(g.me.money), ink::Paper);
-        t.text(t.small, 44 * k, 78 * k, "Level " + std::to_string(g.me.level()), ink::Dim);
-        t.text(t.small, X - 48 * k, 54 * k, g.world.placeName(at.x, at.z), ink::Dim, 1);
+        const float day = g.sky.day();
+        const Ink soft = ink::Paper.fade(mix(.58f, .86f, day));
+        t.text(t.small, 44 * k, 78 * k, "Level " + std::to_string(g.me.level()), soft);
+        t.text(t.small, X - 48 * k, 54 * k, g.world.placeName(at.x, at.z), soft, 1);
         const int minutes = int(g.sky.hour() * 60) / 10 * 10; // tens are enough: nobody here is in that much of a hurry
         char hour[8];
         snprintf(hour, sizeof hour, "%02d:%02d", minutes / 60 % 24, minutes % 60);
-        t.text(t.small, X - 48 * k, 78 * k, hour, ink::Faint.fade(3), 1);
+        t.text(t.small, X - 48 * k, 78 * k, hour, ink::Paper.fade(mix(.48f, .80f, day)), 1);
         if (const Event* e = g.nearby()) {
             t.text(t.mid, X / 2, Y - 130 * k, e->name, ink::Paper, .5f);
             if (g.open(*e))
                 keys(X / 2, Y - 96 * k, {{"Enter", kindName(e->kind)}}, .5f);
             else
                 t.text(t.small, X / 2, Y - 102 * k, "Opens at level " + std::to_string(e->level) + ".", ink::Hot, .5f);
-        } else if (message > 0 && !g.guide.on() && !g.foot.out()) {
+        } else if (message > 0 && !g.guide.on() && !g.foot.out() && !g.tapes.near) {
             message -= g.gas > 0 ? dt : 0;
             const float a = std::min(1.f, message);
             // Lit windows can be right behind the words: a strip of night that fades out to both sides
-            shade(X / 2, Y * .17f + 12 * k, 480 * k, 60 * k, .8f * a);
             keys(X / 2, Y * .17f,
                  {{"WASD", "drive"}, {"Space", "handbrake"}, {"R", "back on the road"}, {"F", "get out"}}, .5f, a);
             keys(X / 2, Y * .17f + 36 * k, {{"M", "map"}, {"C", "camera"}, {"B", "look back"}, {"Esc", "menu"}}, .5f,
@@ -201,12 +204,28 @@ void Hud::turning(const Game& g) {
     const std::string what = n.way == 2 ? "Turn round" : far(n.metres),
                       onto = n.way && n.way != 2 ? n.onto : g.guide.name;
     const float w = std::max(t.width(t.mid, what), t.width(t.small, onto)) + 62 * k, left = x - w / 2;
-    shade(x, y + 2 * k, w * .5f + 130 * k, 52 * k, .72f);
+    if (const float day = g.sky.day(); day > .5f)
+        fall(0, 170 * k, .50f * day);
+    else
+        shade(x, y + 2 * k, w * .5f + 130 * k, 52 * k, .72f);
     const Ink c{{mix(ink::Paper.c[0], ink::Hot.c[0], soon), mix(ink::Paper.c[1], ink::Hot.c[1], soon),
                  mix(ink::Paper.c[2], ink::Hot.c[2], soon), 1}};
     icon(*this, sign, left + 20 * k, y, (32 + 5 * soon) * k, c);
     t.text(t.mid, left + 54 * k, y + 2 * k, what, c, 0, true);
     t.text(t.small, left + 54 * k, y + 24 * k, onto, ink::Dim);
+}
+/// Night coming down from the top edge, all the way across, so it reads as sky and not as a smudge.
+void Hud::fall(float from, float to, float dark) {
+    constexpr int N = 6;
+    auto put = [&](float x, float s) {
+        const float a = 1 - s;
+        t.s.v.push_back(
+            {x, mix(from, to, s), -1, -1, {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], dark * a * a}});
+    };
+    for (int i = 0; i < N; ++i) {
+        const float a = float(i) / N, b = float(i + 1) / N;
+        put(0, a), put(X, a), put(X, b), put(0, a), put(X, b), put(0, b);
+    }
 }
 /// A pool of night behind words, thinning out to nothing on all sides.
 void Hud::shade(float x, float y, float w, float h, float dark) {

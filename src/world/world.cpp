@@ -1,5 +1,7 @@
 #include "world/world.hpp"
 
+#include "world/landmarks.hpp"
+
 #include <algorithm>
 #include <array>
 #include <queue>
@@ -597,10 +599,26 @@ void World::bake() {
 
 void World::solids(V3 at, float within, std::vector<Solid>& out) const {
     out.clear();
-    for (int tz = tileOf(at.z - within - 14); tz <= tileOf(at.z + within + 14); ++tz)
-        for (int tx = tileOf(at.x - within - 14); tx <= tileOf(at.x + within + 14); ++tx)
+    for (int tz = tileOf(at.z - within - 26); tz <= tileOf(at.z + within + 26); ++tz)
+        for (int tx = tileOf(at.x - within - 26); tx <= tileOf(at.x + within + 26); ++tx)
             for (const Thing& t : things(tx, tz)) {
                 Solid s;
+                if (t.kind == ThingKind::Landmark) { // several things in one, each solid by itself
+                    s.z = {std::sin(t.face), 0, std::cos(t.face)};
+                    s.x = {s.z.z, 0, -s.z.x};
+                    s.top = t.o.y + t.h;
+                    const Landmark& m = landmarks()[t.seed];
+                    const std::vector<Footing> posts = {{-t.w, 0, 1.5f, 1.5f}, {t.w, 0, 1.5f, 1.5f}};
+                    for (const Footing& p : m.mark == Mark::Gate ? posts : m.solid) {
+                        s.o = t.o + s.x * p.x + s.z * p.z;
+                        s.w = p.w;
+                        s.d = p.d;
+                        s.round = p.round;
+                        if (std::hypot(s.o.x - at.x, s.o.z - at.z) <= within + std::hypot(p.w, p.d))
+                            out.push_back(s);
+                    }
+                    continue;
+                }
                 s.o = t.o;
                 s.top = t.o.y + t.h;
                 s.w = t.w;

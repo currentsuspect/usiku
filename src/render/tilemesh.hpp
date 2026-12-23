@@ -38,4 +38,5 @@ void addWater(Site& site, int tx, int tz);
 void addBuilding(Site& site, const Thing& t);
 void addNature(Site& site, const Thing& t);
 void addYard(Site& site, const Thing& t);
+void addLandmark(Site& site, const Thing& t);
 V3 landColour(const World& world, float x, float z, float height);
