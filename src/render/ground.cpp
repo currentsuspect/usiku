@@ -355,10 +355,24 @@ void addLand(Site& site, int tx, int tz) {
             else
                 b.corner({x, y, z}, nn, landColour(w, x, z, y), .1f * w.biome(x, z).z * smooth(.90f, .97f, nn.y));
         }
+    // Behind the street fronts the paving gives way to trodden earth. The change falls under the buildings.
+    const V3 earth = x0 > 3000 ? V3{.34f, .27f, .18f} : V3{.185f, .115f, .070f};
     for (unsigned j = 0; j < unsigned(n); ++j)
         for (unsigned i = 0; i < unsigned(n); ++i) {
             const unsigned a = v + j * unsigned(n + 1) + i, c = a + unsigned(n + 1);
-            b.quad(a, c, c + 1, a + 1);
+            if (paved && site.detail != Detail::Far &&
+                w.clear(x0 + step * (float(i) + .5f), z0 + step * (float(j) + .5f)) > 15) {
+                const unsigned e = unsigned(b.s.v.size());
+                for (unsigned k : {a, c, c + 1, a + 1}) {
+                    const Vtx q = b.s.v[k];
+                    const float grass = smooth(.52f, .72f, vnoise(q.p.x / 17 + 90, q.p.z / 17));
+                    b.corner(q.p, q.n,
+                             mix(earth, V3{.085f, .105f, .035f}, grass) * (.8f + .4f * hash2(int(q.p.x), int(q.p.z))),
+                             kind::Land);
+                }
+                b.quad(e, e + 1, e + 2, e + 3);
+            } else
+                b.quad(a, c, c + 1, a + 1);
         }
     // A curtain round the edge hides the seam between squares of different detail
     const float deep = site.detail == Detail::Far ? 14 : 4;
@@ -441,6 +455,7 @@ TileMesh buildTile(const World& world, int tx, int tz, Detail detail) {
     for (const Thing& t : world.things(tx, tz)) {
         addBuilding(site, t);
         addNature(site, t);
+        addYard(site, t);
     }
     return out;
 }

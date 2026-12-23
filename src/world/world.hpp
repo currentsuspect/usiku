@@ -64,7 +64,15 @@ enum class ThingKind : uint8_t {
     Fuel,
     Banana,
     Warehouse,
-    Mosque
+    Mosque,
+    // Behind the street fronts
+    Shed,
+    Container,
+    Laundry,
+    Tank,
+    Fence,
+    Pitch,
+    Mango
 };
 struct Thing {
     V3 o;

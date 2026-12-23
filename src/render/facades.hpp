@@ -25,6 +25,8 @@ enum Layer {
     NeonWide,
     Murals,
     Posters,
+    Plaster, // a wall again: plain above, painted and written on at the height of a person
+    Sprayed, // the same, after somebody has been by with a can
     Count
 };
 constexpr int kSize = 512, kWalls = NeonTall;

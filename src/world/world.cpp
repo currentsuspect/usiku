@@ -610,6 +610,8 @@ void World::solids(V3 at, float within, std::vector<Solid>& out) const {
                 case ThingKind::Banana:
                 case ThingKind::Dhow:
                 case ThingKind::Sign:
+                case ThingKind::Laundry:
+                case ThingKind::Pitch:
                     continue;
                 case ThingKind::Fuel: // you can drive under the roof; only its two pumps are solid
                     s.w = 1.6f;
@@ -623,6 +625,7 @@ void World::solids(V3 at, float within, std::vector<Solid>& out) const {
                 case ThingKind::Acacia:
                 case ThingKind::Palm:
                 case ThingKind::Cactus:
+                case ThingKind::Mango:
                     s.w = .28f;
                     s.round = true;
                     break;

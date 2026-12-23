@@ -300,6 +300,50 @@ struct Scatter {
             t.seed = s;
             w.tiles[size_t(w.tileOf(z) * w.tilesAcross() + w.tileOf(x))].push_back(t);
         }
+        yards();
+    }
+    /// The middle of every block: what people do and keep behind the shops. Tin fences make alleys of it, with gaps
+    /// wide enough for a car, so there is always a way through.
+    void yards() {
+        constexpr float kStep = 11.5f;
+        const int reach = int(5000 / kStep);
+        auto inTown = [&](float x, float z) { return w.biome(x, z).x > .5f || std::hypot(x - 3900, z - 920) < 420; };
+        auto square = [&](float x, float z) { // the way the nearest street runs
+            const Spot s = w.nearest(x, z, 110);
+            const V3 d = s.road < 0 ? V3{0, 0, 1} : w.at(s).dir;
+            return std::atan2(d.x, d.z);
+        };
+        for (int j = -reach; j <= reach; j += 11) // a place to play in some of the bigger ones
+            for (int i = -reach; i <= reach; i += 11) {
+                const float x = kStep * float(i) + 30 * (r() - .5f), z = kStep * float(j) + 30 * (r() - .5f);
+                if (inTown(x, z) && w.clear(x, z) > 26 && r() < .55f)
+                    put(ThingKind::Pitch, {x, 0, z}, square(x, z), 8, 12, .1f, 15);
+            }
+        for (int j = -reach; j <= reach; ++j)
+            for (int i = -reach; i <= reach; ++i) {
+                const float x = kStep * (float(i) + .7f * r()), z = kStep * (float(j) + .7f * r());
+                if (!inTown(x, z) || w.clear(x, z) < 13)
+                    continue;
+                const float q = r(), face = square(x, z) + (r() < .5f ? 0.f : 1.5708f) + .10f * (r() - .5f);
+                const bool old = x > 3000, sheds = x < -250 && z > 200;
+                const V3 at{x, 0, z};
+                if (q < (sheds ? .30f : old ? .05f : .10f))
+                    put(ThingKind::Shed, at, face, 1.8f + 1.4f * r(), 1.6f + r(), 2.3f + .5f * r(), 11);
+                else if (q < .42f && !old)
+                    put(ThingKind::Container, at, face, 3.05f, 1.25f, 2.6f, 11);
+                else if (q < .54f)
+                    put(ThingKind::Laundry, at, face, 3.2f, .4f, 2.2f, 11);
+                else if (q < .60f)
+                    put(ThingKind::Tank, at, face, 1.1f, 1.1f, 6.2f, 11);
+                else if (q < .72f)
+                    put(ThingKind::Mango, at, face, 1.6f, 1.6f, 5 + 2.5f * r(), 12);
+                else if (q < (old ? .76f : .90f)) { // a run of tin fence, panel by panel
+                    const V3 along{std::cos(face), 0, -std::sin(face)};
+                    for (int k = 0, n = 2 + int(3 * r()); k < n; ++k)
+                        if (!put(ThingKind::Fence, at + along * (4.0f * float(k)), face, 2, .07f, 2.1f, 11))
+                            break;
+                }
+            }
     }
 };
 void World::scatter() {

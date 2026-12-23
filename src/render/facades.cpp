@@ -427,6 +427,72 @@ void posters(Paint& p) { // two lit hoardings, 512 by 256
     p.text("Sauti ya usiku", 30, 420, 34, kCream, 0);
     p.shine(0, 0, S, S, .75f);
 }
+/// Four bays of wall with nobody's shop in it. The lowest four metres are where people get at it: 40 pixels a metre.
+void plaster(Paint& p, Dice& r, bool sprayed) {
+    const Col wall{.44f, .39f, .33f};
+    fill(p, wall);
+    weather(p, r, 1.5f);
+    for (int k = 0; k < 14; ++k) { // the render has come off, and there are blocks underneath
+        const float x = r() * S, y = 40 + r() * 420, w = 18 + 50 * r(), h = 12 + 34 * r();
+        P q;
+        for (int i = 0; i < 9; ++i) {
+            const float a = .698f * float(i), n = .7f + .5f * r();
+            q.push_back({x + w * n * std::cos(a), y + h * n * std::sin(a), 0});
+        }
+        p.poly(q, times(wall, .62f), .8f);
+        for (float line = std::floor((y - h * .6f) / 9) * 9; line < y + h * .6f; line += 9)
+            p.box(x - w * .6f, line, w * 1.2f, 1.2f, times(wall, .4f), .5f);
+    }
+    for (float x : {118.f, 372.f}) { // down pipes
+        p.box(x, 0, 6, S, times(wall, .45f));
+        p.box(x + 1, 0, 2, S, times(wall, .75f));
+        for (int j = 0; j < 5; ++j)
+            p.box(x - 3, 30 + 100 * float(j), 12, 4, times(wall, .3f));
+    }
+    p.box(0, 452, S, 60, {.055f, .15f, .16f}, .85f); // a painted foot, scuffed by everything that leans on it
+    for (int k = 0; k < 70; ++k)
+        p.box(r() * S, 446 + 62 * r(), 4 + 30 * r(), 2 + 7 * r(), r() < .5f ? times(wall, .8f) : kInk, .35f);
+    auto poster = [&](float x, float y, float w, float h, Col c, const char* a, const char* b, Col ink) {
+        p.box(x + 2, y + 3, w, h, kInk, .4f);
+        p.box(x, y, w, h, c);
+        const float s = std::min(h * .34f, w * .30f);
+        p.text(a, x + 4, y + h * .42f, s, ink, 0);
+        p.text(b, x + 4, y + h * .82f, s * .62f, ink, 0);
+        p.poly({{x + w, y, 0}, {x + w - 9 * r(), y, 0}, {x + w, y + 12 * r(), 0}}, times(wall, .7f)); // a corner lifts
+    };
+    if (!sprayed) {
+        poster(22, 366, 40, 54, {.80f, .66f, .20f}, "MOTO", "Ijumaa", kInk);
+        poster(64, 371, 40, 54, {.80f, .66f, .20f}, "MOTO", "Ijumaa", kInk);
+        poster(262, 368, 58, 44, {.62f, .09f, .06f}, "NGOMA", "Usiku kucha", kCream);
+        p.text("USIBANDIKE", 400, 440, 17, {.40f, .05f, .04f}, 0); // stick no bills, says the one wall that has them
+        return;
+    }
+    // Each as wide as a bay, so that a panel of fence can borrow one
+    const char* tag[] = {"NDOTO", "JIJI", "SAUTI", "USIKU"};
+    const Col spray[] = {{.95f, .30f, .08f}, {.10f, .72f, .70f}, {.92f, .62f, .10f}, {.78f, .16f, .42f}};
+    for (int i = 0; i < 4; ++i) {
+        const float x = float(i) * C + 7;
+        float size = 46;
+        const float w = p.text(tag[i], 0, 0, size, kInk, 0, .25f, false);
+        size *= std::min(1.35f, 112 / w);
+        for (int k = 5; k >= 1; --k)
+            p.text(tag[i], x + float(k), 484 + float(k), size, times(spray[i], .22f), .25f);
+        p.text(tag[i], x - 1.5f, 483, size, kCream, .25f);
+        p.text(tag[i], x, 484, size, spray[i], .25f);
+        for (int k = 0; k < 4; ++k) // where the can was held too long
+            p.box(x + 10 + 100 * r(), 478, 1.8f, 8 + 18 * r(), spray[i], .8f);
+    }
+    // One face among the words, looking along the street
+    p.disc(322, 392, 40, {.92f, .62f, .10f});
+    p.disc(322, 396, 27, {.10f, .045f, .025f});
+    p.poly({{293, 388, 0}, {300, 362, 0}, {322, 352, 0}, {344, 362, 0}, {351, 388, 0}, {322, 380, 0}},
+           {.10f, .50f, .50f});
+    for (float side : {-10.f, 10.f})
+        p.disc(322 + side, 394, 3.4f, kCream);
+    p.poly({{312, 410, 0}, {322, 407, 0}, {332, 410, 0}, {322, 415, 0}}, {.70f, .12f, .10f});
+    poster(150, 372, 44, 52, {.72f, .68f, .58f}, "FUNDI", "wa radio", kInk);
+    poster(420, 376, 44, 50, {.06f, .30f, .32f}, "MBIO", "za usiku", kCream);
+}
 } // namespace
 std::vector<unsigned char> paintFacades(const char* font) {
     Paint p(kSize, kSize * Count, font);
@@ -493,6 +559,12 @@ std::vector<unsigned char> paintFacades(const char* font) {
             break;
         case Posters:
             posters(p);
+            break;
+        case Plaster:
+            plaster(p, r, false);
+            break;
+        case Sprayed:
+            plaster(p, r, true);
             break;
         case Count:
             break;
