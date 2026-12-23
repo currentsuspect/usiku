@@ -90,16 +90,18 @@ Stance going(const Body& b, float time) {
     // Highest over the standing leg when walking, lowest there when running; and always over the foot that carries
     const float turn = 2 * kPi * b.stride, over = turn - duty * kPi, twice = std::cos(2 * over);
     const float lean = (mix(.035f, .06f + .10f * fast, run) * (back > 0 ? 1.f : -.4f) - b.push.z * .022f) * moving,
-                side = b.push.x * .018f * moving;
-    s.pelvis = {-mix(.024f, .012f, run) * std::cos(over) * moving + .018f * std::sin(time * .55f) * rest,
-                .985f - mix(.006f, .034f, run) * moving + twice * moving * mix(.022f, -.028f, run), 0};
+                // into a turn the whole body tips over its feet, a little; it does not fold at the waist
+        side = mix(.04f, .15f, fast) * std::tanh(b.push.x / 9) * moving;
+    s.pelvis = {-mix(.024f, .012f, run) * std::cos(over) * moving + .018f * std::sin(time * .55f) * rest + side * .90f,
+                .999f - mix(.020f, .048f, run) * moving - side * side * .45f + twice * moving * mix(.022f, -.028f, run),
+                0};
     const float swing = std::cos(turn) * moving * ahead;
     s.hips = -mix(.09f, .15f, run) * swing;
     s.shoulders = mix(.10f, .20f, run) * swing; // against the hips
-    s.chest = s.pelvis + V3{side, .470f + .006f * breath * rest, -std::sin(lean) * .50f};
-    s.head = s.chest + V3{side * .3f - s.pelvis.x * .5f, .190f, -.015f - lean * .06f};
+    s.chest = s.pelvis + V3{side * .47f, .470f + .006f * breath * rest, -std::sin(lean) * .50f};
+    s.head = s.chest + V3{-side * .02f - (s.pelvis.x - side * .90f) * .5f, .180f, -.015f - lean * .06f};
     s.nod = -lean * .25f + .02f * std::sin(time * .8f) * rest;
-    s.roll = -side * .8f;
+    s.roll = side * .25f;
     s.gaze = .22f * std::sin(time * .37f + b.look) * std::sin(time * .21f) * rest;
     for (int i = 0; i < 2; ++i) {
         const float e = i ? 1.f : -1.f, sw = std::cos(turn) * e * back; // each arm goes with the other side's leg

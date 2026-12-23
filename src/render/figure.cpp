@@ -450,19 +450,23 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
     const float puff = l.top == Look::Hood ? .018f : l.top == Look::Jacket ? .014f : l.top == Look::Coat ? .012f : 0;
     const V3 m = l.main, dark = l.main * .72f, belt = l.top == Look::Dress ? l.trim : l.legs * .55f;
     const bool longTop = l.top == Look::Dress || l.top == Look::Coat;
-    q.sweep(std::array<Ring, 11>{{{mix(s.chest, s.head, .72f) + V3{0, 0, .012f}, .049f, .053f, l.skin * .86f, twist(0)},
-                                  {s.chest + V3{0, .018f, -.004f}, .058f, .058f, l.skin * .9f, twist(0)},
-                                  {s.chest + V3{0, .014f, 0}, (.082f + puff) * W, .074f + puff, open ? l.trim : m,
-                                   twist(0)},
-                                  {spine(.045f), .142f * W, .084f + puff, m, twist(.04f)},
-                                  {spine(.13f), (.168f + puff * .5f) * W, .108f + puff, m, twist(.13f)},
-                                  {spine(.34f), (.172f + puff) * W, .122f + puff, m, twist(.34f)},
-                                  {spine(.62f), (.150f + puff) * W, .104f + puff, m, twist(.62f)},
-                                  {spine(.90f), (.158f + puff * 1.3f) * W, .112f + puff, m, twist(.9f)},
+    // From the neck the shoulders slope out to where the arms begin, so that arm and trunk are one surface
+    auto yoke = [&](float y) { return s.chest + V3{0, y, 0}; };
+    q.sweep(std::array<Ring, 14>{{{mix(s.chest, s.head, .72f) + V3{0, 0, .012f}, .049f, .053f, l.skin * .86f, twist(0)},
+                                  {yoke(.024f) + V3{0, 0, -.003f}, .058f, .058f, l.skin * .9f, twist(0)},
+                                  {yoke(.022f), .080f * W + puff, .072f + puff, open ? l.trim : m, twist(0)},
+                                  {yoke(.006f), .116f * W, .078f + puff, open ? l.trim : m, twist(0)},
+                                  {yoke(.002f), .124f * W, .080f + puff, m, twist(0)},
+                                  {yoke(-.014f), .166f * W, .087f + puff, m, twist(0)},
+                                  {yoke(-.044f), .197f * W, .097f + puff, m, twist(.04f)},
+                                  {spine(.18f), .197f * W, .112f + puff, m, twist(.15f)},
+                                  {spine(.36f), (.180f + puff * .5f) * W, .121f + puff, m, twist(.36f)},
+                                  {spine(.64f), (.153f + puff) * W, .104f + puff, m, twist(.64f)},
+                                  {spine(.90f), (.154f + puff * 1.2f) * W, .110f + puff, m, twist(.9f)},
                                   {spine(.93f), (.150f + puff) * W, .108f + puff,
                                    l.top == Look::Jacket || l.top == Look::Hood ? l.trim : dark, twist(.93f)},
-                                  {spine(1.00f), (.158f + puff * .5f) * W, .112f + puff * .5f, belt, twist(1)},
-                                  {spine(1.17f), .118f * W, .096f, l.legs, twist(1)}}},
+                                  {spine(1.00f), (.156f + puff * .5f) * W, .111f + puff * .5f, belt, twist(1)},
+                                  {spine(1.14f), .100f * W, .080f, l.legs, twist(1)}}},
             {1, 0, 0}, trunk, false, true);
     if (near && (open || l.top == Look::Hood || l.top == Look::Shirt)) { // what shows down the front
         const V3 strip = open ? l.trim : l.top == Look::Hood ? m * .55f : l.trim;
@@ -509,8 +513,8 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         knees[i] = knee;
         const bool bare = l.top == Look::Dress;
         const V3 cloth = bare ? l.skin : l.legs;
-        q.sweep(std::array<Ring, 8>{{{hip + V3{0, .045f, 0}, .086f * W, .094f, cloth},
-                                     {mix(hip, knee, .22f), .083f * W, .090f, cloth},
+        q.sweep(std::array<Ring, 8>{{{hip + V3{0, .055f, 0}, .080f * W, .098f, cloth},
+                                     {mix(hip, knee, .20f), .086f * W, .093f, cloth},
                                      {mix(hip, knee, .72f), .064f * W, .068f, cloth},
                                      {knee, .055f, .060f, cloth * .92f},
                                      {mix(knee, ankle, .28f), .053f, .062f, cloth},
@@ -532,7 +536,14 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
                                          {g(0, -.044f, -.145f), .043f, .024f, shoe * 1.05f},
                                          {g(0, -.050f, -.178f), .026f, .014f, shoe * 1.05f}}},
                     g.x, near ? 8 : 5, true, true);
-            q.box(g, {-.046f, -.085f, -.180f}, {.046f, -.058f, .080f}, sole);
+            // The sole follows the shoe all the way round
+            q.sweep(std::array<Ring, 6>{{{g(0, -.071f, .088f), .024f, .014f, sole},
+                                         {g(0, -.071f, .068f), .038f, .014f, sole},
+                                         {g(0, -.071f, .000f), .041f, .014f, sole},
+                                         {g(0, -.071f, -.085f), .048f, .014f, sole},
+                                         {g(0, -.071f, -.150f), .042f, .014f, sole},
+                                         {g(0, -.071f, -.182f), .024f, .013f, sole}}},
+                    g.x, near ? 8 : 5, true, true);
         }
         // Arms
         const V3 joint = s.chest + swung({e * .158f * W, -.072f, 0}, s.shoulders);
@@ -548,13 +559,13 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         const V3 cap = l.top == Look::Vest ? arms : l.top == Look::Jacket ? m : arms;
         {
             const V3 d = norm(elbow - joint), sd = norm(cross(d, swung({0, 0, 1}, s.shoulders)));
-            q.ball({joint, sd, -d, cross(sd, -d)}, {}, {.057f + fat, .066f + fat, .063f + fat}, cap, limb,
+            q.ball({joint, sd, -d, cross(sd, -d)}, {}, {.056f + fat, .046f + fat * .5f, .062f + fat}, cap, limb,
                    near ? 6 : 4);
         }
         q.sweep(std::array<Ring, 8>{{{mix(joint, elbow, .08f), .056f + fat, .062f + fat, cap},
                                      {mix(joint, elbow, .30f), .056f + fat, .060f + fat, arms},
-                                     {mix(joint, elbow, .62f), .049f + fat, .052f + fat, arms},
-                                     {mix(joint, elbow, .66f), .043f + fat, .046f + fat, lower},
+                                     {mix(joint, elbow, .62f), sleeve ? .057f : .049f, sleeve ? .060f : .052f, arms},
+                                     {mix(joint, elbow, .66f), sleeve ? .056f : .043f, sleeve ? .059f : .046f, lower},
                                      {elbow, .042f + fat, .045f + fat, lower * .95f},
                                      {mix(elbow, wrist, .30f), .043f + fat, .042f + fat, lower},
                                      {mix(elbow, wrist, .86f), .032f + fat, .030f + fat, sleeve ? lower : l.skin},

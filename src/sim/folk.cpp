@@ -114,19 +114,28 @@ void Folk::move(Body& b, float dt) {
             const float rise = (w.height(b.pos.x + n.x * .8f, b.pos.z + n.z * .8f) - g.height) / .8f;
             want = want * std::clamp(1.12f - rise * .75f, .0f, 1.f);
         }
+        const float going = len(flat);
+        if (!ready && b.grounded && going > 1.5f && dot(want, flat) > 0) { // bring the way round first, then the pace
+            const float side = std::remainder(yawOf(want) - yawOf(flat), 6.2831853f),
+                        by = std::clamp(side, -17 / going * dt, 17 / going * dt), c = std::cos(by), n = std::sin(by);
+            flat = {flat.x * c + flat.z * n, 0, flat.z * c - flat.x * n};
+        }
         const V3 dv = want - flat;
-        const float most =
-                        (b.grounded ? (dot(want, want) > dot(flat, flat) ? mix(16.f, 7.f, smooth(1.5f, 5.5f, len(flat)))
-                                                                         : 20.f)
-                                    : 3.5f) *
-                        dt,
+        const bool faster = dot(want, want) > dot(flat, flat);
+        const float most = (!b.grounded ? 3.5f
+                            : faster    ? mix(16.f, 7.f, smooth(1.5f, 5.5f, going))
+                                        : 20.f) *
+                           dt,
                     l = len(dv);
         flat = l > most ? flat + dv * (most / l) : want;
         const float v = len(flat);
         if (ready || (b.arm != Arm::Fists && b.recoil > .05f))
             b.face = turnTo(b.face, yawOf(b.wish.look), 11 * dt);
-        else if (len(b.wish.move) > .1f) // a sprinting body cannot turn on the spot
-            b.face = turnTo(b.face, yawOf(b.wish.move), mix(11.f, 5.5f, clamp01(v / 6)) * dt);
+        else if (len(b.wish.move) > .1f) { // faces where it goes: a run cannot point one way and travel another
+            const float k = smooth(1.2f, 3.5f, v);
+            const V3 to = b.wish.move * (1 - k) + flat * (k / std::max(.1f, v));
+            b.face = turnTo(b.face, yawOf(len(to) > .1f ? to : b.wish.move), 9 * dt);
+        }
     } else if (b.grounded) {
         const float slip = b.act == Act::Fall    ? 5.f
                            : b.act == Act::Dodge ? 3.f
