@@ -2,21 +2,26 @@
 // One light for the whole world: a sun just gone behind the hills, the sky it left, and the car's own lamps.
 inline const char* kCommon = R"(#version 330 core
 uniform vec3 uEye, uSun; uniform float uTime; uniform sampler2D uNoise;
-uniform mat4 uCar, uCarInv; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[8]; uniform vec3 uPoolC[8]; uniform float uWet; uniform vec4 uPoolAll; uniform float uNight, uCity;
+uniform mat4 uCar, uCarInv; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[8]; uniform vec3 uPoolC[8]; uniform float uWet; uniform vec4 uPoolAll; uniform float uNight, uCity, uDay, uRain, uCloud;
 vec3 sky(vec3 d) {
     float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
     vec3 c = mix(vec3(0.52, 0.235, 0.165), vec3(0.135, 0.115, 0.235), smoothstep(0.0, 0.20, h)); c = mix(c, vec3(0.035, 0.05, 0.13), smoothstep(0.12, 0.75, h));
     c += vec3(0.95, 0.36, 0.10) * pow(s, 7.0) * exp(-h * 6.0) * 0.8 + vec3(1.0, 0.6, 0.3) * pow(s, 60.0) * exp(-h * 9.0) * 0.6;
     vec3 n = mix(vec3(0.050, 0.046, 0.105), vec3(0.009, 0.013, 0.040), smoothstep(0.0, 0.45, h)) + mix(vec3(0.030, 0.014, 0.030), vec3(0.30, 0.125, 0.10), uCity) * exp(-h * 7.0); // night, with a town's glow under it
-    return mix(c, n, uNight); }
-vec4 haze(vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; return vec4(sky(normalize(vec3(v.x, max(v.y, 0.02), v.z))) * 0.82, 1.0 - exp(-l * 0.00055 - l * l * 0.00000022)); }
-vec3 air(vec3 c, vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; float f = 1.0 - exp(-l * 0.00055 - l * l * 0.00000022); return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.02) , v.z))) * 0.82, f); }
+    if (uDay > 0.0) { vec3 b = mix(vec3(0.50, 0.40, 0.29), vec3(0.19, 0.33, 0.45), smoothstep(0.0, 0.20, h)); b = mix(b, vec3(0.045, 0.145, 0.32), smoothstep(0.12, 0.85, h)); // full light: dust low down, deep blue above
+        c = mix(c, b + vec3(1.0, 0.74, 0.44) * (pow(s, 9.0) * 0.22 + pow(s, 700.0) * 2.0), uDay); }
+    c = mix(c, n, uNight);
+    if (uRain > 0.0) c = mix(c, mix(mix(vec3(0.165, 0.125, 0.170), vec3(0.028, 0.031, 0.054) + vec3(0.085, 0.045, 0.045) * uCity * exp(-h * 4.0), uNight), vec3(0.30, 0.33, 0.365), uDay) * (1.0 - 0.4 * h), uRain * 0.88);
+    return c; }
+vec4 haze(vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; return vec4(sky(normalize(vec3(v.x, max(v.y, 0.02), v.z))) * 0.82, 1.0 - exp((-l * 0.00055 - l * l * 0.00000022) * (1.0 + 3.2 * uRain))); }
+vec3 air(vec3 c, vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; float f = 1.0 - exp((-l * 0.00055 - l * l * 0.00000022) * (1.0 + 3.2 * uRain)); return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.02) , v.z))) * 0.82, f); }
 float lampCone(vec3 p, vec3 o, vec3 n) { vec3 d = p - o; float l = length(d); d /= l; float a = dot(d, uLampDir); float side = smoothstep(0.80, 0.985, a) + 1.5 * smoothstep(0.965, 0.998, a); float cut = 1.0 - smoothstep(-0.012, 0.035, d.y - uLampDir.y); return side * (0.15 + 0.85 * cut) * (0.25 + 0.75 * max(dot(n, -d), 0.0)) * 26.0 / (12.0 + l * l * 0.045) * smoothstep(0.2, 1.2, l) * smoothstep(220.0, 170.0, l); }
 // The car's own shadow, worked out from its shape instead of drawn into a map.
 float shade(vec3 p) { if (dot(p - uCar[3].xyz, p - uCar[3].xyz) > 60.0) return 1.0; vec3 q = (uCarInv * vec4(p, 1.0)).xyz; if (dot(q, q) > 60.0) return 1.0; float drop = max(-q.y - 0.05, 0.0);
     vec2 e = abs(q.xz - vec2(0.0, 0.05)) - vec2(0.78, 2.0); float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); return mix(0.13, 1.0, smoothstep(-0.38, 0.42 + drop * 0.6, d)); }
 vec3 light(vec3 alb, vec3 n, vec3 p, float gloss, float open) {
-    vec3 amb = mix(vec3(0.085, 0.060, 0.070), vec3(0.235, 0.215, 0.345), n.y * 0.5 + 0.5) + uFlash * 0.5; float low = max(dot(n, normalize(vec3(uSun.x, 0.25, uSun.z))), 0.0); amb += vec3(0.62, 0.29, 0.13) * low * sqrt(low) * 0.75; amb = mix(amb, amb * vec3(0.30, 0.34, 0.50) + vec3(0.020, 0.010, 0.016) * uCity, uNight);
+    vec3 amb = mix(vec3(0.085, 0.060, 0.070), vec3(0.235, 0.215, 0.345), n.y * 0.5 + 0.5) + uFlash * 0.5; float low = max(dot(n, normalize(vec3(uSun.x, 0.25, uSun.z))), 0.0); amb += vec3(0.62, 0.29, 0.13) * low * sqrt(low) * 0.75 * (1.0 - 0.85 * uNight) * (1.0 - 0.75 * uRain); amb = mix(amb, amb * vec3(0.30, 0.34, 0.50) + vec3(0.020, 0.010, 0.016) * uCity, uNight);
+    if (uDay > 0.0) amb = mix(amb, mix(vec3(0.150, 0.112, 0.092), vec3(0.185, 0.235, 0.355), n.y * 0.5 + 0.5) + uFlash * 0.3 + vec3(0.88, 0.60, 0.33) * max(dot(n, uSun), 0.0) * (1.0 - 0.9 * uRain), uDay);
     vec3 c = alb * amb * open, far = p - uLampL; float d2 = dot(far, far), along = dot(far, uLampDir);
     if (along > 0.0 && d2 < 48400.0 && along * along > d2 * 0.55) c += alb * vec3(1.0, 0.90, 0.72) * (d2 < 400.0 ? lampCone(p, uLampL, n) + lampCone(p, uLampR, n) : 2.0 * lampCone(p, (uLampL + uLampR) * 0.5, n)) * 0.62;
     if (d2 < 80.0) { vec3 bd = (uCar * vec4(0.0, 0.25, 2.25, 1.0)).xyz - p; c += alb * vec3(1.0, 0.06, 0.03) * (0.05 + uBrake * 0.5) * max(dot(n, normalize(bd)), 0.0) / (0.4 + dot(bd, bd)) * step(0.0, dot(-bd, (uCar * vec4(0.0, 0.0, 1.0, 0.0)).xyz)); }
@@ -30,14 +35,16 @@ inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2
                            "2) * 2.0 - 1.0; gl_Position = vec4(q, 0.99999, 1.0); }";
 inline const char* kSkyF = R"(in vec2 q; out vec4 o; uniform vec3 uF, uR, uU; uniform vec2 uTan;
 void main() { vec3 d = normalize(uF + uR * q.x * uTan.x + uU * q.y * uTan.y); vec3 c = sky(d);
-    if (d.y > 0.01) { vec2 u = d.xz / (d.y + 0.12); float n = texture(uNoise, u * 0.055 + uTime * 0.0004).r * 0.6 + texture(uNoise, u * vec2(0.21, 0.13)).r * 0.4; float cl = smoothstep(0.50, 0.78, n) * smoothstep(0.0, 0.12, d.y);
-        c = mix(c, mix(vec3(0.13, 0.10, 0.17), vec3(0.95, 0.40, 0.22), pow(max(dot(d, uSun), 0.0), 3.0) * 0.8 + 0.12) * mix(1.0, 0.16, uNight), cl * 0.6);
-        vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(0.8, 0.85, 1.0) * step(0.9975, h) * smoothstep(0.25, 0.7, d.y) * (1.0 - cl) * mix(0.5, 1.1, uNight);
-        vec3 md = d - normalize(vec3(0.42, 0.40, -0.81)); float mr = length(md); c += uNight * (vec3(0.95, 0.90, 0.80) * smoothstep(0.034, 0.031, mr) * (0.75 + 0.35 * texture(uNoise, md.xy * 9.0).r) + vec3(0.10, 0.10, 0.16) * exp(-mr * 9.0)) * (1.0 - cl * 0.7); }
+    if (d.y > 0.01) { vec2 u = d.xz / (d.y + 0.12); float n = texture(uNoise, u * 0.055 + uTime * 0.0004).r * 0.6 + texture(uNoise, u * vec2(0.21, 0.13)).r * 0.4; float cl = smoothstep(0.62 - 0.45 * uCloud, 0.90 - 0.35 * uCloud, n) * smoothstep(0.0, 0.12, d.y);
+        c = mix(c, mix(vec3(0.13, 0.10, 0.17), vec3(0.95, 0.40, 0.22), pow(max(dot(d, uSun), 0.0), 3.0) * 0.8 + 0.12) * mix(1.0, 0.16, uNight) * (1.0 - 0.6 * uRain), cl * 0.6 * (1.0 - uDay));
+        if (uDay > 0.0) c = mix(c, mix(vec3(0.40, 0.44, 0.52), vec3(0.95, 0.88, 0.78), smoothstep(0.45, 0.8, n + 0.25 * dot(d, uSun)) * (1.0 - uRain)) * (1.0 - 0.45 * uRain), cl * 0.85 * uDay);
+        vec3 g = floor(d * 190.0); float h = fract(sin(dot(g, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(0.8, 0.85, 1.0) * step(0.9975, h) * smoothstep(0.25, 0.7, d.y) * (1.0 - cl) * mix(0.5, 1.1, uNight) * (1.0 - uDay) * (1.0 - uRain);
+        vec3 md = d - normalize(vec3(0.42, 0.40, -0.81)); float mr = length(md); c += uNight * (1.0 - 0.95 * uRain) * (vec3(0.95, 0.90, 0.80) * smoothstep(0.034, 0.031, mr) * (0.75 + 0.35 * texture(uNoise, md.xy * 9.0).r) + vec3(0.10, 0.10, 0.16) * exp(-mr * 9.0)) * (1.0 - cl * 0.7); }
     float az = atan(d.x, -d.z), up = d.y; c += uFlash * (0.5 + texture(uNoise, vec2(az * 0.4, up)).r) * exp(-abs(up - 0.12) * 7.0);
     float mt = 0.155 - 0.30 * pow(abs(az + 0.95), 1.15) + 0.006 * texture(uNoise, vec2(az * 1.9, 0.3)).r; mt = min(mt, 0.118 + 0.007 * texture(uNoise, vec2(az * 3.1, 0.7)).r); // the old volcano, flat on top, a little snow left
-    if (up < mt) { float snow = smoothstep(0.004, -0.004, mt - 0.030 - up + 0.030 * (texture(uNoise, vec2(az * 4.7, 0.2)).r - 0.5) - 0.012); float dim = mix(1.0, 0.30, uNight); vec3 rock = mix(c, vec3(0.115, 0.085, 0.155) * dim, 0.62 * smoothstep(-0.02, 0.10, up) + 0.25); c = mix(rock, vec3(0.62, 0.42, 0.42) * dim, snow * 0.75); }
-    for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k) * mix(1.0, 0.26, uNight), 0.75); }
+    if (up < mt) { float snow = smoothstep(0.004, -0.004, mt - 0.030 - up + 0.030 * (texture(uNoise, vec2(az * 4.7, 0.2)).r - 0.5) - 0.012); float dim = mix(1.0, 0.30, uNight); vec3 rock = mix(c, vec3(0.115, 0.085, 0.155) * dim, 0.62 * smoothstep(-0.02, 0.10, up) + 0.25); c = mix(rock, vec3(0.62, 0.42, 0.42) * dim, snow * 0.75); c = mix(c, sky(vec3(d.x, 0.03, d.z)), max(uRain * 0.92, 0.25 * uDay)); }
+    for (int i = 0; i < 3; ++i) { float k = float(i), h2 = 0.052 - 0.017 * k + (0.050 - 0.010 * k) * (texture(uNoise, vec2(az * (0.30 + 0.17 * k) + 0.31 * k, 0.13 + 0.21 * k)).r - 0.42); if (up < h2) c = mix(c, mix(vec3(0.36, 0.17, 0.155), vec3(0.085, 0.058, 0.105), 0.25 + 0.30 * k) * mix(1.0, 0.26, uNight), 0.75 * (1.0 - 0.8 * max(uRain, 0.55 * uDay))); }
+    if (uDay > 0.0 && up < 0.05) c = mix(c, vec3(0.24, 0.30, 0.31), 0.35 * uDay * (1.0 - uRain) * smoothstep(0.05, 0.02, up));
     o = vec4(film(c), 1.0); })";
 inline const char* kWorldV =
     R"(layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
@@ -54,7 +61,7 @@ inline const char* kWorldF =
 float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
     float k = c.a, gloss = 0.0, far = length(p - uEye); vec3 N = normalize(n), a = c.rgb, glow = vec3(0.0);
-    if (k > 0.85 && k < 0.95) { o = vec4(film(mix(a, fog.rgb, fog.a)), 1.0); return; } // lit from inside
+    if (k > 0.85 && k < 0.95) { o = vec4(film(mix(a * (1.0 - 0.45 * uDay), fog.rgb, fog.a)), 1.0); return; } // lit from inside
     if (k < 0.2) { // land
         float g = texture(uNoise, p.xz * 0.11).r, f = texture(uNoise, p.xz * 0.9).g, rows = k * 10.0; a *= (0.6 + 0.8 * g) * (0.75 + 0.5 * f);
         if (rows > 0.05) { float r = abs(fract(p.y * 0.62 + g * 0.25) - 0.5) * 2.0; a = mix(a, mix(vec3(0.05, 0.035, 0.02), a * 1.25, smoothstep(0.12, 0.4, r)), rows * exp(-far * 0.006)); }
@@ -73,17 +80,19 @@ void main() {
             float damp = smoothstep(0.66 - 0.45 * uWet, 0.80 - 0.42 * uWet, big * 0.7 + g * 0.3) * uWet; gloss = mix(0.16, 0.85, damp); a *= mix(1.0, 0.62, damp);
             float verge = smoothstep(H + 0.02, H + 0.35, x + (g - 0.5) * 0.35); // the shoulder is made of what lies beside it; the pan is the one World::biome describes
             float pan = smoothstep(1050.0, 760.0, length(vec2((p.x + 4700.0) * 0.85, p.z - 1500.0))); a = mix(a, mix(earth, vec3(0.50, 0.45, 0.43), pan * 0.85), verge); gloss *= 1.0 - verge;
-            if (damp > 0.02 && far < 90.0) { vec3 r = reflect(normalize(p - uEye), normalize(N + vec3(g - 0.5, 0.0, fine - 0.5) * 0.10)); glow = lampShine(p, r, 22.0) * damp * 0.10; } }
+            if (damp > 0.02 && far < 90.0) { vec3 bump = vec3(g - 0.5, 0.0, fine - 0.5) * 0.10;
+                if (uRain > 0.02) { vec2 j = floor(uTime * 13.0) * vec2(0.37, 0.61); bump += (texture(uNoise, p.xz * 4.3 + j).ggr - 0.5) * vec3(1.0, 0.0, 1.0) * 0.085 * uRain * smoothstep(34.0, 6.0, far); N = normalize(N + bump * smoothstep(60.0, 5.0, far)); } // drops breaking the mirror
+                vec3 r = reflect(normalize(p - uEye), normalize(N + bump)); glow = lampShine(p, r, 22.0) * damp * 0.10; } }
     } else if (k > 0.78 && k < 0.83) { // water
         vec2 q = p.xz * 0.045; float a1 = texture(uNoise, q + uTime * vec2(0.010, 0.006)).r, a2 = texture(uNoise, q * 3.1 - uTime * vec2(0.016, 0.011)).r, a3 = texture(uNoise, q * 9.0 + uTime * 0.03).r;
         float calm = 1.0 / (1.0 + far * 0.012); N = normalize(vec3((a1 - 0.5) * 0.5 + (a2 - 0.5) * 0.35, 1.0, (a2 - 0.5) * 0.5 + (a3 - 0.5) * 0.4) * vec3(calm, 1.0, calm)); gloss = 1.6; glow = vec3(0.30, 0.20, 0.17) * smoothstep(0.66, 0.74, a3 * 0.5 + a2 * 0.5) * 0.35 * calm;
     } else if (k > 0.62 && k < 0.72) { // painted fronts, paving and signs
         float layer = floor(k * 255.0 + 0.5) - 160.0; vec4 t = texture(uWalls, vec3(u, layer)); vec3 s = t.rgb;
-        if (layer > 15.5) { bool tube = layer < 17.5; o = vec4(film(mix(s * (tube ? 0.25 + 3.2 * t.a : 0.75 + t.a), fog.rgb, fog.a)), 1.0); return; }
+        if (layer > 15.5) { bool tube = layer < 17.5; o = vec4(film(mix(s * (tube ? 0.25 + (3.2 - 2.0 * uDay) * t.a : 0.75 + t.a), fog.rgb, fog.a)), 1.0); return; }
         a *= s; if (layer == 13.0) { float g = texture(uNoise, p.xz * 0.013).r; gloss = 0.7 * smoothstep(0.62 - 0.4 * uWet, 0.8 - 0.4 * uWet, g) * uWet; a *= 1.0 - 0.3 * gloss; }
         else if (t.a > 0.02) { vec2 cell = floor(u * 4.0); float h = hash(cell + layer), far2 = smoothstep(0.5, 1.6, max(fwidth(u.x), fwidth(u.y)) * 4.0);
             float on = mix(step(0.56, h), 0.42, far2); if (layer == 7.0) on = 1.0; vec3 tone = mix(vec3(1.0, 0.62, 0.28), vec3(0.72, 0.85, 1.0), step(0.86, h)); tone = mix(tone, vec3(0.45, 0.85, 1.0), step(0.96, h));
-            float room = 0.75 + 0.5 * fract(u.y * 4.0); glow = tone * tone * on * t.a * room * (0.30 + 0.45 * fract(h * 37.0)) * (0.7 + 0.6 * s); gloss = t.a * 0.9; a *= 1.0 - 0.6 * t.a; }
+            float room = 0.75 + 0.5 * fract(u.y * 4.0); glow = tone * tone * on * t.a * room * (0.30 + 0.45 * fract(h * 37.0)) * (0.7 + 0.6 * s) * (1.0 - 0.86 * uDay); gloss = t.a * 0.9; a *= 1.0 - 0.6 * t.a; }
     } else if (k > 0.55 && k < 0.62) { a = texture(uArt, u).rgb * 1.5; glow = a * 0.3; }
     else if (k > 0.45 && k < 0.55) gloss = 0.45;
     vec3 l = light(a, N, p, gloss, shade(p)) + glow; o = vec4(film(mix(l, fog.rgb, fog.a)), 1.0); })";

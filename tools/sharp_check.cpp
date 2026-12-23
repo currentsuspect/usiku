@@ -57,6 +57,22 @@ int main() {
         need(r.late < .08f, "which is then on time", r.late);
         need(r.changes < 12, "without swelling and shrinking all the time", r.changes);
     }
+    { // a little too slow, now and then: one frame in eight is late, and that is a stutter
+        Sharpness s;
+        int late = 0;
+        for (int i = 0; i < 3600; ++i) {
+            const bool heavy = i % 8 == 0 && 17.5f * s.scale * s.scale > Sharpness::kFrame;
+            late += heavy && i > 600;
+            s.judge(heavy ? 17.5f : 15.5f, heavy ? 33.3f : 16.7f);
+        }
+        need(late < 60, "a stutter now and then is answered too, late frames in fifty seconds", float(late));
+    }
+    { // one hitch, while land is being made, says nothing about the card
+        Sharpness s;
+        for (int i = 0; i < 1200; ++i)
+            s.judge(i % 300 == 0 ? 30.f : 12.f, i % 300 == 0 ? 50.f : 16.7f);
+        need(s.scale > .99f, "a single hitch does not blur the picture", s.scale);
+    }
     { // late because of the processor: a smaller picture would not help
         Sharpness s;
         for (int i = 0; i < 600; ++i)

@@ -138,6 +138,12 @@ void Game::afoot(FootKeys& walk, float dt) {
 void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     owed += dt;
     time += dt;
+    if (mode != Mode::Menu) {
+        sky.step(world.biome(at().x, at().z).y, dt);
+        me.sky = sky.time;
+        for (Car* c : cars())
+            c->rainGrip = sky.grip();
+    }
     while (owed >= kStep) {
         owed -= kStep;
         step(keys, walk);

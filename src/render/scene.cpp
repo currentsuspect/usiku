@@ -8,7 +8,6 @@
 
 #include <future>
 namespace {
-const V3 kSun = norm({-.55f, .015f, -.83f});
 constexpr float kFire = 2.2f; // the size that marks a lamp as a flickering fire
 float flicker(const Lamp& l, float t) {
     return l.size == kFire ? .72f + .28f * std::sin(t * 13 + l.p.x) * std::sin(t * 7.1f) : 1;
@@ -106,18 +105,16 @@ void Scene::draw(const Moment& now, int width, int height) {
     const float t = now.time, dt = std::clamp(t - last, 0.f, .1f);
     last = t;
     tiles.triangles = 0;
-    // Sheet lightning, far off
-    flashIn -= dt;
-    flashAge += dt;
-    if (flashIn < 0) {
-        flashSize = hash2(int(t * 10), 5);
-        flashIn = 9 + 16 * hash2(int(t * 10), 6);
-        flashAge = 0;
-    }
-    const float flash =
-        flashAge < .5f ? std::max(0.f, std::sin(flashAge * 31)) * std::exp(-flashAge * 6) * (.4f + .4f * flashSize) : 0;
+    const Weather& sky_ = *now.sky;
+    const float night = sky_.night(), day = sky_.day(), rain = sky_.rain;
+    const V3 sun = sky_.sun();
+    const Weather::Bolt& b = sky_.bolt; // two or three beats, brighter the nearer it is
+    const float flash = b.age < .5f ? std::max(0.f, std::sin(b.age * 31)) * std::exp(-b.age * 6) * b.size *
+                                          (.55f + 1.1f * std::exp(-b.far / 1500)) * (1 - .6f * day)
+                                    : 0;
     const V3 place = w.biome(me.p.x, me.p.z);
-    wet += (mix(.55f, 1.f, place.x) * (1 - place.y) - wet) * (t < .5f ? 1 : 1 - std::exp(-dt * .5f));
+    wet = sky_.wet * (1 - place.y);
+    lampsOn = 1 - .94f * day;
 
     const float middleOfTown = smooth(2600, 500, std::hypot(v.eye.x, v.eye.z)),
                 oldTown = smooth(1600, 300, std::hypot(v.eye.x - 3850, v.eye.z - 920));
@@ -157,7 +154,7 @@ void Scene::draw(const Moment& now, int width, int height) {
                 pool[i][2] = l->p.z;
                 pool[i][3] = l->size * l->size;
                 for (int k = 0; k < 3; ++k)
-                    poolC[i][k] = l->c[k] * fade * (1.05f + .55f * now.night);
+                    poolC[i][k] = l->c[k] * fade * (1.05f + .55f * night) * lampsOn;
             }
         }
     }
@@ -183,7 +180,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     auto common = [&](Prog& p) {
         glUseProgram(p.id);
         glUniform3f(p["uEye"], v.eye.x, v.eye.y, v.eye.z);
-        glUniform3f(p["uSun"], kSun.x, kSun.y, kSun.z);
+        glUniform3f(p["uSun"], sun.x, sun.y, sun.z);
         glUniform1f(p["uTime"], t);
         glUniform1i(p["uNoise"], 0);
         glUniform1i(p["uArt"], 1);
@@ -196,7 +193,10 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform3f(p["uLampDir"], beam.x, beam.y, beam.z);
         glUniform1f(p["uBrake"], now.brakes[0]);
         glUniform1f(p["uWet"], wet);
-        glUniform1f(p["uNight"], now.night);
+        glUniform1f(p["uNight"], night);
+        glUniform1f(p["uDay"], day);
+        glUniform1f(p["uRain"], rain);
+        glUniform1f(p["uCloud"], sky_.cloud);
         glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
         glUniform3f(p["uGust"], now.middle.x, now.middle.y, now.middle.z);
@@ -221,7 +221,8 @@ void Scene::draw(const Moment& now, int width, int height) {
     glEnable(GL_CULL_FACE);
     living.v.clear();
     living.i.clear();
-    drawPeople(tiles.people, v, now.middle, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, now.alarm, living);
+    drawPeople(tiles.people, v, now.middle, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, now.alarm, rain,
+               living);
     if (now.folk)
         figures.draw(living, *now.folk, v.eye, t, now.dt, now.ahead, now.swing);
     for (const Moment::Waiting& p : now.waiting) {
@@ -311,12 +312,16 @@ void Scene::draw(const Moment& now, int width, int height) {
     lightsInTheAir(now);
     stream.draw();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (!now.hideOwnCar) {
-        glUniform1f(fx["uSoft"], 3);
-        stream.v.clear();
-        effects.strokes(v, me, stream.v);
-        stream.draw();
+    glUniform1f(fx["uSoft"], 3);
+    stream.v.clear();
+    if (rain > .02f) {
+        const V3 moved = dt > 0 && t > .5f ? (v.eye - lastEye) * (1 / dt) : V3{};
+        effects.rain(v, w, rain, sky_.wind, len(moved) < 120 ? moved : V3{}, mix(1.f, .55f, night), stream.v);
     }
+    lastEye = v.eye;
+    if (!now.hideOwnCar)
+        effects.strokes(v, me, stream.v);
+    stream.draw();
     glDepthMask(GL_TRUE);
     canvas.close();
     triangles = tiles.triangles;
@@ -381,7 +386,7 @@ void Scene::glow(const View& v, V3 p, float size, V3 c, float heart) {
     const float close = smooth(size * .75f, size * 1.7f, dot(d, v.dir));
     if (close <= 0)
         return;
-    const float f = std::exp(-l * .0018f) * close;
+    const float f = std::exp(-l * .0018f) * close * lampsOn;
     p = p - d * (std::min(.6f, l * .1f) / l);
     for (int j : {0, 1, 2, 0, 2, 3})
         stream.v.push_back({p + v.right * (kQuad[j][0] * size) + v.up * (kQuad[j][1] * size),
@@ -402,7 +407,7 @@ void Scene::streak(const View& v, V3 p, float ground, float width, V3 c) {
     const Ground g = w.ground(m.x, m.z);
     if (!g.road || g.surface == Surface::Murram)
         return;
-    const float longWay = 1.2f + k * .22f, s = .35f + .85f * wet;
+    const float longWay = 1.2f + k * .22f, s = (.35f + .85f * wet) * lampsOn;
     for (int j : {0, 1, 2, 0, 2, 3}) {
         const V3 o = side * (kQuad[j][0] * width) + dn * (kQuad[j][1] * longWay);
         const float y = g.height + .06f - (g.normal.x * o.x + g.normal.z * o.z) / g.normal.y;
@@ -492,7 +497,7 @@ void Scene::lightsInTheAir(const Moment& now) {
         streak(v, b.p, b.p.y - 1, .5f, b.colour * .8f);
     }
     const V3 place = w.biome(v.eye.x, v.eye.z);
-    if (place.x > .4f || place.y > .5f)
+    if (place.x > .4f || place.y > .5f || lampsOn < .5f || now.sky->rain > .2f)
         return;
     for (int i = 0; i < 70; ++i) { // fireflies: each belongs to a place, wanders there and blinks in its own time
         auto h = [&](int k) { return hash2(i, k); };

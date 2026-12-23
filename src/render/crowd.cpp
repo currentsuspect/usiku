@@ -285,7 +285,7 @@ V3 placeOf(const Person& p, float time) {
     return mix(p.a, p.b, u < 1 ? u : 2 - u);
 }
 void drawPeople(const std::vector<const Person*>& people, const View& view, V3 player, float slide, float time,
-                const Alarm& alarm, Shape& s) {
+                const Alarm& alarm, float rain, Shape& s) {
     Builder put{s};
     for (const Person* who : people) {
         const Person& p = *who;
@@ -327,10 +327,32 @@ void drawPeople(const std::vector<const Person*>& people, const View& view, V3 p
                     put.block(f, {e * .17f - .018f, 0, q}, {e * .17f + .018f, .40f, q + .036f}, {.10f, .055f, .03f});
             put.block(f, {-.21f, .40f, -.15f}, {.21f, .44f, .26f}, {.42f, .10f, .06f});
         }
-        drawFigure(s, b.pos, b.face, idly(p, T, b, joy, scared), l,
-                   far < 6    ? Close::Near
-                   : far < 17 ? Close::Mid
-                              : Close::Far);
+        Stance pose = idly(p, T, b, joy, scared);
+        const float open = smooth(.12f, .40f, rain - .15f * std::fmod(p.seed * 3.1f, 1.f)) * (1 - scared);
+        if (open > 0 && std::fmod(p.seed * 7.7f, 1.f) < .72f) { // most people here own an umbrella
+            const bool low = p.pose == Person::Sits;
+            pose.hand[1] = mix(pose.hand[1], V3{.17f, low ? 1.02f : 1.24f, -.22f}, open);
+            pose.fist = std::max(pose.fist, open);
+            const float tall = l.tall, up = (low ? 1.62f : 2.06f) * tall, sway = .03f * std::sin(T * 1.7f);
+            const Frame f{b.pos, b.right(), {0, 1, 0}, -b.forward()};
+            const V3 hold = f(.17f * tall, pose.hand[1].y * tall, -.22f * tall), top = f(.09f + sway, up, -.10f),
+                     c = passer(p.seed + 3.3f).main * 1.15f;
+            put.tube(hold - V3{0, .10f, 0}, top, .011f, .009f, {.05f, .045f, .045f}, 4);
+            const int n = far < 17 ? 8 : 5;
+            const float r = .56f * open + .05f;
+            for (int i = 0; i < n; ++i) { // eight ribs, every second panel a shade darker
+                const float a0 = 6.2831853f * float(i) / float(n), a1 = 6.2831853f * float(i + 1) / float(n);
+                const V3 e0 = top + V3{std::cos(a0) * r, -.20f * open, std::sin(a0) * r},
+                         e1 = top + V3{std::cos(a1) * r, -.20f * open, std::sin(a1) * r},
+                         m0 = top + V3{std::cos(a0) * r * .55f, -.05f, std::sin(a0) * r * .55f},
+                         m1 = top + V3{std::cos(a1) * r * .55f, -.05f, std::sin(a1) * r * .55f};
+                const V3 k = c * (i & 1 ? .78f : 1.f);
+                put.triangle(top + V3{0, .03f, 0}, m0, m1, k);
+                put.triangle(m0, e0, e1, k);
+                put.triangle(m0, e1, m1, k);
+            }
+        }
+        drawFigure(s, b.pos, b.face, pose, l, far < 6 ? Close::Near : far < 17 ? Close::Mid : Close::Far);
     }
 }
 /// Things to pick up. Small ones turn slowly and float a hand above the ground, so they are found in the dark.

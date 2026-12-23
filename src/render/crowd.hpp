@@ -13,6 +13,6 @@ struct Alarm { // the last shot fired: where, and how many seconds ago
 V3 placeOf(const Person& p, float time); // where they have walked to by now
 /// Everyone within sight, posed for this moment.
 void drawPeople(const std::vector<const Person*>& people, const View& view, V3 player, float slide, float time,
-                const Alarm& alarm, Shape& out);
+                const Alarm& alarm, float rain, Shape& out);
 void drawProps(const std::vector<Prop>& props, float time, Shape& out);
 void drawBirds(V3 eye, float time, Shape& out);

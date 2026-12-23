@@ -39,6 +39,7 @@ struct Car {
     int gear = 1;
     float shifting = 0;
     Spot here;                  // the nearest bit of road
+    float rainGrip = 1;         // what rain leaves of a hard road's grip
     float water = 0, crash = 0; // crash: how hard the last knock was, 0..1, fading
     V3 crashAt;
     float scrape = 0;

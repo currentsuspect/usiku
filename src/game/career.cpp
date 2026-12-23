@@ -85,8 +85,9 @@ bool Career::save(const std::string& file) const {
     const std::string fresh = file + ".new";
     {
         std::ofstream f(fresh, std::ios::trunc);
-        f << "usiku 1\nmoney " << money << "\nrep " << rep << "\nkm " << km << "\nhue " << hue << "\nquality "
-          << quality << "\nvolume " << volume << "\nautomatic " << automatic << "\nfullscreen " << fullscreen << '\n';
+        f << "usiku 1\nmoney " << money << "\nrep " << rep << "\nkm " << km << "\nsky " << sky << "\nhue " << hue
+          << "\nquality " << quality << "\nvolume " << volume << "\nautomatic " << automatic << "\nfullscreen "
+          << fullscreen << '\n';
         for (int p = 0; p < kParts; ++p)
             f << "part " << info(Part(p)).key << ' ' << parts[size_t(p)] << '\n';
         for (auto& [id, r] : results)
@@ -119,6 +120,8 @@ bool Career::load(const std::string& file) {
             in >> c.km;
         else if (word == "hue")
             in >> c.hue;
+        else if (word == "sky")
+            in >> c.sky;
         else if (word == "quality")
             in >> c.quality;
         else if (word == "volume")
@@ -152,6 +155,7 @@ bool Career::load(const std::string& file) {
     }
     c.money = std::max(0L, c.money);
     c.rep = std::max(0L, c.rep);
+    c.sky = std::isfinite(c.sky) && c.sky > 0 ? std::fmod(c.sky, 1e6f) : 0;
     c.pistol = std::clamp(c.pistol, 0, 999);
     c.shotgun = std::clamp(c.shotgun, 0, 999);
     c.quality = std::clamp(c.quality, 0, 2);

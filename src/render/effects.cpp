@@ -156,6 +156,49 @@ void Effects::smoke(const View& v, std::vector<FxV>& out) const {
             out.push_back({p.p + ax * q[j][0] + ay * q[j][1], {p.seed, p.seed * .37f, p.tint, a}, q[j][0], q[j][1]});
     }
 }
+void Effects::rain(const View& v, const World& w, float much, float wind, V3 moving, float light,
+                   std::vector<FxV>& out) const {
+    // Every drop owns a column of air that repeats every few metres, so the shower stands still in the world and the
+    // eye moves through it.
+    const V3 fall{1.4f * wind, -9.5f, .8f * wind};
+    const V3 seen = fall - moving; // what a drop does as seen from a moving car: it comes at you
+    const V3 streak = seen * std::min(.045f, .95f / std::max(1.f, len(seen)));
+    constexpr float kBox = 15, kTall = 11;
+    const V3 mid = v.eye + v.dir * (kBox * .42f);
+    const int drops = int(460 * much);
+    for (int i = 0; i < drops; ++i) {
+        const float speed = .85f + .3f * hash2(i, 74);
+        V3 p{hash2(i, 71) * kBox + fall.x * clock * speed, hash2(i, 72) * kTall + fall.y * clock * speed,
+             hash2(i, 73) * kBox + fall.z * clock * speed};
+        p.x += kBox * std::round((mid.x - p.x) / kBox);
+        p.y += kTall * std::round((mid.y - p.y) / kTall);
+        p.z += kBox * std::round((mid.z - p.z) / kBox);
+        const V3 to = p - v.eye;
+        const float d = dot(to, v.dir);
+        if (d < .9f)
+            continue;
+        const float a = (.24f + .30f * hash2(i, 75)) * smooth(.9f, 2.2f, d) * (.6f + .4f * much);
+        const V3 s = norm(cross(streak, to)) * (.0045f + .0017f * d);
+        for (V3 z : {p, p + streak - s, p + streak + s})
+            out.push_back({z, {.78f * light, .84f * light, .96f * light, a}, 0, 0});
+    }
+    // Where it lands: two short strokes thrown up, somewhere else each time
+    const int crowns = int(80 * much);
+    for (int i = 0; i < crowns; ++i) {
+        const float life = .17f, t = clock / life + hash2(i, 76), age = t - std::floor(t);
+        const int turn = int(std::floor(t));
+        const float r = 3 + 15 * hash2(i, turn), g = (hash2(turn, i + 7) - .5f) * 1.7f;
+        const V3 flat = norm(V3{v.dir.x, 0, v.dir.z}), side = V3{-flat.z, 0, flat.x};
+        V3 p = v.eye + flat * r + side * (g * r * .6f);
+        p.y = w.height(p.x, p.z) + .02f;
+        const float up = .03f + .10f * age, out1 = .02f + .07f * age, a = .55f * (1 - age);
+        for (float e : {-1.f, 1.f}) {
+            const V3 tip = p + v.right * (e * out1) + V3{0, up, 0}, n = v.right * (.004f + .0009f * r);
+            for (V3 z : {p - n, p + n, tip})
+                out.push_back({z, {.80f * light, .85f * light, .95f * light, a}, 0, 0});
+        }
+    }
+}
 /// Pen strokes in the air: redrawn ten times a second like a flip book, thrown out on the side the car slides towards.
 void Effects::strokes(const View& v, const Pose& me, std::vector<FxV>& out) const {
     // A blow, the way a pen would put it: wedges thrown out from the point of contact, redrawn as they fly

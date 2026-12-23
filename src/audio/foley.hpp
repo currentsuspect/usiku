@@ -27,6 +27,7 @@ enum class Sfx : uint8_t {
     Move, // the menu
     Accept,
     Splash,
+    Thunder,
     Count
 };
 class Foley {

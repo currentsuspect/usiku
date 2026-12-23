@@ -142,6 +142,13 @@ void Hud::loading(float done, float time, const char* what) {
     t.text(t.small, cx, by + 30 * k, what, ink::Dim.fade(on), .5f);
 }
 void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
+    // By day the picture is as bright as the words: give each corner a little evening of its own
+    if (const float day = g.sky.day(); day > .02f) {
+        shade(120 * k, 62 * k, 260 * k, 62 * k, .62f * day);
+        shade(X - 130 * k, 62 * k, 260 * k, 62 * k, .62f * day);
+        shade(X - 170 * k, Y - 96 * k, 300 * k, 105 * k, .66f * day);
+        shade(150 * k, Y - 150 * k, 230 * k, 165 * k, .58f * day);
+    }
     if (!g.foot.out())
         dial(g);
     minimap(g, at, heading, facing);
@@ -160,6 +167,10 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
         t.text(t.small, 44 * k, 54 * k, "KES " + Hud::money(g.me.money), ink::Paper);
         t.text(t.small, 44 * k, 78 * k, "Level " + std::to_string(g.me.level()), ink::Dim);
         t.text(t.small, X - 48 * k, 54 * k, g.world.placeName(at.x, at.z), ink::Dim, 1);
+        const int minutes = int(g.sky.hour() * 60) / 10 * 10; // tens are enough: nobody here is in that much of a hurry
+        char hour[8];
+        snprintf(hour, sizeof hour, "%02d:%02d", minutes / 60 % 24, minutes % 60);
+        t.text(t.small, X - 48 * k, 78 * k, hour, ink::Faint.fade(3), 1);
         if (const Event* e = g.nearby()) {
             t.text(t.mid, X / 2, Y - 130 * k, e->name, ink::Paper, .5f);
             t.text(t.small, X / 2, Y - 102 * k,

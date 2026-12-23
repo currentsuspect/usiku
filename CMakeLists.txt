@@ -24,7 +24,7 @@ find_package(Threads REQUIRED)
 
 # The car, the world and the sound know nothing about graphics, so tests can drive without a window.
 add_library(usiku_core STATIC src/world/world.cpp src/world/heights.cpp src/world/route.cpp
-  src/world/scatter.cpp src/sim/car.cpp src/sim/traffic.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp
+  src/world/scatter.cpp src/world/weather.cpp src/sim/car.cpp src/sim/traffic.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp
   src/game/career.cpp src/game/events.cpp src/game/race.cpp
   src/game/game.cpp src/game/places.cpp src/game/guide.cpp src/game/foot.cpp src/game/jobs.cpp)
 target_include_directories(usiku_core PUBLIC src libs/aestra-sound/include)
@@ -41,7 +41,7 @@ target_link_libraries(body_check usiku_shapes)
 add_executable(sharp_check tools/sharp_check.cpp)
 target_include_directories(sharp_check PRIVATE src)
 
-foreach(tool drive corners listen world_check race_check guide_check job_check fight_check roll_check)
+foreach(tool drive corners listen world_check weather_check race_check guide_check job_check fight_check roll_check)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} usiku_core)
 endforeach()
@@ -70,9 +70,11 @@ foreach(way 0 1 2)
   add_test(NAME corners_${way} COMMAND corners ${way})
 endforeach()
 add_test(NAME races COMMAND race_check)
+add_test(NAME races_wet COMMAND race_check --wet)
 add_test(NAME guide COMMAND guide_check)
 add_test(NAME bodies COMMAND body_check)
 add_test(NAME sharpness COMMAND sharp_check)
+add_test(NAME weather COMMAND weather_check)
 add_test(NAME jobs COMMAND job_check)
 add_test(NAME rollover COMMAND roll_check)
 foreach(fight 0 1 2 3)
