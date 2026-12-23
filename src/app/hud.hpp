@@ -10,7 +10,7 @@ struct Ink { // colours for flat drawing; `a` is how solid
 namespace ink {
 constexpr Ink Paper{{.96f, .94f, .90f, 1}}, Dim{{.96f, .94f, .90f, .58f}}, Faint{{.96f, .94f, .90f, .16f}},
     Hot{{1, .54f, .24f, 1}}, Red{{1, .24f, .16f, 1}}, Teal{{.30f, .84f, .80f, 1}}, Night{{.03f, .025f, .04f, 1}},
-    Violet{{.545f, .361f, .965f, 1}};
+    Violet{{.545f, .361f, .965f, 1}}, Rose{{.98f, .45f, .60f, 1}};
 }
 /// Everything drawn flat over the picture while driving.
 class Hud {
@@ -45,7 +45,11 @@ private:
     void dial(const Game& g);
     void turning(const Game& g);
     void racing(const Game& g);
-    void law(const Game& g, float dt); // hud_law.cpp
+    void law(const Game& g, float dt);   // hud_law.cpp
+    void tapes(const Game& g, float dt); // hud_tapes.cpp, with the next one
+    void cassette(float x, float y, float w, float turn, const Ink& body, float solid);
+    float reel = 0, lit = 0;
+    std::string clue;
     Police::News told{};
     float toldAge = 9, throb = 0;
     std::string word, under;

@@ -84,6 +84,17 @@ void Atlas::gather(const Game& g) {
                 q.note = std::string(j.title) + "    KES " + Hud::money(j.pay);
             }
     }
+    for (const Tape& t : g.tapes.all) { // circles round those heard of, the cassette itself once it is yours
+        const auto k = g.me.tapes.find(t.id);
+        if (k == g.me.tapes.end())
+            continue;
+        const bool mine = k->second == 2;
+        const std::string set = std::string(t.region) + "    " + std::to_string(g.tapes.found(g.me, t.region)) +
+                                " of " + std::to_string(g.tapes.count(t.region));
+        pins.push_back({mine ? t.at : g.tapes.circle(t), Icon::Tape, mine ? ink::Dim : ink::Rose,
+                        mine ? t.title : "A tape, somewhere in here", mine ? "Found" : t.clue, set, true,
+                        mine ? 0.f : Tapes::kCircle});
+    }
     for (const Event& e : events()) {
         const auto had = g.me.results.find(e.id);
         const bool free = g.open(e), won = had != g.me.results.end() && had->second.place == 1;
@@ -206,6 +217,15 @@ void Atlas::draw(Hud& h, const Game& g, const Push& push, float dt) {
         if (!seen(q, 20 * k))
             continue;
         const bool me = int(i) == over;
+        if (const float r = p.round * z; r > 14 * k) {
+            constexpr int N = 40;
+            for (int j = 0; j < N; ++j) {
+                const float a0 = 6.2832f * float(j) / N + age * .1f, a1 = a0 + 6.2832f * .6f / N;
+                h.line(q + V3{std::cos(a0), std::sin(a0), 0} * r, q + V3{std::cos(a1), std::sin(a1), 0} * r, 1.6f * k,
+                       ink::Rose.fade((me ? 1.f : .7f) * in));
+            }
+            h.disc(q, r, ink::Rose.fade(.12f * in));
+        }
         const float size = (me ? 24 : zoom < .1f ? 13 : 17) * k;
         h.disc(q, size * .92f, ink::Night.fade((me ? .92f : .72f) * in));
         icon(h, p.icon, q.x, q.y, size, (me ? ink::Hot : p.ink).fade((p.open ? 1 : .6f) * in));

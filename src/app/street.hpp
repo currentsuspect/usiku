@@ -18,4 +18,6 @@ private:
     };
     std::array<Flash, 4> flash;
     size_t next = 0;
+    float crackle = 0,
+          heldFor = 99; // the radio near a tape: seconds to its next try, and how long one has been in hand
 };

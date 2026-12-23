@@ -422,6 +422,8 @@ int main(int argc, char** argv) {
         game.run(keys, walk, dt);
         if (foes > 0 && game.foot.folk.standing() == 0 && game.foot.folk.all.size() > 2)
             street.slow = .55f; // the last one falls slowly
+        if (std::exchange(game.tapes.fresh, false))
+            keep();
         if (game.woke) {
             game.woke = false;
             fade = 1;

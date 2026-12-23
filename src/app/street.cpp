@@ -111,6 +111,17 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             fx.dust(n.at, {}, 2, .9f, .12f);
     }
     g.loose.news.clear();
+    // The closer the tape, the harder the radio tries
+    if (g.tapes.near && g.mode == Game::Mode::Drive && (crackle -= dt) < 0) {
+        crackle = mix(1.9f, .30f, g.tapes.signal * g.tapes.signal);
+        if (speaker)
+            speaker->foley.play(Sfx::Static, .22f + .6f * g.tapes.signal);
+    }
+    if (g.tapes.got && g.tapes.since < heldFor && speaker) {
+        speaker->foley.play(Sfx::Reload, .6f);
+        speaker->foley.play(Sfx::Done);
+    }
+    heldFor = g.tapes.since;
 }
 void Street::show(const Game& g, Moment& now, float dt) {
     now.folk = &g.foot.folk;
@@ -127,6 +138,11 @@ void Street::show(const Game& g, Moment& now, float dt) {
         }
     if (g.mode != Game::Mode::Drive)
         return;
+    if (const Tape* t = g.tapes.near; t && len(t->at - now.middle) < 110) {
+        now.props.push_back({Prop::Tape, t->at, t->turn, 9});
+        now.beacons.push_back(
+            {t->at + V3{0, .75f, 0}, V3{.95f, .20f, .42f} * (.55f + .25f * std::sin(now.time * 3)), .5f});
+    }
     // Whoever has work, or is waiting for what you carry
     std::vector<const Place*> taken;
     auto wait = [&](const Place* p, int look, bool talks) {

@@ -30,6 +30,7 @@ enum class Sfx : uint8_t {
     Thunder,
     Clatter, // plastic and wood across the paving
     Bong,    // something hollow
+    Static,  // the radio, near a tape
     Count
 };
 class Foley {

@@ -4,7 +4,7 @@
 
 #include <string>
 /// Puts people where a picture of them is wanted: --foot street, walk, run, fight, guns, talk, carry, down, line,
-/// line2, face, stall, spill. Only for taking pictures and measuring.
+/// line2, face, stall, spill, tape:<id> beside one, held:<id> picking it up. Only for taking pictures and measuring.
 namespace stage {
 inline bool posed(const std::string& what) {
     return what.rfind("line", 0) == 0 || what == "face";
@@ -35,13 +35,31 @@ inline void set(Game& g, const std::string& what) {
                             !guns || i % 2 == 0 ? (guns && i == 2 ? Arm::Shotgun : Arm::Fists) : Arm::Pistol, 90, .4f,
                             20 + i);
         }
+    if (what.rfind("tape:", 0) == 0)
+        g.me.tapes = {{what.substr(5), 1}, {"taa", 2}, {"ghorofa", 1}, {"gikomba", 1}};
     if (what == "guns") {
         b.arm = Arm::Pistol;
         b.rounds[1] = 12, b.spare[1] = 30;
     }
 }
+inline void visit(Game& g, const std::string& what, float t) { // a hidden tape, seen as somebody walking up would
+    static bool there = false, taken = false;
+    const std::string id = what.substr(5);
+    for (const Tape& q : g.tapes.all)
+        if (id == q.id) {
+            const Spot s = g.world.nearest(q.at.x, q.at.z, 200);
+            const V3 d = s.road < 0 ? V3{0, 0, 1} : norm(V3{g.world.at(s).p.x - q.at.x, 0, g.world.at(s).p.z - q.at.z});
+            if (!there)
+                g.foot.stand(q.at + d * 4, std::atan2(d.x, d.z));
+            there = true;
+            if (what[0] == 'h' && t > 1.5f && !taken)
+                taken = true, g.foot.stand(q.at + d * 1.2f, std::atan2(d.x, d.z));
+        }
+}
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if (what.rfind("tape:", 0) == 0 || what.rfind("held:", 0) == 0)
+        return visit(g, what, t);
     if ((what == "stall" || what == "spill") && t > 1 && stall.x == 0) {
         float near = 1e9f;
         for (const Loose::Item& i : g.loose.items)

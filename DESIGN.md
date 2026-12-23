@@ -58,6 +58,9 @@ your own ghost on every route, new events, weather and rivals each night.
 - `Loose` is what stands about and moves when hit: stalls, chairs, bins, parked cars. It is laid out from the square's
   own number, so a street is the same each time you come back, and only squares near the player exist. `Dodge` gets
   passers-by out of the way of cars. `--foot spill` drives through a stall.
+- `Tapes` are 24 hidden radio cassettes. The radio crackles within 170 m, the map gets a circle at 130 m or when
+  somebody you worked for tells you, and `tape_check` proves each can be walked to. When the land changes it names a
+  better place. `--foot tape:kona` stands beside one, `held:kona` picks it up.
 - `Police` know only what they have seen. A patrol needs you in sight, buildings and hills hide you, backup drives to
   where you were last seen, and a chase ends when nobody has seen you for long enough. Their cars use the same `Car`.
   `--wanted 3` starts with them after you, `--patrol` watches one of them.

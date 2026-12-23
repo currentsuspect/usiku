@@ -400,6 +400,17 @@ void drawProps(const std::vector<Prop>& props, float time, Shape& s) {
                 put.block(f, {-.09f, .022f * float(i), -.045f}, {.09f, .022f * float(i) + .018f, .045f},
                           {.10f, .30f, .16f});
             put.block(f, {-.022f, -.002f, -.047f}, {.022f, .068f, .047f}, {.85f, .55f, .16f}, kind::Lit);
+        } else if (p.kind == Prop::Tape) { // bigger than life, or nobody would ever find one
+            const V3 shell{.72f, .16f, .30f}, paper{.80f, .74f, .62f}, dark{.02f, .018f, .022f};
+            f.o.y += .22f;
+            put.block(f, {-.24f, 0, -.035f}, {.24f, .30f, .035f}, shell);
+            for (float e : {-1.f, 1.f}) {
+                const Frame g{f.o, f.x * e, f.y, f.z * e};
+                put.block(g, {-.205f, .10f, .035f}, {.205f, .27f, .039f}, paper, kind::Lit);
+                put.block(g, {-.14f, .13f, .039f}, {.14f, .215f, .042f}, dark);
+                for (float r : {-.08f, .08f})
+                    put.tube(g(r, .172f, .042f), g(r, .172f, .048f), .030f, .030f, paper, 8);
+            }
         } else {
             put.block(f, {-.07f, 0, -.05f}, {.07f, .085f, .05f}, {.30f, .11f, .04f});
             put.block(f, {-.072f, .05f, -.052f}, {.072f, .062f, .052f}, {.95f, .60f, .20f}, kind::Lit);

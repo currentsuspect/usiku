@@ -1,5 +1,5 @@
 #include "game/game.hpp"
-Game::Game(const World& w) : world(w), spots(places(w)), guide(w), foot(w), work(w, spots) {
+Game::Game(const World& w) : world(w), spots(places(w)), guide(w), foot(w), work(w, spots), tapes(w) {
     for (const Event& e : events()) {
         const Route r = raceRoute(w, e);
         starts.push_back(r.p.empty() ? V3{} : r.at(kStartLine).p);
@@ -106,7 +106,12 @@ void Game::accept(bool yes) {
 bool Game::use() {
     if (mode != Mode::Drive || down > 0)
         return false;
-    return foot.out() ? work.use(foot, car, me, guide) : foot.leave(car);
+    if (!foot.out())
+        return foot.leave(car);
+    const bool working = work.now != nullptr, used = work.use(foot, car, me, guide);
+    if (working && !work.now && work.end == Work::End::Done)
+        tapes.hint(at(), me); // people talk, once you have done something for them
+    return used;
 }
 void Game::afoot(FootKeys& walk, float dt) {
     if (mode != Mode::Drive)
@@ -159,6 +164,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     if (mode == Mode::Drive)
         law();
     if (mode == Mode::Drive) {
+        tapes.step(at(), foot.out(), me, dt);
         guide.update(at(), facing(), dt);
         // A job keeps its light on until the thing is done
         if (guide.on() && !work.now && std::hypot(at().x - guide.goal.x, at().z - guide.goal.z) < 22)

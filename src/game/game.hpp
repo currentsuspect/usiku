@@ -4,6 +4,7 @@
 #include "game/places.hpp"
 #include "game/police.hpp"
 #include "game/race.hpp"
+#include "game/tapes.hpp"
 #include "sim/loose.hpp"
 #include "sim/traffic.hpp"
 #include "world/weather.hpp"
@@ -25,6 +26,7 @@ public:
     Foot foot;
     Work work;
     Police police;
+    Tapes tapes;
     Mode mode = Mode::Menu;
     /// Moves everything on by `dt`; call it often with whatever time has passed.
     void run(const Keys& keys, float dt) {

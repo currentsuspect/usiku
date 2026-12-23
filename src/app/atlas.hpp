@@ -10,6 +10,7 @@ public:
         Ink ink;
         std::string name, about, note;
         bool open = true;
+        float round = 0; // metres: it is somewhere in this circle
     };
     struct Push {
         float x = 0, y = 0, zoom = 0;

@@ -94,6 +94,8 @@ bool Career::save(const std::string& file) const {
             f << "result " << id << ' ' << r.place << ' ' << r.time << ' ' << r.score << '\n';
         for (auto& [id, n] : jobs)
             f << "job " << id << ' ' << n << '\n';
+        for (auto& [id, n] : tapes)
+            f << "tape " << id << ' ' << n << '\n';
         f << "pistol " << pistol << "\nshotgun " << shotgun << '\n';
         f.flush();
         if (!f)
@@ -139,6 +141,11 @@ bool Career::load(const std::string& file) {
             int n = 0;
             if (in >> id >> n)
                 c.jobs[id] = std::max(0, n);
+        } else if (word == "tape") {
+            std::string id;
+            int n = 0;
+            if (in >> id >> n && n > 0)
+                c.tapes[id] = std::min(n, 2);
         } else if (word == "part") {
             std::string key;
             int n = 0;
