@@ -71,8 +71,19 @@ Options read(int argc, char** argv) {
             o.windowed = true;
         else if (a == "--empty")
             o.empty = true;
-        else
-            fprintf(stderr, "don't know %s\n", a.c_str());
+        else {
+            const bool asked = a == "--help" || a == "-h";
+            if (!asked)
+                fprintf(stderr, "there is no option %s\n", a.c_str());
+            fputs("usiku [--window] [--quality 0|1|2]\n"
+                  "For looking and measuring:\n"
+                  "  --demo --sideways --race <id> --route <id> --at <metres> --foot <scene> --page <name> --guide "
+                  "<place>\n"
+                  "  --hour <0..24> --rain <0..1> --wanted <0..5> --empty --cam 0|1|2 --behind --patrol\n"
+                  "  --bench <seconds> [--paced] --shot <file.ppm> <second> --size <width> --scale <.3..1>\n",
+                  asked ? stdout : stderr);
+            exit(asked ? 0 : 2);
+        }
     }
     return o;
 }
@@ -104,9 +115,14 @@ int main(int argc, char** argv) {
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;
     }
+    // Without a window nobody is playing: make no noise and leave their save alone. Checks run at night too.
+    const char* screen = SDL_GetCurrentVideoDriver();
+    const bool unseen = screen && !strcmp(screen, "offscreen");
+    const char* sound = getenv("SDL_AUDIO_DRIVER"); // the silent driver still runs all of the sound code
+    const bool silent = sound && !strcmp(sound, "dummy");
     // The player's own save is never touched while taking pictures or measuring
     std::string save;
-    if (!offline && !o.demo)
+    if (!offline && !o.demo && !unseen)
         if (char* p = SDL_GetPrefPath("Usiku", "Usiku")) {
             save = std::string(p) + "save.txt";
             SDL_free(p);
@@ -219,7 +235,7 @@ int main(int argc, char** argv) {
         menu.show(Menu::Page::None);
         stage::set(game, o.scene);
     }
-    std::unique_ptr<Speaker> speaker = offline ? nullptr : std::make_unique<Speaker>();
+    std::unique_ptr<Speaker> speaker = offline || (unseen && !silent) ? nullptr : std::make_unique<Speaker>();
     Atlas atlas(*world, mapComing.get());
     Camera camera;
     Street street;
