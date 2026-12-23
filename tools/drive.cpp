@@ -41,6 +41,35 @@ struct Run {
         t += dt;
     }
 };
+/// A car on the first straight road with a level field on its right: slides are thrown into it to learn about the car,
+/// not about trees.
+Run inField() {
+    Run r;
+    std::vector<Solid> near;
+    for (const Road& road : W.roads)
+        for (int i = 10;
+             (road.kind == RoadKind::Rural || road.kind == RoadKind::Highway) && i + 75 < int(road.p.size()); i += 5) {
+            bool clear = true;
+            for (int k = 0; k <= 70 && clear; k += 7) {
+                const RoadPoint& q = road.at(i + k);
+                clear = std::fabs(q.curve) < 1 / 500.f && std::fabs(q.p.y - road.at(i).p.y) < 3 &&
+                        !road.rail[size_t(i + k)];
+                for (float out : {10.f, 28.f}) {
+                    const V3 p = q.p + q.right * out;
+                    W.solids(p, 10, near);
+                    clear &= near.empty() && std::fabs(W.height(p.x, p.z) - q.p.y) < 2;
+                }
+            }
+            if (!clear)
+                continue;
+            r.c.place(W, road.at(i).p, road.at(i).dir);
+            for (int k = 0; k < 400; ++k)
+                r.c.step(W, {}, dt);
+            return r;
+        }
+    expect(false, "there is an open field somewhere");
+    return r;
+}
 // A flat, endless road would hide the car's faults; these runs use the real start straight.
 struct Lap {
     float time, worst, off, slideTime, top;
@@ -158,7 +187,7 @@ void feel() {
     }
     { // throw it: turn + handbrake for half a second, then only gas. Then let everything go.
         for (float v0 : {14.f, 20.f, 27.f}) {
-            Run r;
+            Run r = inField();
             while (r.c.speed() < v0)
                 r.tick({.gas = true});
             float t0 = r.t;

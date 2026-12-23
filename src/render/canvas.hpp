@@ -6,7 +6,7 @@
 /// drawn on the screen afterwards, so they are always sharp.
 class Canvas {
 public:
-    explicit Canvas(int samples);
+    Canvas();
     void open(int width, int height); // start drawing; sets the viewport
     void close();                     // smooth it, and put it on the screen
     int width() const { return w; }
@@ -16,10 +16,10 @@ public:
     bool fixed = false; // keep the scale as it is, for pictures
 
 private:
-    int samples, fullW = 0, fullH = 0, w = 0, h = 0;
+    int fullW = 0, fullH = 0, w = 0, h = 0;
     Sharpness rule;
     Uint64 last = 0;
-    GLuint many = 0, manyColour = 0, manyDepth = 0, one = 0, picture = 0, far = 0, nothing = 0;
+    GLuint one = 0, picture = 0, far = 0, nothing = 0;
     static constexpr int kAhead = 4; // answers from the card come a few frames late
     GLuint timer[kAhead] = {};
     int frame = 0;

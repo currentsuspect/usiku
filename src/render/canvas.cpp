@@ -2,10 +2,10 @@
 namespace {
 const char* kShowV = "#version 330 core\nout vec2 u; uniform vec2 uPart; void main(){ vec2 q = vec2((gl_VertexID << 1) "
                      "& 2, gl_VertexID & 2); u = q * uPart; gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0); }";
-// Without extra samples, edges are smoothed here: find which way an edge runs and blend along it, never across. Then a
+// Edges are smoothed here: find which way an edge runs and blend along it, never across. Then a
 // little of the difference to the neighbours is put back, because scaling up softens everything.
 const char* kShowF = R"(#version 330 core
-in vec2 u; out vec4 o; uniform sampler2D uPic, uFar, uPaper; uniform vec2 uStep, uPart; uniform float uSharp, uSmooth, uRush;
+in vec2 u; out vec4 o; uniform sampler2D uPic, uFar, uPaper; uniform vec2 uStep, uPart; uniform float uSharp, uRush;
 vec3 at(vec2 d) { return texture(uPic, clamp(u + d * uStep, uStep * 0.5, uPart - uStep * 0.5)).rgb; }
 float luma(vec3 c) { return dot(c, vec3(0.30, 0.59, 0.11)); }
 // How near each point is runs straight across anything flat, so only edges and corners bend it: that is where the pen goes.
@@ -27,37 +27,22 @@ void main() { vec3 c = at(vec2(0.0));
             o = inked(s / 6.0, 1.0 - smoothstep(0.02, 0.4, k)); return; } }
     vec3 a = at(vec2(-0.5, -0.5)), b = at(vec2(0.5, -0.5)), d = at(vec2(-0.5, 0.5)), e = at(vec2(0.5, 0.5)); float la = luma(a), lb = luma(b), ld = luma(d), le = luma(e), lc = luma(c);
     float lo = min(lc, min(min(la, lb), min(ld, le))), hi = max(lc, max(max(la, lb), max(ld, le)));
-    if (uSmooth > 0.5 && hi - lo > max(0.035, hi * 0.10)) { vec2 way = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le)); float k = 1.0 / (min(abs(way.x), abs(way.y)) + max((la + lb + ld + le) * 0.03, 0.004)); way = clamp(way * k, -5.0, 5.0);
+    if (hi - lo > max(0.035, hi * 0.10)) { vec2 way = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le)); float k = 1.0 / (min(abs(way.x), abs(way.y)) + max((la + lb + ld + le) * 0.03, 0.004)); way = clamp(way * k, -5.0, 5.0);
         vec3 close = 0.5 * (at(way * (1.0 / 3.0 - 0.5)) + at(way * (2.0 / 3.0 - 0.5))), wide = close * 0.5 + 0.25 * (at(way * -0.5) + at(way * 0.5)); float lw = luma(wide); o = inked(lw < lo || lw > hi ? close : wide, 1.0); return; }
     vec3 soft = (a + b + d + e) * 0.25; o = inked(clamp(c + (c - soft) * uSharp, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e)))), 1.0); })";
 } // namespace
-Canvas::Canvas(int s) : samples(s), show{program(kShowV, kShowF)} {
+Canvas::Canvas() : show{program(kShowV, kShowF)} {
     glGenVertexArrays(1, &nothing);
     glGenQueries(kAhead, timer);
 }
 void Canvas::make(int width, int height) {
     if (one) {
         glDeleteFramebuffers(1, &one);
-        glDeleteFramebuffers(1, &many);
-        glDeleteRenderbuffers(1, &manyColour);
-        glDeleteRenderbuffers(1, &manyDepth);
         glDeleteTextures(1, &picture);
         glDeleteTextures(1, &far);
     }
     fullW = width;
     fullH = height;
-    glGenRenderbuffers(1, &manyColour);
-    glBindRenderbuffer(GL_RENDERBUFFER, manyColour);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, width, height);
-    glGenRenderbuffers(1, &manyDepth);
-    glBindRenderbuffer(GL_RENDERBUFFER, manyDepth);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, width, height);
-    glGenFramebuffers(1, &many);
-    glBindFramebuffer(GL_FRAMEBUFFER, many);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, manyColour);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, manyDepth);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-        fprintf(stderr, "graphics: this card refused the drawing sheet\n");
     glActiveTexture(GL_TEXTURE3);
     glGenTextures(1, &picture);
     glBindTexture(GL_TEXTURE_2D, picture);
@@ -79,6 +64,8 @@ void Canvas::make(int width, int height) {
     glBindFramebuffer(GL_FRAMEBUFFER, one);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, far, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        fprintf(stderr, "graphics: this card refused the drawing sheet\n");
 }
 void Canvas::open(int width, int height) {
     const Uint64 now = SDL_GetTicksNS();
@@ -105,15 +92,10 @@ void Canvas::open(int width, int height) {
     ++frame;
     w = std::max(16, int(float(width) * scale) & ~1);
     h = std::max(16, int(float(height) * scale) & ~1);
-    glBindFramebuffer(GL_FRAMEBUFFER, samples > 1 ? many : one); // with one sample the sheet itself is drawn on
+    glBindFramebuffer(GL_FRAMEBUFFER, one);
     glViewport(0, 0, w, h);
 }
 void Canvas::close() {
-    if (samples > 1) {
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, many);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, one);
-        glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT, GL_NEAREST);
-    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, fullW, fullH);
     glDisable(GL_DEPTH_TEST);
@@ -126,7 +108,6 @@ void Canvas::close() {
     glUniform2f(show["uStep"], 1 / float(fullW), 1 / float(fullH));
     glUniform2f(show["uPart"], float(w) / float(fullW), float(h) / float(fullH));
     glUniform1f(show["uSharp"], w == fullW ? 0.f : .7f);
-    glUniform1f(show["uSmooth"], samples < 2);
     glUniform1f(show["uRush"], rush);
     glBindVertexArray(nothing);
     glDrawArrays(GL_TRIANGLES, 0, 3);

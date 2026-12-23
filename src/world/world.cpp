@@ -58,6 +58,10 @@ float baseLand(float x, float z) {
     const float sea = smooth(shore(z) - 90, shore(z) + 260, x);
     return mix(h, -14, sea);
 }
+float World::forest(float x, float z) const {
+    const float high = biome(x, z).z;
+    return high < .05f ? 0 : smooth(.45f, .8f, high) * smooth(.40f, .47f, vnoise(x / 330 + 21, z / 330 + 4));
+}
 V3 World::biome(float x, float z) const {
     return {cityAt(x, z),
             smooth(riftLine(z) - 120, riftLine(z) - 420, x) *
@@ -81,6 +85,8 @@ const char* World::placeName(float x, float z) const {
         return "Jangwa";
     if (x < -1700)
         return "The Escarpment";
+    if (forest(x, z) > .5f)
+        return "Msitu wa Mawingu"; // the forest of clouds
     if (b.z > .4f)
         return "Majani Highlands";
     if (x > 3300)
@@ -635,6 +641,7 @@ static Stuff stuffOf(ThingKind k) {
     case ThingKind::Baobab:
     case ThingKind::Cactus:
     case ThingKind::Mango:
+    case ThingKind::Cedar:
         return Stuff::Tree;
     default:
         return Stuff::Stone;
@@ -669,6 +676,7 @@ void World::solids(V3 at, float within, std::vector<Solid>& out) const {
                 s.d = t.d;
                 switch (t.kind) {
                 case ThingKind::Bush:
+                case ThingKind::Fern:
                 case ThingKind::Banana:
                 case ThingKind::Dhow:
                 case ThingKind::Sign:
@@ -680,6 +688,7 @@ void World::solids(V3 at, float within, std::vector<Solid>& out) const {
                     s.d = .5f;
                     break;
                 case ThingKind::Hut:
+                case ThingKind::Cedar:
                 case ThingKind::Rock:
                 case ThingKind::Baobab:
                     s.round = true;

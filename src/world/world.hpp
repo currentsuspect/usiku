@@ -77,6 +77,8 @@ enum class ThingKind : uint8_t {
     Fence,
     Pitch,
     Mango,
+    Cedar, // the big trees of the mountain forest
+    Fern,
     Landmark // `seed` says which, see landmarks.hpp
 };
 struct Thing {
@@ -113,8 +115,9 @@ public:
         auto at = [&](float v) { return std::clamp(int((v + kReach) / kCell + .5f), 0, gw - 1); };
         return float(gr[size_t(at(z)) * size_t(gw) + size_t(at(x))]);
     }
-    float clear(float x, float z) const; // metres to the nearest tarmac edge, up to 40
-    V3 biome(float x, float z) const;    // x: city, y: desert, z: highland tea
+    float clear(float x, float z) const;  // metres to the nearest tarmac edge, up to 40
+    float forest(float x, float z) const; // 0 open .. 1 under the trees
+    V3 biome(float x, float z) const;     // x: city, y: desert, z: highland tea
     std::vector<Road> roads;
     std::vector<Junction> junctions;
     struct Course {

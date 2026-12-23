@@ -56,6 +56,7 @@ CarSound::CarSound(float rate) : R(rate) {
     patLow.set(420, 1.1f, R);
     pour.time(0.8f, R);
     dark.time(2, R);
+    wood.time(1.5f, R);
     leaf[0].set(2100, 0.5f, R);
     leaf[1].set(2500, 0.5f, R);
     low[0].set(210, 0.6f, R);
@@ -108,9 +109,10 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tSpeed = get(h.speed), tF = get(h.slideF), tR = get(h.slideR), tSide = get(h.side),
                 tRough = get(h.rough), tCut = get(h.cut), tIn = get(h.inside), tVol = get(h.volume),
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
-                tRain = get(h.rain), tDark = get(h.dark), tScr = get(h.scrape), tNear = get(h.nearGap),
-                tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind), tHorn = get(h.horn),
-                tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan), tSirRush = get(h.sirenRush);
+                tRain = get(h.rain), tDark = get(h.dark), tWood = get(h.wood), tScr = get(h.scrape),
+                tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
+                tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
+                tSirRush = get(h.sirenRush);
     // Lifting off with the turbo spinning lets the pressure out.
     if (wasThr > 0.5f && tThr < 0.35f && boost.y > 0.42f && blowAge > 0.25f) {
         blowAge = 0;
@@ -287,7 +289,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
             }
         }
         // --- rain: a wide hiss off the road, a deeper wash off everything else, and drops on the roof overhead
-        const float po = pour(tRain), hush = (1 - 0.85f * po) * (0.25f + 0.75f * dark(tDark)); // crickets wait it out
+        const float po = pour(tRain), open = 1 - wood(tWood),               // a forest has its own voices: see Wild
+            hush = (1 - 0.85f * po) * (0.25f + 0.75f * dark(tDark)) * open; // crickets wait it out
         nL *= hush;
         nR *= hush;
         if (po > 0.003f) {
@@ -314,10 +317,10 @@ void CarSound::render(Hear& h, float* out, int frames) {
         slow += dt;
         const float cic = 0.5f + 0.5f * std::sin(slow * 0.37f);
         const float w1 = n5(), w2 = n6();
-        nL +=
-            leaf[0].bp(w1) * (0.020f + 0.085f * gust) + low[0].lp(w1) * 0.24f * gust + cicada[0].bp(w2) * 0.020f * cic;
+        nL += leaf[0].bp(w1) * (0.020f + 0.085f * gust) + low[0].lp(w1) * 0.24f * gust +
+              cicada[0].bp(w2) * 0.020f * cic * open;
         nR += leaf[1].bp(w2) * (0.020f + 0.075f * gust) + low[1].lp(w2) * 0.24f * gust +
-              cicada[1].bp(w1) * 0.024f * (1 - cic);
+              cicada[1].bp(w1) * 0.024f * (1 - cic) * open;
         birdWait -= dt;
         if (birdWait <= 0) {
             birdWait = 7 + 14 * n5.unit();
@@ -333,8 +336,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 call =
                     bird(birdHz * (1 + 0.22f * std::sin(kPi * seg / 0.21f)), R) * std::sin(kPi * seg / 0.21f) * 0.030f;
         }
-        nL += call * (0.5f - 0.4f * birdPan);
-        nR += call * (0.5f + 0.4f * birdPan);
+        nL += call * (0.5f - 0.4f * birdPan) * open;
+        nR += call * (0.5f + 0.4f * birdPan) * open;
         const float vi = vil(tVil);
         if (vi > 0.01f) {
             song += dt;

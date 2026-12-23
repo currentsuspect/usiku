@@ -10,10 +10,9 @@
 #include <memory>
 /// How much the graphics card is asked to do. See `quality()`.
 struct Quality {
-    int samples = 4;
     Tiles::Reach reach;
 };
-Quality quality(int level); // 0 light, 1 balanced, 2 rich
+Quality quality(int level); // 0 light, 1 balanced, 2 rich: how far off things are still drawn in full
 struct Beacon {             // a light the game puts in the world: race gates, rivals' markers
     V3 p, colour;
     float size = 3;
