@@ -91,6 +91,14 @@ public:
         const V3 to = me.p + V3{0, .25f, 0} - eye, across = norm(cross(to, {0, 1, 0}));
         return View(eye, to - across * aside, {0, 1, 0}, .72f, aspect, .3f, 5200); // aside: leaves room for words
     }
+    /// The same between the walls of the garage: from the mouth of it, a little to one side and then the other.
+    static View indoors(const World& world, const Pose& me, float time, float aspect) {
+        const Bay& b = world.bay;
+        const V3 eye = b.at(b.right(me.p) - 1.4f + 2.2f * std::sin(time * .23f), b.ahead(me.p) + 6.9f) +
+                       V3{0, me.p.y - b.o.y + 1.05f, 0},
+                 to = me.p + V3{0, .15f, 0} - eye, across = norm(cross(to, {0, 1, 0}));
+        return View(eye, to - across * 1.0f, {0, 1, 0}, .82f, aspect, .3f, 5200);
+    }
     /// Over the shoulder of somebody on foot. `jolt` shakes, `kick` lifts, both 0..1.
     View walk(const Game& g, float dt, float time, float aspect, float knock, float climb) {
         const Foot& f = g.foot;

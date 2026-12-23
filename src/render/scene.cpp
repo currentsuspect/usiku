@@ -300,6 +300,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         drawTraffic(now.traffic->all, now);
     if (now.loose)
         drawTraffic(now.loose->parked, now);
+    drawTraffic(now.visitors, now);
     watch.mark("living");
     glEnable(GL_CULL_FACE);
     living.v.clear();
@@ -450,89 +451,6 @@ void Scene::draw(const Moment& now, int width, int height) {
     watch.mark("end");
     watch.next();
     triangles = tiles.triangles;
-}
-void Scene::drawCars(const Moment& now) {
-    for (size_t n = 0; n < now.cars.size(); ++n)
-        if (const V3 p = now.cars[n].p;
-            !(n == 0 && now.hideOwnCar) && now.view.sees(p, 3) && len(p - now.view.eye) < 700)
-            drawCar(now, n);
-    glUseProgram(car.id);
-    glUniform1f(car["uHue"], 0); // everything alive is drawn with the same program
-}
-void Scene::drawCar(const Moment& now, size_t n) {
-    const Pose& at = now.cars[n];
-    const Car& c = *at.car;
-    const Moment::Look look = now.look(n);
-    const size_t m = size_t(look.model);
-    Prog& with = look.model == Model::Kifaru ? car : look.model == Model::Nyuki ? plain : finch;
-    const M4 place = basis(at.r, at.u, -at.f, at.p);
-    float dents[Wear::kDents * 4] = {}, hurt = 0;
-    for (int i = 0; look.wear && i < Wear::kDents; ++i) {
-        const V3 p = Wear::place(i, c.s);
-        const float deep = look.wear->dent[size_t(i)];
-        dents[i * 4] = p.x, dents[i * 4 + 1] = p.y, dents[i * 4 + 2] = p.z, dents[i * 4 + 3] = deep;
-        hurt = std::max(hurt, deep);
-    }
-    const float open = n == 0 ? now.leaf : 0;
-    auto shape = [&](Prog& p) {
-        glUseProgram(p.id);
-        glUniform4f(p["uAxle"], -c.s.front, c.s.rear, -.48f + c.s.radius + .01f, c.s.radius + (m ? .045f : .055f));
-        glUniformMatrix4fv(p["uM"], 1, GL_FALSE, place.m);
-        glUniform1f(p["uHurt"], hurt);
-        glUniform4f(p["uDoor"], open > 0 ? now.leafSide : 0.f, c.s.door.x, c.s.door.y, c.s.door.z - .48f);
-        glUniform3f(p["uLeaf"], now.leafSide, 0, c.s.wide);
-        if (hurt > 0)
-            glUniform4fv(p["uDent[0]"], Wear::kDents, dents);
-    };
-    shape(with);
-    glUniform1f(with["uHue"], now.hues[n]);
-    glUniform1f(with["uBrake"], now.brakes[n]);
-    glUniform1f(with["uLit"], now.brakes[n]);
-    glUniform1f(with["uFast"], 0);
-    glUniform1f(with["uWorn"], look.wear ? look.wear->rust : 0);
-    static const V3 from[] = {{}, {.05f, .13f, .30f}, {.55f, .53f, .48f}, {.40f, .045f, .03f}, {.06f, .20f, .10f}};
-    const int l = look.wear ? look.wear->door[0] : 0, r = look.wear ? look.wear->door[1] : 0;
-    const V3 other = from[size_t(l ? l : r)];
-    glUniform4f(with["uSwap"], other.x, other.y, other.z, l && r ? 0.f : l ? -1.f : r ? 1.f : 9.f);
-    glBindVertexArray(body[m].vao);
-    if (len(at.p - now.view.eye) < 25) { // big on the screen: find its front-most surface first, then colour only that
-        shape(carDepth);
-        glUniformMatrix4fv(carDepth["uVP"], 1, GL_FALSE, now.view.vp.m);
-        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glUseProgram(with.id);
-    }
-    glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
-    tiles.triangles += body[m].n / 3;
-    if (open > 0) { // the door is the same body again, turned about its hinge, and nothing but the door
-        glUniform3f(with["uLeaf"], now.leafSide, std::max(.001f, open), c.s.wide);
-        glUniform4f(with["uDoor"], 2 * now.leafSide, c.s.door.x, c.s.door.y, c.s.door.z - .48f);
-        glDrawElements(GL_TRIANGLES, body[m].n, GL_UNSIGNED_INT, nullptr);
-        glUniform3f(with["uLeaf"], 0, 0, 0);
-        glUniform4f(with["uDoor"], 0, 0, 0, 0);
-    }
-    glUniform1f(with["uHurt"], 0);
-    for (int i = 0; i < 4; ++i) {
-        const Wheel& wh = c.w[i];
-        const bool front = i < 2, right = i & 1;
-        const float st = front ? c.steer : 0;
-        const V3 o = at.p + at.r * ((right ? 1.f : -1.f) * (c.s.track + (m ? 0.f : .03f))) +
-                     at.u * (c.s.hub - (c.s.rest - wh.comp)) + at.f * (front ? c.s.front : -c.s.rear);
-        const V3 f = at.f * std::cos(st) + at.r * std::sin(st), side = at.r * std::cos(st) - at.f * std::sin(st),
-                 x = right ? side : -side;
-        const V3 y = at.u * std::cos(wh.turn) + f * std::sin(wh.turn);
-        const bool fast = std::fabs(wh.spin) > 24;
-        glUniformMatrix4fv(with["uM"], 1, GL_FALSE, basis(x, y, cross(x, y), o).m);
-        glUniform1f(with["uFast"], fast);
-        const V3 rim = n ? V3{} : now.rim;
-        glUniform3f(with["uRim"], rim.x, rim.y, rim.z);
-        glBindVertexArray(wheels[m][fast].vao);
-        glDrawElements(GL_TRIANGLES, wheels[m][fast].n, GL_UNSIGNED_INT, nullptr);
-    }
-    glUniform1f(with["uFast"], 0);
-    glUniform1f(with["uLit"], 0);
-    glUniform3f(with["uRim"], 0, 0, 0);
 }
 /// The bar of lights on each police roof, solid here; what it throws into the air is in `lightsInTheAir`.
 void Scene::lightBars(const Moment& now) {

@@ -22,4 +22,7 @@ Chat keys();                                  // Mama Wanjiru has something for 
 Chat pulled();                                // Wanjiku, through the window of her car
 Chat after(bool won);                         // and at the other end of the race
 Chat brought(Tea tea, Met met = Met::Nobody); // and what she says when you are back
-Chat asking(const Job&);                      // anybody with work, in their own words
+struct Career;
+Chat visit(const Career& me, bool work); // Mama Wanjiru, on any other night: src/game/home.cpp
+const Job* usual(const Career& me);      // something she has asked for before, and can use once more
+Chat asking(const Job&);                 // anybody with work, in their own words

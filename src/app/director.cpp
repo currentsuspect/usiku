@@ -51,26 +51,27 @@ View Director::talk(const Game& g, float aspect) {
     }
     return look(g, mid + n * (2.30f - .45f * slow) - a * (.55f - .40f * slow) + up(1.48f), mid + up(1.26f), 36, aspect);
 }
-/// The town first, then the car, then two people by a door.
+/// Her garage from over the road, then the car inside it, then two people under the edge of the roof.
 View Director::arrive(const Game& g, float aspect) const {
     const float t = g.first.age;
+    const Bay& b = g.world.bay;
     const V3 door = g.talk.them, me = g.foot.folk.me().pos, out = flat(me - door), c = g.car.pos, f = flat(g.car.fwd()),
-             road = out; // from the wall towards the street
+             left = flat(b.x) * -1.f;
     auto up = [](float y) { return V3{0, y, 0}; };
     if (t < 5.2f) {
         const float k = smooth(0, 5.2f, t);
-        const V3 at = door + out * 4 - f * mix(46, 27, k);
-        return look(g, at + up(mix(15, 6.5f, k)), door + out * 5 + f * 14 + up(mix(1, 3.2f, k)), 46, aspect);
+        return look(g, b.at(mix(-19, -9, k), mix(23, 17, k)) + up(mix(7.5f, 2.6f, k)),
+                    b.at(mix(3, .5f, k), 7) + up(mix(4.2f, 3.1f, k)), 50, aspect);
     }
     if (t < 9.3f) { // along the side of it, from the lamps to the roof
         const float k = smooth(5.0f, 9.6f, t);
-        return look(g, c + road * mix(2.7f, 2.9f, k) + f * mix(3.4f, -.9f, k) + up(mix(-.05f, 1.25f, k)),
+        return look(g, c + left * mix(2.7f, 2.9f, k) + f * mix(3.4f, -.9f, k) + up(mix(-.05f, 1.25f, k)),
                     c + f * mix(1.3f, -.35f, k) + up(mix(.0f, .55f, k)), 40, aspect);
     }
     const float k = smooth(9.0f, 14.5f, t);
     const V3 mid = (door + me) * .5f;
-    return look(g, mid + out * mix(4.6f, 2.0f, k) - f * mix(2.6f, 1.9f, k) + up(mix(1.9f, 1.52f, k)), mid + up(1.28f),
-                38, aspect);
+    return look(g, mid + out * mix(4.6f, 2.0f, k) - left * mix(2.6f, 1.9f, k) + up(mix(1.9f, 1.52f, k)),
+                mid + up(1.28f), 38, aspect);
 }
 View Director::frame(const Game& g, const View& play, float real, float aspect) {
     const bool on = g.held();

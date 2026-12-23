@@ -179,7 +179,7 @@ void Effects::rain(const View& v, const World& w, float much, float wind, V3 mov
         p.z += kBox * std::round((mid.z - p.z) / kBox);
         const V3 to = p - v.eye;
         const float d = dot(to, v.dir);
-        if (d < .9f)
+        if (d < .9f || w.bay.in(p))
             continue;
         const float a = (.24f + .30f * hash2(i, 75)) * smooth(.9f, 2.2f, d) * (.6f + .4f * much);
         const V3 s = norm(cross(streak, to)) * (.0045f + .0017f * d);
@@ -195,6 +195,8 @@ void Effects::rain(const View& v, const World& w, float much, float wind, V3 mov
         const V3 flat = norm(V3{v.dir.x, 0, v.dir.z}), side = V3{-flat.z, 0, flat.x};
         V3 p = v.eye + flat * r + side * (g * r * .6f);
         p.y = w.height(p.x, p.z) + .02f;
+        if (w.bay.in(p))
+            continue;
         const float up = .03f + .10f * age, out1 = .02f + .07f * age, a = .55f * (1 - age);
         for (float e : {-1.f, 1.f}) {
             const V3 tip = p + v.right * (e * out1) + V3{0, up, 0}, n = v.right * (.004f + .0009f * r);

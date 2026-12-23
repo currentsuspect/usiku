@@ -342,7 +342,11 @@ void addLand(Site& site, int tx, int tz) {
     auto heightAt = [&](float x, float z) {
         if (site.detail == Detail::Far)
             return w.land(x, z) - (w.clear(x, z) < 12 ? .8f : 0.f);
-        const float gap = w.clear(x, z), y = gap < 14 ? w.height(x, z) : w.land(x, z);
+        // The garage has a floor of its own, and these squares are too large to lie flat under it
+        const V3 p{x, 0, z};
+        const float r = w.bay.right(p), out = w.bay.ahead(p);
+        const float under = w.bay.on && r > -14 && r < Bay::kRight + 3.5f && out > -12 && out < 9 ? .45f : 0;
+        const float gap = w.clear(x, z), y = (gap < 14 ? w.height(x, z) : w.land(x, z)) - under;
         // under a road's own mesh the land steps down out of its way
         return y - (gap < (paved ? 4.5f : 7.5f)
                         ? (site.full() ? .30f : .55f) * smooth(paved ? 6.5f : 8.5f, paved ? 4.f : 6.f, gap)

@@ -1,7 +1,9 @@
 #pragma once
 #include "game/game.hpp"
 #include "game/songs.hpp"
+#include "render/shapes.hpp"
 #include "render/view.hpp"
+#include "world/landmarks.hpp"
 
 #include <string>
 #include <utility>
@@ -301,6 +303,25 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
         }
         return;
     }
+    if (what.rfind("home", 0) == 0) { // home: three cars of yours, one of them hurt; home:talk, on foot with her
+        static int put = 0;
+        if (!put++) {
+            g.drive();
+            for (const Job& j : jobs())
+                g.me.jobs[j.id] = 1;
+            g.me.cars.push_back({.model = Model::Kifaru, .hue = 2.2f});
+            g.me.cars.push_back({.model = Model::Chiriku});
+            g.me.cars[1].wear.dent[3] = .7f;
+            g.car.place(g.world, g.world.bay.at(Game::kLane, 1.2f), g.world.bay.z);
+            if (what != "home") {
+                g.foot.stand(g.world.floor(5.2f, -4.7f), std::atan2(g.world.bay.z.x, g.world.bay.z.z));
+                g.work.keeper = g.world.floor(5.6f, -6.2f);
+            }
+            g.yard = what == "home:yard";
+        } else if (put == 9 && what == "home:talk")
+            g.use();
+        return;
+    }
     if (what.rfind("goal:", 0) == 0) { // goal:<metres>: nearly there with the gearbox, that far down the street
         static bool put = false;
         if (std::exchange(put, true))
@@ -375,6 +396,12 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
 }
 /// Where these pictures are taken from, when it is not over the shoulder.
 inline void frame(const Game& g, const std::string& what, View& v, float aspect) {
+    if (what.rfind("hers:", 0) == 0) { // hers:<right>,<up>,<out>,<at right>,<at up>,<at out>,<lens>: design pictures
+        float e[7] = {};
+        sscanf(what.c_str(), "hers:%f,%f,%f,%f,%f,%f,%f", e, e + 1, e + 2, e + 3, e + 4, e + 5, e + 6);
+        const V3 eye = g.world.bay.at(e[0], e[2]) + V3{0, e[1], 0}, to = g.world.bay.at(e[3], e[5]) + V3{0, e[4], 0};
+        v = View(eye, to - eye, {0, 1, 0}, e[6], aspect, .1f, 5200);
+    }
     if (what == "spill" && stall.x != 0) {
         const RoadPoint& q = g.world.at(g.world.nearest(stall.x, stall.z));
         const V3 in = q.right * (dot(q.p - stall, q.right) > 0 ? 1.f : -1.f),

@@ -42,6 +42,7 @@ void Talk::begin(Chat c, V3 where) {
     idle = Say::None;
     end = End::None;
     kept.clear();
+    no = false;
     been = 0;
     ++cuts;
     to(0);
@@ -88,6 +89,8 @@ void Talk::key(Key k) {
     answer = pick;
     age = 0;
     ++cuts;
+    for (const Reply& r : now().replies)
+        no = no || (r.yes && !now().replies[size_t(answer)].yes);
     if (const Reply& r = now().replies[size_t(answer)]; !r.keeps.empty())
         kept.push_back(r.keeps);
 }

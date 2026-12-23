@@ -3,6 +3,7 @@
 
 #include "game/game.hpp"
 
+#include <set>
 #include <utility>
 Chat keys() {
     using S = Say;
@@ -18,7 +19,7 @@ Chat keys() {
          {},
          0},
         /* 2 */
-        {"I only have space for one car in there, so I've been fixing everybody else's out here in the rain.",
+        {"It's been sitting in the middle of my garage since then, and I've been walking around it with hot tea.",
          S::Shrug,
          V::Them,
          {},
@@ -187,14 +188,14 @@ void Game::company(float dt) {
         talk.them = rivalry.them->car.pos;
     if (first.met == Met::Talking) {
         if (rivalry.state != Rivalry::State::Beside) { // you turned off, or got out
-            first.met = Met::Ignored;
-            talk.stop(Talk::End::Walked);
+            first.met = talk.no ? Met::Refused : Met::Ignored;
+            talk.stop(talk.no ? Talk::End::Said : Talk::End::Walked);
         } else if (!talk.on() && talk.end == Talk::End::None) { // and once it has ended, it has ended
             first.side = gap < 10 ? first.side + dt : 0;
             if (first.side > .6f)
                 talk.begin(pulled(), rivalry.them->car.pos);
         } else if (talk.quiet > 11 || gap > 55) // no answer is an answer
-            talk.stop(Talk::End::Walked);
+            talk.stop(talk.no ? Talk::End::Said : Talk::End::Walked);
     } else if (first.met == Met::Racing && !rivalry.on()) {
         first.met = rivalry.news == Rivalry::News::Won ? Met::Won : Met::Lost;
         me.money = std::max(0L, me.money + (first.met == Met::Won ? 200 : -200));
@@ -300,15 +301,7 @@ void Game::firstNight() {
     sky.rain = sky.held, sky.wet = .8f, sky.cloud = .5f;
     const Place& p = *work.place("garage");
     const V3 out{-std::sin(p.face), 0, -std::cos(p.face)};
-    const Road& r = world.roads[size_t(p.road.road)];
-    // The car at the kerb a few steps off, looking down the street
-    const RoadPoint* q = &r.at(p.road.i);
-    for (int i = -14; i <= 14; ++i)
-        if (const RoadPoint& a = r.at(p.road.i + i); len(a.p - p.door) < len(q->p - p.door))
-            q = &a;
-    const float s = dot(p.door - q->p, q->right) > 0 ? 1.f : -1.f;
-    const V3 ahead = q->dir * -s;
-    car.place(world, q->p + q->right * (s * (r.half - 1.15f)) + ahead * 3.4f, ahead);
+    car.place(world, world.bay.at(kLane, 1.2f), world.bay.z);   // inside, where it has stood for nine days
     foot.stand(p.door + out * 1.12f, std::atan2(out.x, out.z)); // facing her
     foot.pitch = -.05f;
     talk.them = p.door;
@@ -318,6 +311,7 @@ void Game::firstNight() {
 void Game::tonight(float dt) {
     talk.step(dt);
     company(dt);
+    keeper();
     // Your own side of it: you hold out a hand for what is given, and listen to the rest
     const Say mine = !talk.on() || talk.chat.rolling ? Say::None
                      : talk.mine()                   ? Say::Tell
@@ -359,10 +353,14 @@ void Game::tonight(float dt) {
     const Talk::End how = std::exchange(talk.end, Talk::End::None);
     for (const std::string& k : talk.kept)
         ++me.said[k];
+    const std::set<std::string> asked(talk.kept.begin(), talk.kept.end());
     talk.kept.clear();
     ++me.said[talk.chat.id];
     if (work.offer)
         accept(how == Talk::End::Yes);
+    yard = yard || asked.contains("hers-car");
+    if (asked.contains("hers-work"))
+        work.offer = usual(me);
     if (talk.chat.id == "pulled" && first.met == Met::Talking) {
         first.met = how == Talk::End::Yes ? Met::Racing : how == Talk::End::Said ? Met::Refused : Met::Ignored;
         how == Talk::End::Yes ? rivalry.dare() : rivalry.part();

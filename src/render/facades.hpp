@@ -27,6 +27,7 @@ enum Layer {
     Posters,
     Plaster, // a wall again: plain above, painted and written on at the height of a person
     Sprayed, // the same, after somebody has been by with a can
+    Hers,    // what is painted on Mama Wanjiru's garage
     Count
 };
 constexpr int kSize = 512, kWalls = NeonTall;

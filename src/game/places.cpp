@@ -22,6 +22,12 @@ std::vector<Place> places(const World& world) {
         p.road = world.nearest(p.x, p.z, 400);
         if (p.road.road < 0)
             continue;
+        if (std::string(p.id) == "garage" && world.bay.on) { // at the mouth of the bay, just under the roof
+            p.door = world.floor(-2.2f, 8.75f);
+            p.face = std::atan2(-world.bay.z.x, -world.bay.z.z);
+            p.road = world.nearest(p.door.x, p.door.z, 100);
+            continue;
+        }
         const Road& r = world.roads[size_t(p.road.road)];
         const RoadPoint& q = r.at(p.road.i);
         // The side of the road it was drawn on, on the pavement, clear of walls and posts

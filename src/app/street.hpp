@@ -17,6 +17,9 @@ public:
 private:
     void dares(const Game& g, Moment& now); // street_dares.cpp
     void knocks(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 right, float dt);
+    void home(const Game& g, Moment& now);          // street_home.cpp
+    std::array<Car, 2> stored;                      // what the cars in the garage are made of
+    Body busy;                                      // Mama Wanjiru, with something on the bench
     static constexpr float kHeavy = 8000;           // newtons on one wheel
     std::unordered_map<const Car*, unsigned> blows; // how many of each car's knocks have been heard
     float cough = 0, bottomed = 0, passed = 0;
