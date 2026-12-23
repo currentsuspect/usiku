@@ -24,12 +24,12 @@ find_package(Threads REQUIRED)
 
 # The car, the world and the sound know nothing about graphics, so tests can drive without a window.
 add_library(usiku_core STATIC src/world/world.cpp src/world/heights.cpp src/world/route.cpp
-  src/world/scatter.cpp src/sim/car.cpp src/sim/traffic.cpp src/audio/sound.cpp
+  src/world/scatter.cpp src/sim/car.cpp src/sim/traffic.cpp src/audio/sound.cpp src/audio/foley.cpp
   src/game/career.cpp src/game/events.cpp src/game/race.cpp
   src/game/game.cpp)
 target_include_directories(usiku_core PUBLIC src libs/aestra-sound/include)
 target_link_libraries(usiku_core PUBLIC Threads::Threads)
-set_source_files_properties(src/audio/sound.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
+set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
 # Making the land's shapes needs no graphics card either, so it is tested with the rest.
 add_library(usiku_shapes STATIC src/render/shapes.cpp src/render/carshape.cpp src/render/buildings.cpp
   src/render/nature.cpp src/render/ground.cpp)
