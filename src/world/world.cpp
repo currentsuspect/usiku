@@ -390,7 +390,13 @@ float World::clear(float x, float z) const {
               j = std::clamp(int((z + kReach) / kCell + .5f), 0, gw - 1);
     return float(gd[size_t(j) * size_t(gw) + size_t(i)]) * .25f;
 }
+float bumps(float x, float z) {
+    return .50f * std::sin(x * .83f + 1.7f * std::sin(z * .31f)) * std::sin(z * .97f + 1.1f * std::sin(x * .43f)) +
+           .30f * std::sin(x * 2.3f + z * 1.1f) * std::sin(z * 2.9f - x * .7f) +
+           .20f * std::sin(x * 5.3f - z * 2.1f) * std::sin(z * 4.7f + x * 1.9f);
+}
 float World::probe(float px, float pz, Ground* out) const {
+    float off = 1e9f;
     On on[8];
     int n = 0;
     for (auto& r : cell(px, pz)) {
@@ -460,11 +466,14 @@ float World::probe(float px, float pz, Ground* out) const {
         out->along = float(on[bestK].i);
         out->half = on[bestK].half;
         out->road = out2 < .3f;
+        off = out2;
         const RoadKind rk = roads[size_t(on[bestK].road)].kind;
         out->surface = out2 < .3f         ? (rk == RoadKind::Track ? Surface::Murram : Surface::Tarmac)
                        : town && out2 < 5 ? Surface::Paving
                                           : Surface::Grass;
     }
+    if (out)
+        out->rough = off; // metres from the edge, until ground() has made bumps of it
     return h;
 }
 Ground World::ground(float x, float z) const {
@@ -520,6 +529,16 @@ Ground World::ground(float x, float z) const {
         o.grip = .58f;
         o.drag = .03f + .16f * std::min(1.f, o.water);
     }
+    // No road is perfectly smooth, and its edge is where the land starts to come through
+    const float land = o.surface == Surface::Paving ? .006f
+                       : o.surface == Surface::Salt ? .010f
+                       : o.surface == Surface::Sand ? .022f
+                                                    : .026f,
+                worn =
+                    smooth(-.2f, .8f, std::sin(x * .021f + 2 * std::sin(z * .013f)) * std::sin(z * .026f - x * .009f)),
+                road = o.surface == Surface::Murram ? .013f + .006f * worn
+                                                    : .006f + .007f * worn; // mended, here and there
+    o.rough = mix(road, std::max(road, land), smooth(-.8f, 5, o.rough));
     return o;
 }
 float World::height(float x, float z) const {

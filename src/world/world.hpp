@@ -15,9 +15,12 @@ struct Ground {
     float height = 0;
     V3 normal{0, 1, 0};
     float grip = 1, drag = 0, lateral = 1e9f, along = 0, half = 5, water = 0;
+    float rough = 0; // how far the small bumps stand up, metres: grows step by step from the road out into the land
     bool road = false;
     Surface surface = Surface::Grass;
 };
+/// The small bumps themselves, -1..1: too fine to draw, felt through the wheels. The same place is always the same.
+float bumps(float x, float z);
 enum class RoadKind : uint8_t { Highway, Rural, Avenue, Street, Track };
 struct Road {
     std::string name;
