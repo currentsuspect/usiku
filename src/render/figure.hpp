@@ -26,7 +26,7 @@ private:
         Stance s, from; // now, and when the present act began
         V3 pos;
         float face = 0, t = 0;
-
+        Steps feet;
         Act act = Act::Free;
         bool known = false;
     };
