@@ -4,7 +4,7 @@
 
 #include <string>
 /// Puts people where a picture of them is wanted: --foot street, walk, run, fight, guns, talk, carry, down, line,
-/// line2, face. Only for taking pictures and measuring.
+/// line2, face, stall, spill. Only for taking pictures and measuring.
 namespace stage {
 inline bool posed(const std::string& what) {
     return what.rfind("line", 0) == 0 || what == "face";
@@ -40,7 +40,24 @@ inline void set(Game& g, const std::string& what) {
         b.rounds[1] = 12, b.spare[1] = 30;
     }
 }
+inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if ((what == "stall" || what == "spill") && t > 1 && stall.x == 0) {
+        float near = 1e9f;
+        for (const Loose::Item& i : g.loose.items)
+            if (const float d = len(i.pos - g.at()); i.kind == Loose::Kind::Basket && d < near)
+                near = d, stall = i.pos;
+        const Spot s = g.world.nearest(stall.x, stall.z);
+        const RoadPoint& q = g.world.at(s);
+        if (what == "spill") {
+            const V3 at = stall - q.dir * 9;
+            g.foot.reset();
+            g.car.place(g.world, {at.x, 0, at.z}, q.dir);
+            g.car.vel = q.dir * 15;
+        } else
+            g.foot.stand(stall - q.right * (s.lateral > 0 ? 3.f : -3.f),
+                         std::atan2(s.lateral > 0 ? -q.right.x : q.right.x, s.lateral > 0 ? -q.right.z : q.right.z));
+    }
     auto every = [&](float a) { return int(t * a) != int((t - 1 / 60.f) * a); };
     k.run = what == "run";
     k.ahead = what == "run" || what == "carry" || what == "walk";
@@ -59,6 +76,12 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
 }
 /// Where these pictures are taken from, when it is not over the shoulder.
 inline void frame(const Game& g, const std::string& what, View& v, float aspect) {
+    if (what == "spill" && stall.x != 0) {
+        const RoadPoint& q = g.world.at(g.world.nearest(stall.x, stall.z));
+        const V3 in = q.right * (dot(q.p - stall, q.right) > 0 ? 1.f : -1.f),
+                 eye = stall + in * 4.6f + q.dir * 6.5f + V3{0, .9f, 0};
+        v = View(eye, stall + V3{0, .5f, 0} - eye, {0, 1, 0}, .85f, aspect, .1f, 5200);
+    }
     if (!posed(what))
         return;
     const Body& b = g.foot.folk.me();

@@ -98,6 +98,19 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         }
     }
     folk.news.clear();
+    for (size_t i = 0; i < scene.dodge.leapt.size() && i < 3; ++i)
+        play(Sfx::Grunt, scene.dodge.leapt[i], .55f);
+    scene.dodge.leapt.clear();
+    int heard = 0;
+    for (const Loose::Knock& n : g.loose.news) {
+        if (n.hard < .06f || ++heard > 5) // a whole stall going over is one noise, not thirty
+            continue;
+        const bool hollow = n.kind == Loose::Kind::Bin || n.kind == Loose::Kind::Can || n.kind == Loose::Kind::Tyre;
+        play(hollow ? Sfx::Bong : Sfx::Clatter, n.at, .25f + .75f * n.hard);
+        if (n.hard > .35f)
+            fx.dust(n.at, {}, 2, .9f, .12f);
+    }
+    g.loose.news.clear();
 }
 void Street::show(const Game& g, Moment& now, float dt) {
     now.folk = &g.foot.folk;

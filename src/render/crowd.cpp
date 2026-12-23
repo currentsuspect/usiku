@@ -188,10 +188,14 @@ Shape vehicle(Ride ride, int look) { // in its own space: x right, y up from the
                 put.block(f, {e * .843f - .012f, .60f, -1.0f}, {e * .843f + .012f, .72f, 1.5f}, {.80f, .50f, .03f},
                           kind::Gloss);
             put.block(f, {-.2f, 1.46f, .1f}, {.2f, 1.60f, .24f}, {1.6f, 1.05f, .25f}, kind::Lit);
-        } else
-            for (int i = 0; i < 2; ++i)
-                put.block(f, {-.45f + .42f * float(i), 1.46f, .05f}, {-.08f + .5f * float(i), 1.72f, .75f},
-                          cloth[size_t(look * 2 + i) % 7] * .6f);
+        } else {
+            // Bundles of odd sizes in sacking and mustard: two even ones in red and teal looked like the police
+            const V3 pack[] = {{.30f, .21f, .11f}, {.48f, .31f, .07f}, {.17f, .11f, .06f}};
+            const float from[] = {-.46f, -.08f, .22f}, wide[] = {.35f, .27f, .24f}, tall[] = {.17f, .27f, .12f},
+                        deep[] = {.62f, .40f, .72f};
+            for (int i = 0; i < 3; ++i)
+                put.block(f, {from[i], 1.46f, -.05f}, {from[i] + wide[i], 1.46f + tall[i], -.05f + deep[i]}, pack[i]);
+        }
         put.block(f, {-.78f, .30f, -2.17f}, {.78f, .44f, -2.04f}, {.20f, .19f, .18f}, kind::Gloss);
         put.block(f, {-.76f, .32f, 2.04f}, {.76f, .46f, 2.19f}, {.20f, .19f, .18f}, kind::Gloss);
         for (float x : {-.76f, .76f})
@@ -278,14 +282,24 @@ Stance idly(const Person& p, float T, Body& b, float joy, float fear) {
     return s;
 }
 } // namespace
-V3 placeOf(const Person& p, float time) {
+namespace {
+int nameOf(const Person& p) { // a number that stays theirs when their square of land is built again
+    return int(p.a.x * 8) * 73856093 ^ int(p.a.z * 8) * 19349663;
+}
+V3 homeOf(const Person& p, float time) {
     if (p.pose != Person::Walks)
         return p.a;
     const float u = std::fmod((time + p.seed) * 1.25f / len(p.b - p.a), 2.f);
     return mix(p.a, p.b, u < 1 ? u : 2 - u);
 }
-void drawPeople(const std::vector<const Person*>& people, const View& view, V3 player, float slide, float time,
-                const Alarm& alarm, float rain, Shape& s) {
+} // namespace
+V3 placeOf(const Person& p, float time, const Dodge& dodge) {
+    const Dodge::Step* s = dodge.of(nameOf(p));
+    return homeOf(p, time) + (s ? s->off : V3{});
+}
+void drawPeople(const World& world, const std::vector<const Person*>& people, const View& view, V3 player, float slide,
+                float time, const Alarm& alarm, float rain, Dodge& dodge, const std::vector<Dodge::Threat>& cars,
+                float dt, Shape& s) {
     Builder put{s};
     for (const Person* who : people) {
         const Person& p = *who;
@@ -304,6 +318,11 @@ void drawPeople(const std::vector<const Person*>& people, const View& view, V3 p
             b.stride = std::fmod(T * kPace / (.95f + .36f * kPace), 1.f);
             b.face = std::atan2(-d.x, -d.z);
         }
+        const Dodge::Step* leap = nullptr;
+        if (len(b.pos - player) < 90) { // seen or not: they are there when you turn round
+            b.pos = dodge.step(nameOf(p), b.pos, cars, dt);
+            leap = dodge.of(nameOf(p));
+        }
         const V3 to = player - b.pos;
         const float far = len(b.pos - view.eye), dc = len(to);
         if (far > 130 || !view.sees(b.pos + V3{0, 1, 0}, 1.3f))
@@ -315,19 +334,29 @@ void drawPeople(const std::vector<const Person*>& people, const View& view, V3 p
                     scared = len(alarm.at - b.pos) < 55 ? smooth(0, .35f, alarm.age - .04f * std::fmod(p.seed, 5.f)) *
                                                               smooth(9, 7.5f, alarm.age)
                                                         : 0;
+        float fright = 0;
+        if (leap) {
+            b.pos.y = world.height(b.pos.x, b.pos.z);
+            const float v = len(leap->vel);
+            b.vel = leap->vel;
+            b.pace = v;
+            b.face = v > .8f ? std::atan2(-leap->vel.x, -leap->vel.z) : std::atan2(-to.x, -to.z);
+            b.stride = std::fmod(T * (v > 2 ? 2.6f : .8f), 1.f);
+            fright = smooth(2, 5, v) * .8f;
+        }
         if (scared > 0)
             b.vel = {}, b.pace *= 1 - scared;
         b.pos.y += joy * std::fabs(std::sin(T * 9)) * .14f;
         Look l = passer(p.seed);
         l.tall *= p.scale;
         if (p.pose == Person::Sits) {
-            const Frame f{b.pos, b.right(), {0, 1, 0}, -b.forward()};
+            const Frame f{p.a, b.right(), {0, 1, 0}, -b.forward()};
             for (float e : {-1.f, 1.f})
                 for (float q : {-.12f, .20f})
                     put.block(f, {e * .17f - .018f, 0, q}, {e * .17f + .018f, .40f, q + .036f}, {.10f, .055f, .03f});
             put.block(f, {-.21f, .40f, -.15f}, {.21f, .44f, .26f}, {.42f, .10f, .06f});
         }
-        Stance pose = idly(p, T, b, joy, scared);
+        Stance pose = idly(p, T, b, std::max(joy, fright), scared);
         const float open = smooth(.12f, .40f, rain - .15f * std::fmod(p.seed * 3.1f, 1.f)) * (1 - scared);
         if (open > 0 && std::fmod(p.seed * 7.7f, 1.f) < .72f) { // most people here own an umbrella
             const bool low = p.pose == Person::Sits;

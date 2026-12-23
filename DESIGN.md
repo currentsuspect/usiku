@@ -55,6 +55,9 @@ your own ghost on every route, new events, weather and rivals each night.
   be lit.
 - `Canvas` draws the picture smaller than the screen when frames come late and the card is the reason. Text and map are
   drawn after, at full sharpness.
+- `Loose` is what stands about and moves when hit: stalls, chairs, bins, parked cars. It is laid out from the square's
+  own number, so a street is the same each time you come back, and only squares near the player exist. `Dodge` gets
+  passers-by out of the way of cars. `--foot spill` drives through a stall.
 - `Police` know only what they have seen. A patrol needs you in sight, buildings and hills hide you, backup drives to
   where you were last seen, and a chase ends when nobody has seen you for long enough. Their cars use the same `Car`.
   `--wanted 3` starts with them after you, `--patrol` watches one of them.

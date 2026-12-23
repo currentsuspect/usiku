@@ -52,6 +52,7 @@ bool Game::enter(const Event& e) {
         return false;
     refit();
     traffic.clear();
+    loose.clear();
     police.clear();
     work.drop(Work::End::Dropped, foot, guide);
     foot.reset();
@@ -69,6 +70,7 @@ bool Game::enter(const Event& e) {
     return true;
 }
 void Game::leave() {
+    loose.clear();
     drive();
 }
 void Game::putBack() {
@@ -112,7 +114,7 @@ void Game::afoot(FootKeys& walk, float dt) {
     Body& b = foot.folk.me();
     if (work.offer) // nobody walks off in the middle of a sentence
         walk = {};
-    foot.step(walk, car, traffic, dt, cars());
+    foot.step(walk, car, traffic, dt, cars(), &loose.parked);
     work.run(foot, car, me, guide, dt);
     me.money += foot.cash;
     foot.cash = 0;
@@ -193,6 +195,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         auto all = cars();
         const V3 walker = foot.folk.me().pos;
         traffic.step(world, all, trafficOwed, foot.out() ? &walker : nullptr);
+        loose.closed = race != nullptr;
+        loose.step(world, all, foot.out() ? &walker : nullptr, foot.folk.me().vel, trafficOwed);
         afoot(walk, trafficOwed);
         trafficOwed = 0;
     }

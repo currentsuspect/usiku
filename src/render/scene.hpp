@@ -28,6 +28,7 @@ struct Moment {
     size_t police = 0;               // the last this many cars are theirs
     bool alight = false;             // with the blue lights going
     const Traffic* traffic = nullptr;
+    const Loose* loose = nullptr;
     std::vector<Beacon> beacons;
     bool hideOwnCar = false;
     const Folk* folk = nullptr;         // whoever is on foot, the player first
@@ -56,6 +57,7 @@ public:
     Tiles tiles;
     Effects effects;
     Figures figures;
+    Dodge dodge; // passers-by who have had to jump
     Canvas canvas;
     int triangles = 0;
 
@@ -71,7 +73,7 @@ private:
     V3 lastEye;
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
-    void drawTraffic(const Moment& now);
+    void drawTraffic(const std::vector<Mover>& some, const Moment& now);
     void lightBars(const Moment& now);
     void lightsInTheAir(const Moment& now);
     void glow(const View& v, V3 p, float size, V3 colour, float heart);
