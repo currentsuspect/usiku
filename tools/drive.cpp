@@ -444,13 +444,62 @@ void wall() {
         }
     }
 }
-/// drive [feel|laps|town|wall|trace <0|1>]: no name runs everything. Tests run the parts side by side.
+/// The box and the engine: always another change to come, and a lifted foot is held back by the engine.
+void gears() {
+    const int k = W.roadNamed("Barabara ya Kaskazini"); // a kilometre and a half, dead straight
+    auto away = [&](Run& r) { r.c.place(W, W.at({k, 12, 0}).p, W.at({k, 12, 0}).dir); };
+    Run r;
+    away(r);
+    int ups = 0, was = 1;
+    float least = 9999;
+    for (int i = 0; i < int(16 / dt) && r.c.speed() < 52; ++i) {
+        r.tick({.gas = true});
+        if (r.c.gear > was)
+            ++ups, was = r.c.gear;
+        if (r.c.speed() > 20 && r.c.shifting <= 0)
+            least = std::min(least, r.c.rpm);
+    }
+    printf("flat out to %.0f km/h: %d changes up, never under %.0f rpm\n", r.c.speed() * 3.6f, ups, least);
+    expect(ups >= 4 && least > 4300, "it keeps changing up, and keeps its revs");
+    r = Run();
+    away(r);
+    while (r.c.speed() < 38)
+        r.tick({.gas = true});
+    while (r.c.speed() > 33)
+        r.tick({.brake = true});
+    for (int i = 0; i < 200; ++i) // back on the gas for a moment, as anybody driving would be
+        r.tick({.gas = true});
+    const int held = r.c.gear;
+    const float from = r.c.speed(), revs = r.c.rpm;
+    int highest = held, downs = 0;
+    float after = 0;
+    was = held;
+    float t = 0;
+    for (; t < 30 && r.c.speed() > 12; t += dt) {
+        r.tick({});
+        if (t < 1)
+            after = r.c.speed();
+        highest = std::max(highest, r.c.gear);
+        if (r.c.gear < was)
+            ++downs;
+        was = r.c.gear;
+    }
+    printf("foot off at %.0f km/h and %.0f rpm: slows %.1f m/s in the first second, %d changes down, 43 km/h after "
+           "%.0f s\n",
+           from * 3.6f, revs, from - after, downs, t);
+    expect(highest == held, "lifting off never changes up");
+    expect(from - after > .9f && from - after < 3, "the engine holds it back");
+    expect(downs >= 1 && t < 25, "and it comes down through the box");
+}
+/// drive [feel|gears|laps|town|wall|trace <0|1>]: no name runs everything. Tests run the parts side by side.
 int main(int argc, char** argv) {
     T = circuit();
     const std::string part = argc > 1 ? argv[1] : "all";
     const bool all = part == "all";
     if (all || part == "feel")
         feel();
+    if (all || part == "gears")
+        gears();
     if (all || part == "weight")
         weight();
     if (all || part == "laps" || part == "trace")

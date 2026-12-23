@@ -13,13 +13,14 @@ struct CarSpec { // Working name "Kifaru": rear drive, straight six, one turbo.
     float mass = 1340, ix = 1750, iy = 1950, iz = 520;
     float front = 1.24f, rear = 1.36f, track = 0.77f, hub = 0.19f; // from the centre of mass, metres
     float radius = 0.33f, wheelI = 1.25f, rest = 0.463f, travel = 0.225f;
-    float kF = 27000, kR = 25000, cF = 2900, cR = 2750, barF = 12500, barR = 7500; // soft enough to lean on
+    float kF = 27000, kR = 25000, cF = 2900, cR = 2750, barF = 10800, barR = 6400; // soft enough to lean on
     float muF = 1.42f, muR = 1.40f, peakAngle = 0.125f, peakSlip = 0.105f, slideGrip = 0.90f;
     float aid = 12000; // the most the stability system can turn the car with, as uneven braking does in a real one
     float idle = 900, redline = 7300, engineI = 0.17f, torque = 470;
-    float gears[7] = {-3.4f, 0, 3.55f, 2.25f, 1.60f, 1.22f, 0.97f};
-    float top = 0.79f, final = 3.75f;
-    float brake = 7600, brakeFront = 0.72f, hand = 3600, lsdPre = 60, lsd = 0.55f;
+    // Close enough together that there is always another change coming: at 62, 94, 126, 161 and 196 km/h
+    float gears[7] = {-3.1f, 0, 3.25f, 2.20f, 1.63f, 1.28f, 1.05f};
+    float top = 0.87f, final = 4.1f;
+    float brake = 5700, brakeFront = 0.72f, hand = 3600, lsdPre = 60, lsd = 0.55f;
     float drag = 0.42f, lift = 0.30f;
 };
 struct Wheel {

@@ -8,9 +8,9 @@
 #include <vector>
 /// Every short sound alone: it must be heard, stay under full scale and end.
 bool shorts(std::vector<float>& out) {
-    static const char* const names[] = {"step hard", "step soft", "swing",  "grunt",  "pistol",  "shotgun", "dry",
-                                        "reload",    "shell",     "zip",    "door",   "pickup",  "cash",    "done",
-                                        "failed",    "move",      "accept", "splash", "thunder", "static"};
+    static const char* const names[] = {"step hard", "step soft", "swing",  "grunt",  "pistol", "shotgun", "dry",
+                                        "reload",    "shell",     "zip",    "door",   "pickup", "cash",    "done",
+                                        "failed",    "move",      "accept", "splash", "pass",   "thunder", "static"};
     static_assert(std::size(names) == size_t(Sfx::Count));
     bool ok = true;
     for (int k = 0; k < int(Sfx::Count); ++k) {
@@ -37,11 +37,47 @@ bool shorts(std::vector<float>& out) {
     }
     return ok;
 }
+/// The engine against the wind and the road, in dB: the same second with it running and without.
+bool above() {
+    auto level = [](float rpm, float load, float kmh, bool runs) {
+        Hear h;
+        h.rpm = rpm, h.load = load, h.throttle = load, h.boost = load, h.speed = kmh / 3.6f, h.running = runs;
+        h.dark = 0;
+        CarSound c(48000);
+        std::vector<float> b(960);
+        double e = 0;
+        int n = 0;
+        for (int i = 0; i < 160; ++i) {
+            c.render(h, b.data(), 480);
+            for (float v : b)
+                if (i > 60)
+                    e += v * v, ++n;
+        }
+        return float(e / n);
+    };
+    const struct {
+        const char* name;
+        float rpm, load, kmh, least;
+    } all[] = {{"pulling at 130", 6600, 1, 130, 12},
+               {"pulling at 170", 6600, 1, 170, 9},
+               {"foot off at 100", 5000, 0, 100, 6},
+               {"foot off at 140", 6000, 0, 140, 3}};
+    bool ok = true;
+    for (auto& a : all) {
+        const float with = level(a.rpm, a.load, a.kmh, true), without = level(a.rpm, a.load, a.kmh, false),
+                    over = 10 * std::log10(std::max(1e-9f, with - without) / without);
+        printf("%-16s engine %.1f dB above the wind%s\n", a.name, over, over > a.least ? "" : "  FAILED");
+        ok = ok && over > a.least;
+    }
+    const float mid = level(5000, 1, 90, true), top = level(7000, 1, 90, true), change = 10 * std::log10(top / mid);
+    printf("from 5000 to 7000 rpm it gets %+.1f dB louder%s\n", change, change > -1.5f ? "" : "  FAILED");
+    return ok && change > -1.5f;
+}
 int main(int argc, char** argv) {
     static World world;
     Car c;
     Hands h;
-    const RoadPoint& start = world.at({world.roadNamed("Majani Loop"), 10, 0});
+    const RoadPoint& start = world.at({world.roadNamed("Barabara ya Kaskazini"), 12, 0});
     c.place(world, start.p, start.dir);
     CarSound s(48000);
     Hear e;
@@ -95,7 +131,7 @@ int main(int argc, char** argv) {
         }
     }
     printf("making the sound takes %.1f%% of one core\n", busy / 30 * 100);
-    const bool good = shorts(out);
+    const bool heard = above(), good = shorts(out) && heard;
     if (argc > 1) {
         FILE* f = fopen(argv[1], "wb");
         const unsigned bytes = unsigned(out.size() * 4),

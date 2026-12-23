@@ -5,10 +5,15 @@ const char* kShowV = "#version 330 core\nout vec2 u; uniform vec2 uPart; void ma
 // Without extra samples, edges are smoothed here: find which way an edge runs and blend along it, never across. Then a
 // little of the difference to the neighbours is put back, because scaling up softens everything.
 const char* kShowF = R"(#version 330 core
-in vec2 u; out vec4 o; uniform sampler2D uPic; uniform vec2 uStep, uPart; uniform float uSharp, uSmooth;
+in vec2 u; out vec4 o; uniform sampler2D uPic; uniform vec2 uStep, uPart; uniform float uSharp, uSmooth, uRush;
 vec3 at(vec2 d) { return texture(uPic, clamp(u + d * uStep, uStep * 0.5, uPart - uStep * 0.5)).rgb; }
 float luma(vec3 c) { return dot(c, vec3(0.30, 0.59, 0.11)); }
 void main() { vec3 c = at(vec2(0.0));
+    if (uRush > 0.01) { // what is far off to the side goes by too fast to be sharp; the car and the way ahead are not
+        vec2 q = u / uPart - vec2(0.5, 0.56); float k = uRush * smoothstep(0.24, 0.62, length(q * vec2(1.0, 0.72))) * (1.0 - 0.85 * smoothstep(0.02, 0.26, q.y));
+        if (k > 0.02) { vec2 way = q * uPart * k * 0.105; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 s = vec3(0.0);
+            for (int i = 0; i < 6; ++i) s += texture(uPic, clamp(u - way * ((float(i) + j) / 6.0), uStep * 0.5, uPart - uStep * 0.5)).rgb;
+            o = vec4(s / 6.0, 1.0); return; } }
     vec3 a = at(vec2(-0.5, -0.5)), b = at(vec2(0.5, -0.5)), d = at(vec2(-0.5, 0.5)), e = at(vec2(0.5, 0.5)); float la = luma(a), lb = luma(b), ld = luma(d), le = luma(e), lc = luma(c);
     float lo = min(lc, min(min(la, lb), min(ld, le))), hi = max(lc, max(max(la, lb), max(ld, le)));
     if (uSmooth > 0.5 && hi - lo > max(0.035, hi * 0.10)) { vec2 way = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le)); float k = 1.0 / (min(abs(way.x), abs(way.y)) + max((la + lb + ld + le) * 0.03, 0.004)); way = clamp(way * k, -5.0, 5.0);
@@ -96,6 +101,7 @@ void Canvas::close() {
     glUniform2f(show["uPart"], float(w) / float(fullW), float(h) / float(fullH));
     glUniform1f(show["uSharp"], w == fullW ? 0.f : .7f);
     glUniform1f(show["uSmooth"], samples < 2);
+    glUniform1f(show["uRush"], rush);
     glBindVertexArray(nothing);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glEndQuery(GL_TIME_ELAPSED);

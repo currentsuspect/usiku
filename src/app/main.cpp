@@ -485,6 +485,7 @@ int main(int argc, char** argv) {
         now.traffic = &game.traffic;
         now.loose = &game.loose;
         const Pose& me = now.cars[0];
+        now.rush = 0;
         const float aspect = float(W) / float(H);
         const bool grid = game.race && game.race->stage == Race::Stage::Grid && game.race->countdown > 2.6f,
                    showing = game.mode == Game::Mode::Menu || menu.page == Menu::Page::Result;
@@ -496,6 +497,7 @@ int main(int argc, char** argv) {
         else {
             camera.behind = o.behind || k[SDL_SCANCODE_B];
             now.view = camera.chase(*world, me, dt, t, aspect);
+            now.rush = Camera::rush(game.car.speed()) * (game.foot.out() ? 0 : 1);
         }
         if (game.foot.out() && !showing) {
             const View over = camera.walk(game, real, t, aspect, street.shake, street.kick);

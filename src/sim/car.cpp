@@ -50,7 +50,8 @@ void Car::step(const World& world, const Controls& c, float dt) {
     const float idleHelp = std::clamp((s.idle - rpm) / 250, 0.f, 1.f) * 0.5f;
     load = std::max(th, idleHelp);
     const float push = s.torque * torqueCurve(rpm) * load * (0.62f + 0.38f * boost),
-                hold = (18 + 0.0075f * rpm) * (1 - 0.6f * load);
+                hold = (20 + 0.0125f * rpm) *
+                       (1 - 0.8f * load); // shut the throttle and it pumps against nothing: it brakes
     float we = rpm * 0.104719755f;
     we = std::max(20.f, we + (push - hold) / s.engineI * dt);
     // Clutch: solved as one step so it can't ring. It slips to pull away and is shut otherwise.
@@ -60,9 +61,12 @@ void Car::step(const World& world, const Controls& c, float dt) {
                      : smooth(s.idle * 1.08f, 2500, std::max(rpm, std::fabs(wd) * 9.5493f));
     if (c.handbrake > 0.3f)
         bite = 0;
-    if (shifting > 0 && gear != 0)
-        we = toward(we, std::max(s.idle * 0.1047f, std::fabs(wd)), 1500 * dt); // blip or lift so the new gear drops in
-    clutchHold = shifting > 0 ? 0 : std::min(1.f, clutchHold + dt / 0.12f);    // then the clutch comes up, not bangs
+    if (shifting > 0 && gear != 0) { // blip or lift so the new gear drops in
+        if (std::fabs(wd) > we + 15)
+            load = std::max(load, .55f); // a blip is a stab of throttle, and sounds like one
+        we = toward(we, std::max(s.idle * 0.1047f, std::fabs(wd)), 1500 * dt);
+    }
+    clutchHold = shifting > 0 ? 0 : std::min(1.f, clutchHold + dt / 0.12f); // then the clutch comes up, not bangs
     const float cap = 760 * bite * clutchHold, Tc = std::clamp((we - wd) / (dt * (1 / s.engineI + share)), -cap, cap);
     we -= Tc / s.engineI * dt;
     rpm = we * 9.5493f;
@@ -289,6 +293,7 @@ void Car::walls(const World& world) {
     }
     const V3 F = norm(V3{fwd().x, 0, fwd().z}), R{-F.z, 0, F.x};
     constexpr float wide = .92f, longSide = 2.12f;
+    const V3 low{0, -.22f, 0}; // bumpers are lower than the weight: the nose goes down and the tail comes up
     for (const Solid& o : near) {
         if (pos.y > o.top + .3f)
             continue;
@@ -302,7 +307,7 @@ void Car::walls(const World& world) {
                 continue;
             if (d < 1e-3f)
                 n = norm(to) * -1.f, d = 1;
-            knock(R * cx + F * cz, n * (1 / d), std::min(.2f, o.w - d), .12f, o.stuff);
+            knock(R * cx + F * cz + low, n * (1 / d), std::min(.2f, o.w - d), .12f, o.stuff);
             continue;
         }
         const V3 spots[] = {F * longSide + R * wide,
@@ -319,7 +324,7 @@ void Car::walls(const World& world) {
             if (dx <= 0 || dz <= 0)
                 continue;
             const V3 n = dx < dz ? o.x * (x < 0 ? -1.f : 1.f) : o.z * (z < 0 ? -1.f : 1.f);
-            knock(a, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
+            knock(a + low, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
         }
         for (float sx : {-1.f, 1.f})
             for (float sz : {-1.f, 1.f}) { // corners of the building inside the car
@@ -328,7 +333,7 @@ void Car::walls(const World& world) {
                 if (dx <= 0 || dz <= 0)
                     continue;
                 const V3 n = dx < dz ? R * (x < 0 ? 1.f : -1.f) : F * (z < 0 ? 1.f : -1.f);
-                knock(c, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
+                knock(c + low, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
             }
     }
 }
@@ -380,7 +385,8 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     const bool rev = gear < 0;
     const bool go = rev ? k.brake : k.gas, stop = rev ? k.gas : k.brake;
     gas = toward(gas, go ? 1.f : 0.f, dt * (go ? 5.5f : 9.f));
-    brk = toward(brk, stop ? 1.f : 0.f, dt * (stop ? 5.f : 10.f));
+    // The pads bite at once, then the foot leans in; let go, and the nose comes back up instead of snapping
+    brk = toward(brk, stop ? 1.f : 0.f, dt * (stop ? (brk < .55f ? 8.f : 3.2f) : 6.f));
     hand = toward(hand, k.hand ? 1.f : 0.f, dt * 10);
     // Hands: the key asks for a tyre slip angle, not a wheel angle. With no key the wheels follow the way the car is
     // really going, as a wheel does through your fingers, so a slide is caught by letting go and steered by leaning on
@@ -447,12 +453,18 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
             const float roadRpm = std::max(0.f, v) / c.s.radius * 9.5493f;
             const float now = roadRpm * c.ratio(gear), lower = gear > 1 ? roadRpm * c.ratio(gear - 1) : 1e9f;
             const bool sliding = wide > 0.17f;
-            if (gear < 6 && !k.brake && now > (sliding ? 7000.f : mix(4300, 6600, gas))) {
+            // A lifted foot keeps its gear: the engine holds the car back, and is there when you want it again. It
+            // comes down through the box as the car slows, sooner on the brakes, each change with its blip.
+            if (gear < 6 && now > (sliding || !k.gas ? 7050.f : 6700.f)) {
                 ++gear;
                 wait = 0.45f;
-            } else if (gear > 1 && lower < (sliding ? 5300.f : mix(3300, 5400, std::max(gas, brk)))) {
+            } else if (gear > 1 && lower < (sliding     ? 5300.f
+                                            : k.gas     ? 5600.f
+                                            : gear == 2 ? 2200.f
+                                            : k.brake   ? 5200.f
+                                                        : 3700.f)) {
                 --gear;
-                wait = 0.28f;
+                wait = 0.32f;
             }
         }
     } else {

@@ -144,8 +144,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
             Fire& c = cyl[size_t(k)];
             const float over = (1 - clamp01(th * 5)) * smooth(2600, 4600, e); // lifted off at revs: rich, lazy burning
             c.age = 0;
-            c.size = kSize[k] * (0.20f + 0.80f * ld) * (1 - 0.92f * cu) * (1 + 0.07f * n1()) *
-                     (over > 0.5f ? 0.55f + 0.5f * n1() : 1);
+            c.size = kSize[k] * std::min(1.f, 0.20f + 0.80f * v01 + 0.80f * ld) * (1 - 0.92f * cu) *
+                     (1 + 0.07f * n1()) * (over > 0.5f ? 0.55f + 0.5f * n1() : 1);
             c.tau = (0.00105f - 0.00050f * v01) * (1 + 0.04f * float(k & 1));
             c.dirt = 0.16f + 0.34f * ld + 0.35f * over;
             // Fuel left in the pipe goes off when a stroke lights it, so pops land on the engine's own beat. Most are a
@@ -211,11 +211,11 @@ void CarSound::render(Hear& h, float* out, int frames) {
         pipe.put(tail);
         // --- muffler: opens up with throttle and revs; two resonances give it a chest
         if ((f & 15) == 0) {
-            muffle.set(620 + 5200 * ld * (0.25f + 0.75f * v01) + 1100 * v01, 0.8f, R);
+            muffle.set(620 + 5200 * ld * (0.25f + 0.75f * v01) + (1100 + 1300 * (1 - ld)) * v01, 0.8f, R);
             sing.set(620 + 900 * v01, 1.1f, R);
             intake.set(330 + 900 * v01, 1.6f, R);
-            airLr[0].set(410 + sp * 9 + 60 * gust, 0.55f, R);
-            airLr[1].set(450 + sp * 9 - 60 * gust, 0.55f, R);
+            airLr[0].set(330 + sp * 13 + 90 * gust, 0.55f, R);
+            airLr[1].set(370 + sp * 13 - 90 * gust, 0.55f, R);
             blow.set(1500 * std::exp(-std::min(blowAge, 1.f) * 4.5f) + 520, 0.55f, R); // one breath, falling
             for (int i = 0; i < 4; ++i) {
                 chirp[size_t(i & 1)] += (n3() - chirp[size_t(i & 1)]) * 0.02f;
@@ -228,7 +228,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
         const float t0 = drive(tail * (0.9f + 0.9f * ld));
         float eng = (muffle.lp(t0) + sing.bp(t0) * (0.5f + 1.1f * v01) * (0.4f + 0.6f * ld)) * 0.80f +
                     body.bp(t0) * 0.45f * (1 - 0.7f * v01) + boom.bp(t0) * 0.6f * (1 - 0.8f * v01);
-        eng = dc(eng);
+        eng = dc(eng) * (1 + 0.95f * smooth(4600, 7000, e)); // it should shout at the top, not run out of breath
         // --- the front of the car
         const float suckN = intake.bp(n1() * (0.10f + breathe * 0.55f)) * th * (0.4f + 0.6f * v01) * (0.5f + 0.5f * in),
                     valve = tick.bp(n2()) * breathe * 0.05f * (0.4f + 0.6f * v01);
@@ -251,8 +251,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
                     rear = (squeal[2].bp(nz) + 0.6f * squeal[3].bp(nz)) * b * 1.45f + nz * b * 0.016f;
         const float s01 = clamp01(sp / 60), ro = rough(tRough);
         const float roadA = 0.80f * std::sqrt(s01) * (1 - 0.4f * in), rL = roadLr[0].lp(n3()) * roadA,
-                    rR = roadLr[1].lp(n5()) * roadA, airA = s01 * s01 * 0.50f, aL = airLr[0].bp(n2()) * airA,
-                    aR = airLr[1].bp(n6()) * airA;
+                    rR = roadLr[1].lp(n5()) * roadA,
+                    airA = (0.20f * s01 + 0.80f * s01 * s01) * (1 - 0.35f * in) * (1 + 0.25f * gust),
+                    aL = airLr[0].bp(n2()) * airA, aR = airLr[1].bp(n6()) * airA;
         const float dirt =
             ro > 0.01f ? (grav.bp(n1()) * (0.35f + 0.8f * std::max(0.f, n4() - 0.55f) * 2) + rumble.lp(n3()) * 2.2f) *
                              ro * clamp01(sp / 18) * 0.55f
