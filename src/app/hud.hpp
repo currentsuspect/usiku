@@ -64,6 +64,7 @@ private:
     void rival(const Game& g);           // hud_rival.cpp
     void law(const Game& g, float dt);   // hud_law.cpp
     void tapes(const Game& g, float dt); // hud_tapes.cpp
+    void finished(const Game& g);        // hud_finish.cpp
     float reel = 0, lit = 0;
     std::string clue;
     Police::News told{};

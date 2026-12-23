@@ -70,13 +70,19 @@ inline void page(Game& g, const std::string& what) {
                 g.me.results[e.id] = {n, 83.4f + float(n), 0};
     if (what == "garage")
         g.me.parts = {2, 1, 0, 3, 0, 1, 0};
-    if (what == "result" && g.race) {
-        for (Progress& p : g.race->all)
-            p.time = 84.31f + 1.73f * float(n++);
-        g.won = g.race->event.prize;
-        g.wonRep = g.race->event.rep;
-        g.best = true;
-    }
+    if (what == "result" && g.race) // just over the line
+        g.finish = {.event = &g.race->event,
+                    .place = 1,
+                    .of = int(g.race->all.size()),
+                    .level = 3,
+                    .won = true,
+                    .home = true,
+                    .best = true,
+                    .time = 84.31f,
+                    .money = g.race->event.prize,
+                    .rep = g.race->event.rep,
+                    .since = 0},
+        g.leave();
 }
 /// rival:<ask|count|race|won|lost|beaten|seen>: somebody beside the car on the open road.
 inline void rival(Game& g, const std::string& what) {

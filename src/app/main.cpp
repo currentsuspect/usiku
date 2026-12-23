@@ -7,6 +7,7 @@
 #include "render/scene.hpp"
 
 #include <cstring>
+#include <ctime>
 #include <future>
 #include <utility>
 namespace {
@@ -14,6 +15,7 @@ const std::string kAssets = USIKU_ROOT "/assets";
 struct Options {
     bool demo = false, windowed = false, empty = false;
     bool paced = false;
+    int start = -1;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
     float bench = 0, shotAt = 0, scale = 0, hour = -1, rain = -1, wanted = 0;
     bool behind = false, patrol = false;
@@ -69,6 +71,8 @@ Options read(int argc, char** argv) {
             o.rain = clamp01(number()); // hold the weather there
         else if (a == "--window")
             o.windowed = true;
+        else if (a == "--start")
+            o.start = int(number()); // begin where this number leads, as a new evening would
         else if (a == "--empty")
             o.empty = true;
         else {
@@ -79,7 +83,7 @@ Options read(int argc, char** argv) {
                   "For looking and measuring:\n"
                   "  --demo --sideways --race <id> --route <id> --at <metres> --foot <scene> --page <name> --guide "
                   "<place>\n"
-                  "  --hour <0..24> --rain <0..1> --wanted <0..5> --empty --cam 0|1|2 --behind --patrol\n"
+                  "  --hour <0..24> --rain <0..1> --wanted <0..5> --empty --cam 0|1|2 --behind --patrol --start <n>\n"
                   "  --bench <seconds> [--paced] --shot <file.ppm> <second> --size <width> --scale <.3..1>\n",
                   asked ? stdout : stderr);
             exit(asked ? 0 : 2);
@@ -191,7 +195,12 @@ int main(int argc, char** argv) {
     game.sky.time = past.sky;
     if (o.hour >= 0)
         game.sky.until(o.hour);
-    game.home();
+    if (offline || o.demo)
+        game.home();
+    else
+        game.wake(unsigned(std::time(nullptr)));
+    if (o.start >= 0)
+        game.wake(unsigned(o.start));
     if (o.empty)
         game.traffic.density = 0;
     auto mapComing = std::async(std::launch::async, [&] { return Atlas::paint(*world); });
@@ -218,7 +227,7 @@ int main(int argc, char** argv) {
                   : p == "garage"   ? Menu::Page::Garage
                   : p == "settings" ? Menu::Page::Settings
                   : p == "pause"    ? Menu::Page::Pause
-                  : p == "result"   ? Menu::Page::Result
+                  : p == "result"   ? Menu::Page::None
                   : p == "tapes"    ? Menu::Page::Tapes
                                     : Menu::Page::Main);
     }
@@ -250,10 +259,9 @@ int main(int argc, char** argv) {
         atlas.open(game);
     }
     std::vector<float> frames, handed; // whole frames, and the processor's share of them
-    float wanted = o.wanted, t = 0, shown = 0, sinceSave = 0, fade = 1, over = 0;
+    float wanted = o.wanted, t = 0, shown = 0, sinceSave = 0, fade = 1, into = 0;
     unsigned bangs = 0;
     bool duel = false; // racing somebody across town
-    Game::Mode was = game.mode;
     Uint64 prev = SDL_GetTicksNS();
     auto keep = [&] {
         if (!save.empty() && !game.me.save(save))
@@ -268,9 +276,11 @@ int main(int argc, char** argv) {
     auto answer = [&](Menu::Ask a) {
         if (a == Menu::Ask::Quit)
             run = false;
-        else if (a == Menu::Ask::Drive)
+        else if (a == Menu::Ask::Drive) { // the eye goes to where it belongs; nothing else changes
             game.drive();
-        else if (a == Menu::Ask::Race && menu.chosen) {
+            camera.cut(Pose(game.car, 0));
+            into = 1;
+        } else if (a == Menu::Ask::Race && menu.chosen) {
             game.enter(*menu.chosen);
             moved();
         } else if (a == Menu::Ask::Again && game.race) {
@@ -280,8 +290,9 @@ int main(int argc, char** argv) {
         } else if (a == Menu::Ask::Leave)
             game.leave();
         else if (a == Menu::Ask::Home) {
-            game.home();
+            game.wake(unsigned(std::time(nullptr)));
             moved();
+            scene.figures.forget();
         } else if (a == Menu::Ask::Changed) {
             scene.tiles.reach = quality(game.me.quality).reach;
             if (!offline && !o.windowed && bool(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != game.me.fullscreen)
@@ -376,6 +387,9 @@ int main(int argc, char** argv) {
             } else if (c == SDL_SCANCODE_RETURN && game.nearby() && game.open(*game.nearby())) {
                 game.enter(*game.nearby());
                 moved();
+            } else if (c == SDL_SCANCODE_RETURN && !game.nearby() && !game.challenger() && game.again()) {
+                game.enter(*game.again());
+                moved();
             } else if (c == SDL_SCANCODE_RETURN && !game.nearby() && game.challenge() && speaker)
                 speaker->foley.play(Sfx::Accept);
         }
@@ -387,9 +401,7 @@ int main(int argc, char** argv) {
                      k[SDL_SCANCODE_SPACE],
                      k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_E],
                      k[SDL_SCANCODE_LCTRL] || k[SDL_SCANCODE_RCTRL] || k[SDL_SCANCODE_Q]};
-        const bool still =
-            (menu.page != Menu::Page::None && menu.page != Menu::Page::Result && game.mode != Game::Mode::Menu) ||
-            atlas.showing();
+        const bool still = (menu.page != Menu::Page::None && game.mode != Game::Mode::Menu) || atlas.showing();
         const float real = offline ? 1 / 60.f : std::clamp(float(double(frameStart - prev) * 1e-9), .0005f, .05f),
                     dt = still ? 0 : real * (game.foot.out() ? street.pace() : 1);
         street.slow = std::max(0.f, street.slow - real);
@@ -442,14 +454,10 @@ int main(int argc, char** argv) {
             fade = 1;
         if (o.empty)
             game.traffic.clear();
-        if (game.mode == Game::Mode::Over && was != Game::Mode::Over)
-            over = 0, keep();
-        was = game.mode;
-        if (game.mode == Game::Mode::Over) { // cross the line, breathe, then the board
-            const float before = over;
-            over += real;
-            if (before < 1.6f && over >= 1.6f)
-                menu.show(Menu::Page::Result);
+        if (std::exchange(game.finish.fresh, false)) {
+            if (speaker)
+                speaker->foley.play(game.finish.won ? Sfx::Done : Sfx::Failed);
+            keep();
         }
         sinceSave += real;
         if (sinceSave > 60)
@@ -467,8 +475,8 @@ int main(int argc, char** argv) {
             now.cars.push_back(Pose(*c, ahead));
         now.hues.push_back(game.me.hue);
         now.brakes.push_back(game.brake);
-        if (game.race)
-            for (auto& r : game.race->rivals) {
+        if (const Race* on = game.race ? game.race.get() : game.past.get())
+            for (auto& r : on->rivals) {
                 now.hues.push_back(r->hue);
                 now.brakes.push_back(r->hands.brk);
             }
@@ -488,10 +496,18 @@ int main(int argc, char** argv) {
         now.rush = 0;
         const float aspect = float(W) / float(H);
         const bool grid = game.race && game.race->stage == Race::Stage::Grid && game.race->countdown > 2.6f,
-                   showing = game.mode == Game::Mode::Menu || menu.page == Menu::Page::Result;
+                   showing = game.mode == Game::Mode::Menu;
+        // Behind the menu: whoever you are tonight, going on with it
+        auto scenery = [&] {
+            const float turn = .75f + .35f * std::sin(t * .11f);
+            if (!game.foot.out())
+                return Camera::round(*world, me, turn, 6.4f, .55f, 1.5f, aspect);
+            Pose who;
+            who.p = game.foot.folk.me().pos + V3{0, .85f, 0}, who.f = game.foot.folk.me().forward();
+            return Camera::round(*world, who, turn * .8f, 3.3f, .45f, .75f, aspect);
+        };
         if (showing)
-            now.view = Camera::round(*world, me, .75f + .35f * std::sin(t * .11f), 6.4f, .55f,
-                                     menu.page == Menu::Page::Result ? 0 : 1.5f, aspect);
+            now.view = scenery();
         else if (grid)
             now.view = Camera::round(*world, me, 2.5f + (3.6f - game.race->countdown) * .5f, 5.6f, 1.1f, 0, aspect);
         else {
@@ -502,6 +518,10 @@ int main(int argc, char** argv) {
         if (game.foot.out() && !showing) {
             const View over = camera.walk(game, real, t, aspect, street.shake, street.kick);
             now.view = game.foot.swing < 1 ? Camera::between(now.view, over, game.foot.swing, aspect) : over;
+        }
+        if (into > 0 && !showing && !grid && !game.race) {
+            into = std::max(0.f, into - real / 1.1f);
+            now.view = Camera::between(now.view, scenery(), into, aspect);
         }
         if (o.patrol && now.police)
             now.view = Camera::round(*world, now.cars.back(), .9f + t * .3f, 5.2f, 1.3f, 0, aspect);

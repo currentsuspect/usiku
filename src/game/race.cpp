@@ -78,8 +78,11 @@ void Race::step(const World& world, Car& player, float dt) {
             r.driver.push = event.push * (1 - .07f * float(k) / float(std::max<size_t>(1, rivals.size() - 1))) *
                             (1 - .06f * std::clamp(gap / 150, -1.f, 1.f));
             keys = r.driver(route, r.car, dt);
-            if (all[k + 1].time > 0) // finished: roll on and stop
-                keys.gas = false, keys.brake = r.car.ahead() > 6;
+            if (all[k + 1].time > 0) { // finished: drive on like anybody else, as far as the road was agreed
+                const bool ends = !route.loop && r.driver.at > int(route.p.size()) - 40;
+                keys.gas = keys.gas && !ends && r.car.speed() < 24;
+                keys.brake = keys.brake || (ends && r.car.ahead() > 1);
+            }
             // Look for a way past whoever is right in front
             const V3 f = r.car.fwd(), side = r.car.right();
             const float home = (k & 1 ? 1.f : -1.f) * std::min(1.1f, route.width(r.driver.at) * .25f);

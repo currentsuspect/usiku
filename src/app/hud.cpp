@@ -159,7 +159,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                    ink::Dim, .5f);
     }
     if (g.mode == Game::Mode::Drive)
-        law(g, dt), tapes(g, dt), rival(g);
+        law(g, dt), tapes(g, dt), rival(g), finished(g);
     if (g.mode == Game::Mode::Drive && g.guide.on())
         turning(g);
     if (g.mode == Game::Mode::Drive) {
@@ -178,6 +178,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                 keys(X / 2, Y - 96 * k, {{"Enter", kindName(e->kind)}}, .5f);
             else
                 t.text(t.small, X / 2, Y - 102 * k, "Opens at level " + std::to_string(e->level) + ".", ink::Hot, .5f);
+        } else if (g.again() && g.car.speed() < 45) {
+            keys(X / 2, Y - 96 * k, {{"Enter", "race it again"}}, .5f, smooth(12, 11, g.finish.since));
         } else if (message > 0 && !g.guide.on() && !g.foot.out() && !g.tapes.near && !g.rivalry.them) {
             message -= g.gas > 0 ? dt : 0;
             const float a = std::min(1.f, message);

@@ -14,8 +14,6 @@ std::vector<std::string> Menu::lines(const Game& g) const {
     case Page::Pause:
         return g.race ? std::vector<std::string>{"Keep going", "Start again", "Drop out", "Settings", "Main menu"}
                       : std::vector<std::string>{"Keep driving", "Races", "Tapes", "Garage", "Settings", "Main menu"};
-    case Page::Result:
-        return {"Back to the road", "Race again", "Garage"};
     default:
         return {};
     }
@@ -44,10 +42,6 @@ Menu::Ask Menu::key(Key k, Game& g) {
         if (page == Page::Pause) {
             show(Page::None);
             return Ask::Nothing;
-        }
-        if (page == Page::Result) {
-            show(Page::None);
-            return Ask::Leave;
         }
         if (page != Page::Main)
             show(before);
@@ -116,15 +110,6 @@ Menu::Ask Menu::key(Key k, Game& g) {
         const bool pause = page == Page::Pause;
         show(Page::None);
         return at == "Start again" ? Ask::Again : at == "Drop out" ? Ask::Leave : pause ? Ask::Nothing : Ask::Drive;
-    }
-    if (page == Page::Result) {
-        if (p == 2) {
-            show(Page::Main);
-            show(Page::Garage);
-            return Ask::Home;
-        }
-        show(Page::None);
-        return p == 1 ? Ask::Again : Ask::Leave;
     }
     return Ask::Nothing;
 }

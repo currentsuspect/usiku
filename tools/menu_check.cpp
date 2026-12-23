@@ -34,10 +34,11 @@ int main() {
                          {Page::Pause, 0, Page::None, Ask::Nothing},     {Page::Pause, 1, Page::Races, Ask::Nothing},
                          {Page::Pause, 2, Page::Tapes, Ask::Nothing},    {Page::Pause, 3, Page::Garage, Ask::Nothing},
                          {Page::Pause, 4, Page::Settings, Ask::Nothing}, {Page::Pause, 5, Page::Main, Ask::Home}};
-    const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing}, {Page::Pause, 1, Page::None, Ask::Again},
-                           {Page::Pause, 2, Page::None, Ask::Leave},   {Page::Pause, 3, Page::Settings, Ask::Nothing},
-                           {Page::Pause, 4, Page::Main, Ask::Home},    {Page::Result, 0, Page::None, Ask::Leave},
-                           {Page::Result, 1, Page::None, Ask::Again},  {Page::Result, 2, Page::Garage, Ask::Home}};
+    const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing},
+                           {Page::Pause, 1, Page::None, Ask::Again},
+                           {Page::Pause, 2, Page::None, Ask::Leave},
+                           {Page::Pause, 3, Page::Settings, Ask::Nothing},
+                           {Page::Pause, 4, Page::Main, Ask::Home}};
     auto walk = [&](const Line& l) {
         const Ask a = choose(m, g, l.from, l.line);
         const bool ok = a == l.ask && m.page == l.to;
@@ -45,7 +46,7 @@ int main() {
             printf("  page %d line %d: went to %d asking %d, wanted %d asking %d\n", int(l.from), l.line, int(m.page),
                    int(a), int(l.to), int(l.ask));
         want(ok, "a line goes where it says");
-        const bool sub = m.page != Page::None && m.page != Page::Main && l.from != Page::Result;
+        const bool sub = m.page != Page::None && m.page != Page::Main;
         if (sub) {
             m.key(Key::Back, g);
             want(m.page == l.from, "Esc leads back to where you were");

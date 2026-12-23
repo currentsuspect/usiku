@@ -139,6 +139,59 @@ float thrown(float t, const Blow& k) {
     return smooth(k.ends, b + .05f, t);
 }
 } // namespace
+/// The things hands and feet find to do. `s`: standing about, as a start.
+Stance idling(Habit h, Stance s, float time) {
+    const float slow = std::sin(time * .7f), breath = std::sin(time * 1.9f) * .006f;
+    s.fist = .3f;
+    if (h == Habit::Lean) { // against the car behind, arms folded, one foot over the other
+        s.pelvis = {0, .87f, .10f};
+        s.chest = {0, 1.38f + breath, .13f};
+        s.head = {0, 1.57f + breath, .09f};
+        s.foot[0] = {-.07f, kAnkle, -.27f};
+        s.foot[1] = {-.17f, kAnkle, -.33f};
+        s.toe[1] = .2f;
+        s.hand[0] = {.13f, 1.17f + breath, -.13f};
+        s.hand[1] = {-.12f, 1.13f + breath, -.15f};
+        s.elbows = .2f;
+        s.gaze = .55f * slow;
+    } else if (h == Habit::Call) { // on the phone, weight on one leg, the other hand explaining
+        s.pelvis.x += .035f;
+        s.hand[1] = {.115f, 1.565f, -.035f};
+        s.hand[0] = {-.24f + .05f * std::sin(time * 1.7f), 1.10f + .09f * std::sin(time * 2.3f), -.27f};
+        s.roll = .13f;
+        s.gaze = .35f * slow;
+        s.nod += .05f * std::sin(time * 2.9f);
+        s.foot[0] = s.foot[0] + V3{-.05f, 0, -.10f};
+    } else if (h == Habit::Write) { // both thumbs
+        s.hand[0] = {-.045f, 1.17f, -.29f};
+        s.hand[1] = {.045f, 1.17f, -.29f};
+        s.nod += .50f;
+        s.head = s.head + V3{0, -.012f, -.035f};
+        s.elbows = .25f;
+    } else if (h == Habit::Stretch) { // a long drive, or a long night
+        const float up = smooth(-.25f, .75f, std::sin(time * .9f));
+        s.hand[0] = mix(V3{-.20f, .98f, .10f}, V3{-.13f, 1.98f, .03f}, up);
+        s.hand[1] = mix(V3{.20f, .98f, .10f}, V3{.13f, 1.98f, .03f}, up);
+        s.chest.z += .05f * up;
+        s.nod -= .28f * up;
+        s.toe[0] = s.toe[1] = .35f * up;
+        s.pelvis.y += .02f * up;
+        s.elbows = .9f;
+    } else if (h == Habit::Lace) { // down on one knee
+        s.pelvis = {0, .46f, .02f};
+        s.chest = {0, .88f, -.20f};
+        s.head = {0, 1.03f, -.32f};
+        s.foot[0] = {-.11f, kAnkle, -.30f};
+        s.foot[1] = {.12f, kAnkle + .05f, .30f};
+        s.toe[0] = 0, s.toe[1] = 1.0f;
+        const float tug = .025f * std::sin(time * 5);
+        s.hand[0] = {-.15f - tug, .20f, -.36f};
+        s.hand[1] = {-.05f + tug, .20f, -.36f};
+        s.nod += .45f;
+        s.fist = .8f;
+    }
+    return s;
+}
 Stance stanceOf(const Body& b, float time, float tense, float bent) {
     Stance s = going(b, time);
     const float up = std::asin(std::clamp(b.wish.look.y, -.9f, .9f)), moving = smooth(.1f, .9f, b.pace);
@@ -202,6 +255,8 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
         s.shoulders *= .3f;
         s.fist = .4f;
     }
+    if (b.settled > 0)
+        s = mix(s, idling(b.habit, s, time), smooth(0, 1, b.settled));
     if (bent > 0) { // folded up to fit through a door
         Stance q = s;
         q.elbows = .45f;

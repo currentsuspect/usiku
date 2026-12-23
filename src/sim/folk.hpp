@@ -25,6 +25,8 @@ enum class Act : uint8_t {
     Reload,
     Lift
 };
+/// What somebody does while nothing asks anything of them.
+enum class Habit : uint8_t { None, Lean, Call, Write, Stretch, Lace };
 /// What each blow is made of. Contact comes early and the hand comes back late: that is what makes it feel heavy.
 struct Blow {
     float hits, ends, reach, damage, push, holds; // holds: how long both stand still at the moment of contact
@@ -66,6 +68,8 @@ struct Body {
     V3 thrown; // which way the last hit pushed
     Surface on = Surface::Paving;
     int look = 0;
+    Habit habit = Habit::None;
+    float settled = 0; // how far into it they are, 0..1
     V3 forward() const { return {-std::sin(face), 0, -std::cos(face)}; }
     V3 right() const { return {std::cos(face), 0, -std::sin(face)}; }
     bool standing() const { return !out && !away && act != Act::Fall && act != Act::Lie && act != Act::Rise; }
