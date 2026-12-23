@@ -80,6 +80,10 @@ private:
     const World& w;
     Prog sky, land, depth, car, carDepth, fx;
     Mesh body, wheels[2], ride[5][4], alive;
+    GLuint lampTex = 0;
+    V3 lampsAt;
+    std::vector<V3> lampSheet;
+    void lampMap(const Moment& now, const std::vector<Lamp>& more, float much, float t);
     GLuint noise = 0, art = 0, walls = 0, nothing = 0;
     Stream<FxV> stream;
     Shape living;

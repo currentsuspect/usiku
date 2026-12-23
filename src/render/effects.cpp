@@ -150,10 +150,14 @@ void Effects::smoke(const View& v, std::vector<FxV>& out) const {
         const bool water = p.tint > 1.2f;
         const float x = p.age / p.life, r = p.size + (water ? .9f : 2.1f * p.life * .8f) * p.grow * x;
         const float a = p.heavy * (1 - x) * std::min(1.f, x * 8) * smooth(1.2f, 4, len(p.p - v.eye));
-        const float an = p.seed * 6.28f + p.age * .4f, ca = std::cos(an) * r, sa = std::sin(an) * r;
+        const float beat = std::floor(p.age * 10); // animated on twos, as a hand would
+        const float an = p.seed * 6.28f + beat * .09f, ca = std::cos(an) * r, sa = std::sin(an) * r;
         const V3 ax = v.right * ca + v.up * sa, ay = v.up * ca - v.right * sa;
         for (int j : {0, 1, 2, 0, 2, 3})
-            out.push_back({p.p + ax * q[j][0] + ay * q[j][1], {p.seed, p.seed * .37f, p.tint, a}, q[j][0], q[j][1]});
+            out.push_back({p.p + ax * q[j][0] + ay * q[j][1],
+                           {p.seed + beat * .021f, p.seed * .37f - beat * .013f, p.tint, a},
+                           q[j][0],
+                           q[j][1]});
     }
 }
 void Effects::rain(const View& v, const World& w, float much, float wind, V3 moving, float light,
@@ -224,22 +228,35 @@ void Effects::strokes(const View& v, const Pose& me, std::vector<FxV>& out) cons
     // A blow, the way a pen would put it: wedges thrown out from the point of contact, redrawn as they fly
     for (const Flash& f : stars) {
         const bool heavy = f.kind == Star::Heavy, parry = f.kind == Star::Parry;
-        const float lasts = heavy || parry ? .20f : .13f;
+        const bool crash = f.kind == Star::Crash;
+        const float lasts = crash ? .26f : heavy || parry ? .20f : .13f;
         if (f.age > lasts)
             continue;
         const float t = f.age / lasts, fly = 1 - (1 - t) * (1 - t);
-        const int seed0 = int(f.at.x * 100) + int(f.at.z * 100), n = heavy ? 11 : parry ? 14 : 7;
+        const int seed0 = int(f.at.x * 100) + int(f.at.z * 100), n = crash ? 17 : heavy ? 11 : parry ? 14 : 7;
         const V3 o = f.at + (v.eye - f.at) * .12f;
-        const float size = heavy ? .62f : parry ? .55f : .36f;
+        const float size = crash ? .7f + 1.5f * f.much : heavy ? .62f : parry ? .55f : .36f;
         for (int i = 0; i < n; ++i) {
             const float a = 6.2831853f * (float(i) + .7f * hash2(seed0, i)) / float(n), ca = std::cos(a),
                         sa = std::sin(a), r1 = size * (.55f + .45f * hash2(i, seed0)) * (.35f + .65f * fly),
-                        r0 = r1 * mix(.12f, .92f, t), w = .030f * (1 - t) * (heavy ? 1.4f : 1.f);
+                        r0 = r1 * mix(.12f, .92f, t),
+                        w = .030f * (1 - t) *
+                            (crash   ? 1.6f + 2.6f * f.much
+                             : heavy ? 1.4f
+                                     : 1.f);
             const V3 d = v.right * ca + v.up * sa, s = v.up * ca - v.right * sa;
             const V3 c = i % 3 == 0 ? (parry ? V3{.16f, .80f, .78f} : V3{1, .36f, .10f}) : V3{.97f, .94f, .86f};
             for (V3 z : {o + d * r0 - s * w, o + d * r0 + s * w, o + d * r1})
                 out.push_back({z, {c.x, c.y, c.z, .95f}, 0, 0});
         }
+    }
+    for (const Spark& q : sparks) { // hot metal: a stroke along the way it flies, cooling from paper to orange
+        if (q.age > .55f || len(q.p - v.eye) > 60)
+            continue;
+        const V3 back = q.v * -.035f, s = norm(cross(back, q.p - v.eye)) * (.014f * (1 - q.age * 1.5f));
+        const float cool = clamp01(q.age * 3.5f);
+        for (V3 z : {q.p + s, q.p - s, q.p + back})
+            out.push_back({z, {1, mix(.93f, .36f, cool), mix(.80f, .10f, cool), .95f}, 0, 0});
     }
     for (const Trace& f : traces) { // a round is a streak that has already gone by
         if (f.age > .07f)

@@ -1,8 +1,9 @@
 #pragma once
 // One light for the whole world: a sun just gone behind the hills, the sky it left, and the car's own lamps.
 inline const char* kCommon = R"(#version 330 core
+#define LAMPS 0.00416667
 uniform vec3 uEye, uSun; uniform float uTime; uniform sampler2D uNoise;
-uniform mat4 uCar, uCarInv; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[8]; uniform vec3 uPoolC[8]; uniform float uWet; uniform vec4 uPoolAll; uniform float uNight, uCity, uDay, uRain, uCloud;
+uniform mat4 uCar; uniform vec3 uLampL, uLampR, uLampDir; uniform float uBrake; uniform vec3 uFlash; uniform vec4 uPool[3]; uniform vec3 uPoolC[3]; uniform float uWet; uniform sampler2D uLamps; uniform vec3 uLampsAt; uniform float uNight, uCity, uDay, uRain, uCloud, uPen;
 vec3 sky(vec3 d) {
     float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
     vec3 c = mix(vec3(0.52, 0.235, 0.165), vec3(0.135, 0.115, 0.235), smoothstep(0.0, 0.20, h)); c = mix(c, vec3(0.035, 0.05, 0.13), smoothstep(0.12, 0.75, h));
@@ -13,22 +14,26 @@ vec3 sky(vec3 d) {
     c = mix(c, n, uNight);
     if (uRain > 0.0) c = mix(c, mix(mix(vec3(0.165, 0.125, 0.170), vec3(0.028, 0.031, 0.054) + vec3(0.085, 0.045, 0.045) * uCity * exp(-h * 4.0), uNight), vec3(0.30, 0.33, 0.365), uDay) * (1.0 - 0.4 * h), uRain * 0.88);
     return c; }
-vec4 haze(vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; return vec4(sky(normalize(vec3(v.x, max(v.y, 0.02), v.z))) * 0.82, 1.0 - exp((-l * 0.00055 - l * l * 0.00000022) * (1.0 + 3.2 * uRain))); }
-vec3 air(vec3 c, vec3 p) { vec3 d = p - uEye; float l = length(d); vec3 v = d / l; float f = 1.0 - exp((-l * 0.00055 - l * l * 0.00000022) * (1.0 + 3.2 * uRain)); return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.02) , v.z))) * 0.82, f); }
+uniform vec3 uHzn, uZen, uGlow, uLo, uHi, uKey, uKeyDir; // the same sky and its light, summed up once a picture: see Scene::sums
+vec3 mirror(vec3 d) { float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0); s *= s; s *= s; return mix(uZen, uHzn, exp2(-h * 7.0)) + uGlow * (s * s * exp2(-h * 8.0)); }
+vec4 haze(vec3 p) { vec3 d = p - uEye; float l = length(d); return vec4(mirror(d / l) * 0.82, 1.0 - exp((-l * 0.00055 - l * l * 0.00000022) * (1.0 + 3.2 * uRain))); }
+vec3 air(vec3 c, vec3 p) { vec4 h = haze(p); return mix(c, h.rgb, h.a); }
 float lampCone(vec3 p, vec3 o, vec3 n) { vec3 d = p - o; float l = length(d); d /= l; float a = dot(d, uLampDir); float side = smoothstep(0.80, 0.985, a) + 1.5 * smoothstep(0.965, 0.998, a); float cut = 1.0 - smoothstep(-0.012, 0.035, d.y - uLampDir.y); return side * (0.15 + 0.85 * cut) * (0.25 + 0.75 * max(dot(n, -d), 0.0)) * 26.0 / (12.0 + l * l * 0.045) * smoothstep(0.2, 1.2, l) * smoothstep(220.0, 170.0, l); }
-// The car's own shadow, worked out from its shape instead of drawn into a map.
-float shade(vec3 p) { if (dot(p - uCar[3].xyz, p - uCar[3].xyz) > 60.0) return 1.0; vec3 q = (uCarInv * vec4(p, 1.0)).xyz; if (dot(q, q) > 60.0) return 1.0; float drop = max(-q.y - 0.05, 0.0);
-    vec2 e = abs(q.xz - vec2(0.0, 0.05)) - vec2(0.78, 2.0); float d = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); return mix(0.13, 1.0, smoothstep(-0.38, 0.42 + drop * 0.6, d)); }
+// Ink: light falls in a few flat tones, and where one tone meets the next a pen has worked: strokes, not a gradient.
+// `gPen` is where on the thing itself this is, so the strokes stay on it when it moves.
+vec3 gPen = vec3(0.0);
+float strokes(vec3 n) { vec3 b = abs(n); if (uPen < 0.8 && b.y > 0.8) return texture(uNoise, gPen.xz * 0.17).r * 1.5 - 0.25; // the ground is brushed, not hatched
+    return texture(uNoise, (b.y > b.x && b.y > b.z ? gPen.xz : b.x > b.z ? gPen.zy : gPen.xy) * uPen).b; }
+vec3 toned(vec3 l, float pen) { float m = max(l.r, max(l.g, l.b)) + 1e-4, x = (log2(m) + 5.5) * 0.62, t = floor(x + mix(0.5, pen, uPen < 0.8 ? 0.60 : 0.92)); return l * exp2(t / 0.62 - 5.5) / m; }
 vec3 light(vec3 alb, vec3 n, vec3 p, float gloss, float open) {
-    vec3 amb = mix(vec3(0.085, 0.060, 0.070), vec3(0.235, 0.215, 0.345), n.y * 0.5 + 0.5) + uFlash * 0.5; float low = max(dot(n, normalize(vec3(uSun.x, 0.25, uSun.z))), 0.0); amb += vec3(0.62, 0.29, 0.13) * low * sqrt(low) * 0.75 * (1.0 - 0.85 * uNight) * (1.0 - 0.75 * uRain); amb = mix(amb, amb * vec3(0.30, 0.34, 0.50) + vec3(0.020, 0.010, 0.016) * uCity, uNight);
-    if (uDay > 0.0) amb = mix(amb, mix(vec3(0.150, 0.112, 0.092), vec3(0.185, 0.235, 0.355), n.y * 0.5 + 0.5) + uFlash * 0.3 + vec3(0.88, 0.60, 0.33) * max(dot(n, uSun), 0.0) * (1.0 - 0.9 * uRain), uDay);
-    vec3 c = alb * amb * open, far = p - uLampL; float d2 = dot(far, far), along = dot(far, uLampDir);
-    if (along > 0.0 && d2 < 48400.0 && along * along > d2 * 0.55) c += alb * vec3(1.0, 0.90, 0.72) * (d2 < 400.0 ? lampCone(p, uLampL, n) + lampCone(p, uLampR, n) : 2.0 * lampCone(p, (uLampL + uLampR) * 0.5, n)) * 0.62;
-    if (d2 < 80.0) { vec3 bd = (uCar * vec4(0.0, 0.25, 2.25, 1.0)).xyz - p; c += alb * vec3(1.0, 0.06, 0.03) * (0.05 + uBrake * 0.5) * max(dot(n, normalize(bd)), 0.0) / (0.4 + dot(bd, bd)) * step(0.0, dot(-bd, (uCar * vec4(0.0, 0.0, 1.0, 0.0)).xyz)); }
-    if (dot(p - uPoolAll.xyz, p - uPoolAll.xyz) < uPoolAll.w) for (int i = 0; i < 8; ++i) { vec3 q = uPool[i].xyz - p; float e = dot(q, q), w = uPool[i].w, x = 1.0 - e / (w * 36.0); if (x > 0.0) c += alb * uPoolC[i] * (x * x * w * (0.35 + 0.65 * max(dot(n, q) * inversesqrt(e), 0.0)) / (e + w * 0.45)); } // lamps along the street, w: size squared
-    if (gloss <= 0.0) return c; vec3 v = normalize(uEye - p); float f = pow(1.0 - max(dot(n, v), 0.0), 5.0); c += sky(reflect(-v, n)) * gloss * (0.04 + 0.96 * f) * open; return c; }
+    float key = max(dot(n, uKeyDir), 0.0); vec3 l = (mix(uLo, uHi, n.y * 0.5 + 0.5) + uKey * key * key) * open;
+    vec3 far = p - (uLampL + uLampR) * 0.5; float d2 = dot(far, far), along = dot(far, uLampDir);
+    if (along > 0.0 && d2 < 48400.0 && along * along > d2 * 0.55) l += vec3(1.24, 1.12, 0.89) * lampCone(p, p - far, n);
+    float over = max(p.y - uLampsAt.y - 6.5, 0.0); l += texture(uLamps, (p.xz - uLampsAt.xz) * LAMPS + 0.5).rgb / (1.0 + over * over * 0.03); // every lamp about, from above: see Scene::lampMap
+    l = toned(l, strokes(n));
+    vec3 c = alb * l; if (gloss <= 0.0) return c; vec3 v = normalize(uEye - p); float f = 1.0 - max(dot(n, v), 0.0); f *= f; return c + mirror(reflect(-v, n)) * gloss * (0.04 + 0.96 * f * f) * open; }
 // Street lamps sliding along anything shiny
-vec3 lampShine(vec3 p, vec3 r, float sharp) { vec3 sc = vec3(0.0); for (int i = 0; i < 5; ++i) { vec3 q = uPool[i].xyz - p; float d = length(q); sc += uPoolC[i] * pow(max(dot(r, q / d), 0.0), sharp) * 6.0 / (1.0 + d * 0.22); } return sc; }
+vec3 lampShine(vec3 p, vec3 r) { vec3 sc = vec3(0.0); for (int i = 0; i < 3; ++i) { vec3 q = uPool[i].xyz - p; float d = length(q); sc += uPoolC[i] * smoothstep(0.970, 0.984, dot(r, q) / d) * 4.0 / (1.0 + d * 0.22); } return sc; }
 vec3 film(vec3 c) { c *= 1.5; c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
 )";
 inline const char* kSkyV = "#version 330 core\nout vec2 q; void main(){ q = vec2((gl_VertexID << 1) & 2, gl_VertexID & "
@@ -69,7 +74,7 @@ inline const char* kWorldF =
     R"(in vec3 p, n; in vec4 c, fog; in vec2 u; out vec4 o; uniform sampler2D uArt; uniform sampler2DArray uWalls;
 float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
-    float k = c.a, gloss = 0.0, far = length(p - uEye); vec3 N = normalize(n), a = c.rgb, glow = vec3(0.0);
+    gPen = p; float k = c.a, gloss = 0.0, far = length(p - uEye); vec3 N = normalize(n), a = c.rgb, glow = vec3(0.0);
     if (k > 0.85 && k < 0.95) { o = vec4(film(mix(a * (1.0 - 0.45 * uDay), fog.rgb, fog.a)), 1.0); return; } // lit from inside
     if (k < 0.2) { // land
         float g = texture(uNoise, p.xz * 0.11).r, f = texture(uNoise, p.xz * 0.9).g, rows = k * 10.0; a *= (0.6 + 0.8 * g) * (0.75 + 0.5 * f);
@@ -89,9 +94,7 @@ void main() {
             float damp = smoothstep(0.66 - 0.45 * uWet, 0.80 - 0.42 * uWet, big * 0.7 + g * 0.3) * uWet; gloss = mix(0.16, 0.85, damp); a *= mix(1.0, 0.62, damp);
             float verge = smoothstep(H + 0.02, H + 0.35, x + (g - 0.5) * 0.35); // the shoulder is made of what lies beside it; the pan is the one World::biome describes
             float pan = smoothstep(1050.0, 760.0, length(vec2((p.x + 4700.0) * 0.85, p.z - 1500.0))); a = mix(a, mix(earth, vec3(0.50, 0.45, 0.43), pan * 0.85), verge); gloss *= 1.0 - verge;
-            if (damp > 0.02 && far < 90.0) { vec3 bump = vec3(g - 0.5, 0.0, fine - 0.5) * 0.10;
-                if (uRain > 0.02) { vec2 j = floor(uTime * 13.0) * vec2(0.37, 0.61); bump += (texture(uNoise, p.xz * 4.3 + j).ggr - 0.5) * vec3(1.0, 0.0, 1.0) * 0.085 * uRain * smoothstep(34.0, 6.0, far); N = normalize(N + bump * smoothstep(60.0, 5.0, far)); } // drops breaking the mirror
-                vec3 r = reflect(normalize(p - uEye), normalize(N + bump)); glow = lampShine(p, r, 22.0) * damp * 0.10; } }
+            N = normalize(N + vec3(g - 0.5, 0.0, fine - 0.5) * (0.10 + 0.10 * uRain) * damp * smoothstep(90.0, 5.0, far)); }
     } else if (k > 0.78 && k < 0.83) { // water
         vec2 q = p.xz * 0.045; float a1 = texture(uNoise, q + uTime * vec2(0.010, 0.006)).r, a2 = texture(uNoise, q * 3.1 - uTime * vec2(0.016, 0.011)).r, a3 = texture(uNoise, q * 9.0 + uTime * 0.03).r;
         float calm = 1.0 / (1.0 + far * 0.012); N = normalize(vec3((a1 - 0.5) * 0.5 + (a2 - 0.5) * 0.35, 1.0, (a2 - 0.5) * 0.5 + (a3 - 0.5) * 0.4) * vec3(calm, 1.0, calm)); gloss = 1.6; glow = vec3(0.30, 0.20, 0.17) * smoothstep(0.66, 0.74, a3 * 0.5 + a2 * 0.5) * 0.35 * calm;
@@ -104,7 +107,7 @@ void main() {
             float room = 0.75 + 0.5 * fract(u.y * 4.0); glow = tone * tone * on * t.a * room * (0.30 + 0.45 * fract(h * 37.0)) * (0.7 + 0.6 * s) * (1.0 - 0.86 * uDay); gloss = t.a * 0.9; a *= 1.0 - 0.6 * t.a; }
     } else if (k > 0.55 && k < 0.62) { a = texture(uArt, u).rgb * 1.5; glow = a * 0.3; }
     else if (k > 0.45 && k < 0.55) gloss = 0.45;
-    vec3 l = light(a, N, p, gloss, shade(p)) + glow; o = vec4(film(mix(l, fog.rgb, fog.a)), 1.0); })";
+    vec3 l = light(a, N, p, gloss, 1.0) + glow; o = vec4(film(mix(l, fog.rgb, fog.a)), 1.0); })";
 inline const char* kCarV = R"(#version 330 core
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
 invariant gl_Position; uniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; out vec2 uv;
@@ -119,7 +122,7 @@ inline const char* kCarF =
     R"(in vec3 p, n, q, on; in vec4 c; in vec2 uv; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast, uHue; uniform vec3 uRim; uniform sampler2D uArt; uniform sampler2DArray uWalls;
 vec3 repaint(vec3 a) { float s = sin(uHue), k = cos(uHue); vec3 w = vec3(0.57735); return max(a * k + cross(w, a) * s + w * dot(w, a) * (1.0 - k), 0.0); }
 float line(float d, float w) { float f = fwidth(d) + 0.0015; return smoothstep(w + f, w - f * 0.3, abs(d)); }
-void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
+void main() { gPen = uPen > 1.0 ? n * 0.42 + vec3(0.0, q.y * 0.02, 0.0) : q; vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
     if (k > 0.85 && k < 0.95) { o = vec4(film(air(a * (a.r > a.g * 4.0 ? 0.4 + 1.6 * uLit : 1.0), p)), 1.0); return; }
     if (uHue < -50.0 && k > 0.35) a = vec3(dot(a, vec3(0.14, 0.12, 0.10))); // police: plain steel, no gold
     if (uRim.x + uRim.y + uRim.z > 0.0 && k > 0.35 && max(a.r, max(a.g, a.b)) > 0.05) glow = uRim * (0.35 + 0.65 * smoothstep(0.10, 0.30, length(q.yz)));
@@ -147,8 +150,8 @@ void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on),
         else if (k > 0.62 && k < 0.72) { a *= texture(uWalls, vec3(uv, floor(k * 255.0 + 0.5) - 160.0)).rgb; glow = a * 0.12; gloss = 0.5; }
         else if (k > 0.95) gloss = 0.75; else if (k > 0.45 && k < 0.6) gloss = 0.55; }
     float under = smoothstep(-0.55, 0.05, q.y); vec3 l = light(a, N, p, 0.0, mix(0.35, 1.0, under)); float f = pow(1.0 - max(dot(N, v), 0.0), 5.0); vec3 r = reflect(-v, N);
-    if (gloss > 0.0) { vec3 env = mix(vec3(0.028, 0.024, 0.032), sky(normalize(vec3(r.x, max(r.y, 0.0), r.z))), smoothstep(-0.10, 0.06, r.y)); vec3 tint = k > 0.95 ? a * 3.0 : vec3(1.0); l += env * tint * gloss * (0.075 + 0.925 * f) * (k > 0.95 ? 3.2 : 1.35);
-        l += lampShine(p, r, 60.0) * gloss * 0.55;
+    if (gloss > 0.0) { vec3 env = mix(vec3(0.028, 0.024, 0.032), mirror(r), smoothstep(-0.10, 0.06, r.y)); vec3 tint = k > 0.95 ? a * 3.0 : vec3(1.0); l += env * tint * gloss * (0.075 + 0.925 * f) * (k > 0.95 ? 3.2 : 1.35);
+        l += lampShine(p, r) * gloss * 0.55;
         vec3 h = normalize(v + normalize(vec3(uSun.x, 0.12, uSun.z))); l += vec3(1.0, 0.5, 0.25) * (1.0 - uNight) * smoothstep(0.55, 0.75, pow(max(dot(N, h), 0.0), 60.0)) * gloss * 0.55; }
     l += mix(vec3(0.42, 0.24, 0.30), vec3(0.20, 0.22, 0.42), uNight) * pow(1.0 - max(dot(N, v), 0.0), 3.0) * 0.16 * under; // a drawn rim of light
     o = vec4(film(air(l + glow, p)), 1.0); })";
@@ -164,8 +167,10 @@ in vec3 p, l; in vec4 c; in vec2 u; out vec4 o; uniform float uSoft; uniform sam
 void main() { if (uSoft > 2.5) { o = c; return; } // drawn strokes: flat colour
     if (uSoft > 1.5) { float d = length(u); if (d > 1.0) discard; float g = (1.0 - d); o = vec4(c.rgb * (g * g * g * 0.55 + smoothstep(0.16, 0.05, d) * 0.6 * c.a), 1.0); return; }
     if (uSoft < 0.5) { o = vec4(l, c.a * smoothstep(1.0, 0.55, abs(u.x)) * (0.55 + 0.6 * texture(uNoise, p.xz * 1.7).g)); return; }
-    float r = length(u); if (r > 1.35) discard; float g = texture(uNoise, u * 0.13 + c.rg).r - 0.5, e = r + g * 0.95; // drawn smoke: a clean edge, one shadow shape, fading by breaking up
-    float w = fwidth(e) + 0.05, body = smoothstep(0.78 + w, 0.78 - w, e); float lit = smoothstep(-0.10, 0.10, u.y * 0.55 - u.x * 0.25 + g * 1.3 + 0.10); o = vec4(l * mix(vec3(0.50, 0.42, 0.62), vec3(1.10, 1.02, 0.98), lit), body * c.a * mix(0.75, 1.0, lit)); })";
+    // Drawn smoke: a new drawing ten times a second, two tones, a pen line round it. It thins by being eaten away, not by fading.
+    float r = length(u); if (r > 1.35) discard; float g = texture(uNoise, u * 0.13 + c.rg).r - 0.5, e = r + g * 0.95, rim = mix(0.10, 0.80, smoothstep(0.0, 0.22, c.a)), w = fwidth(e) + 0.02;
+    float body = smoothstep(rim + w, rim - w, e), lit = step(0.0, u.y * 0.55 - u.x * 0.25 + g * 1.3 + 0.10), line = smoothstep(rim - 0.05 - w, rim - 0.05, e);
+    vec3 k = l * mix(vec3(0.46, 0.38, 0.60), vec3(1.14, 1.05, 1.0), lit); o = vec4(mix(k, vec3(0.022, 0.014, 0.034), line * 0.75), body * clamp(0.30 + c.a * 1.9, 0.0, 0.88)); })";
 inline const char* kHudV =
     "#version 330 core\nlayout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; "
     "uniform vec2 uSize; out vec2 u; out vec4 c; void main(){ u = aU; c = aC; gl_Position = vec4(aP / uSize * "

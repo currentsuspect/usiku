@@ -18,8 +18,8 @@ float flicker(const Lamp& l, float t) {
     return l.size == kFire ? .72f + .28f * std::sin(t * 13 + l.p.x) * std::sin(t * 7.1f) : 1;
 }
 const float kQuad[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-std::vector<unsigned char> noisePicture() { // two channels: a soft one and a fine one, both tile
-    std::vector<unsigned char> px(256 * 256 * 2);
+std::vector<unsigned char> noisePicture() { // a soft one, a fine one, and the strokes of a pen; all tile
+    std::vector<unsigned char> px(256 * 256 * 3);
     auto h = [](int x, int y, int s) {
         unsigned v = unsigned(x) * 374761393u + unsigned(y) * 668265263u + unsigned(s) * 974711u;
         v = (v ^ (v >> 13)) * 1274126177u;
@@ -40,10 +40,32 @@ std::vector<unsigned char> noisePicture() { // two channels: a soft one and a fi
             const float u = float(x) / 256, v = float(y) / 256;
             const float a = octave(u, v, 8, 1) * .5f + octave(u, v, 16, 2) * .25f + octave(u, v, 32, 3) * .15f +
                             octave(u, v, 64, 4) * .10f;
-            px[size_t(y * 256 + x) * 2] = (unsigned char)(clamp01((a - .5f) * 1.7f + .5f) * 255);
-            px[size_t(y * 256 + x) * 2 + 1] = (unsigned char)(h(x, y, 9) * 255);
+            const size_t at = size_t(y * 256 + x) * 3;
+            px[at] = (unsigned char)(clamp01((a - .5f) * 1.7f + .5f) * 255);
+            px[at + 1] = (unsigned char)(h(x, y, 9) * 255);
+            // Slanting strokes that waver, press harder and lift again
+            const float wave = octave(u, v, 4, 5) * .55f + octave(u, v, 12, 6) * .20f,
+                        line = (u + v) * 18 + wave * 1.5f, across = std::fabs(line - std::floor(line) - .5f) * 2,
+                        press = octave(u, v, 10, 7) - .5f;
+            px[at + 2] = (unsigned char)(clamp01(across + press * .55f) * 255);
         }
     return px;
+}
+/// The sky of the shader (`sky` in shaders.hpp, without its clouds), worked out here so no pixel has to.
+V3 skyAt(float h, float s, float night, float day, float rain, float city) {
+    auto pw = [&](float n) { return std::pow(s, n); };
+    V3 c = mix(V3{.52f, .235f, .165f}, V3{.135f, .115f, .235f}, smooth(0, .20f, h));
+    c = mix(c, V3{.035f, .05f, .13f}, smooth(.12f, .75f, h));
+    c += V3{.95f, .36f, .10f} * (pw(7) * std::exp(-h * 6) * .8f) + V3{1, .6f, .3f} * (pw(60) * std::exp(-h * 9) * .6f);
+    const V3 n = mix(V3{.050f, .046f, .105f}, V3{.009f, .013f, .040f}, smooth(0, .45f, h)) +
+                 mix(V3{.030f, .014f, .030f}, V3{.30f, .125f, .10f}, city) * std::exp(-h * 7);
+    V3 b = mix(V3{.50f, .40f, .29f}, V3{.19f, .33f, .45f}, smooth(0, .20f, h));
+    b = mix(b, V3{.045f, .145f, .32f}, smooth(.12f, .85f, h));
+    c = mix(mix(c, b + V3{1, .74f, .44f} * (pw(9) * .22f), day), n, night);
+    const V3 wet = mix(mix(V3{.165f, .125f, .170f},
+                           V3{.028f, .031f, .054f} + V3{.085f, .045f, .045f} * (city * std::exp(-h * 4)), night),
+                       V3{.30f, .33f, .365f}, day);
+    return mix(c, wet * (1 - .4f * h), rain * .88f);
 }
 } // namespace
 Quality quality(int level) {
@@ -81,6 +103,46 @@ Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
     stream.make(90000, {3, 4, 2});
     glGenVertexArrays(1, &nothing);
 }
+/// Every lamp about, painted from above on a small sheet that moves with the player. One look at it tells a pixel what
+/// all of them together do there.
+void Scene::lampMap(const Moment& now, const std::vector<Lamp>& more, float much, float t) {
+    constexpr int N = 96;
+    constexpr float kEach = 2.5f;
+    const V3 mid = now.middle + now.view.dir * 30;
+    lampsAt = {std::round(mid.x / kEach) * kEach, now.middle.y, std::round(mid.z / kEach) * kEach};
+    lampSheet.assign(size_t(N) * N, V3{});
+    auto paint = [&](const Lamp& l) {
+        const float reach = 6 * l.size, x = (l.p.x - lampsAt.x) / kEach + N / 2.f - .5f,
+                    z = (l.p.z - lampsAt.z) / kEach + N / 2.f - .5f, cells = reach / kEach, w = l.size * l.size,
+                    up = std::max(.3f, l.p.y - l.ground) * .7f;
+        const V3 c = V3{l.c[0], l.c[1], l.c[2]} * (much * flicker(l, t));
+        for (int j = std::max(1, int(z - cells)); j <= std::min(N - 2, int(z + cells) + 1); ++j)
+            for (int i = std::max(1, int(x - cells)); i <= std::min(N - 2, int(x + cells) + 1); ++i) {
+                const float dx = (float(i) - x) * kEach, dz = (float(j) - z) * kEach, e = dx * dx + dz * dz + up * up,
+                            k = 1 - e / (reach * reach);
+                if (k > 0)
+                    lampSheet[size_t(j) * N + size_t(i)] +=
+                        c * (k * k * w * (.45f + .55f * up / std::sqrt(e)) / (e + w * .45f));
+            }
+    };
+    for (const Lamp* l : tiles.lamps)
+        if (std::fabs(l->p.x - lampsAt.x) < 135 && std::fabs(l->p.z - lampsAt.z) < 135)
+            paint(*l);
+    for (const Lamp& l : more)
+        paint(l);
+    glActiveTexture(GL_TEXTURE5);
+    if (!lampTex) {
+        glGenTextures(1, &lampTex);
+        glBindTexture(GL_TEXTURE_2D, lampTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R11F_G11F_B10F, N, N, 0, GL_RGB, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); // its rim is left dark
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, lampTex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, N, N, GL_RGB, GL_FLOAT, lampSheet.data());
+    glActiveTexture(GL_TEXTURE0);
+}
 void Scene::textures(const Pictures& p) {
     GLuint made[3];
     glGenTextures(3, made);
@@ -90,7 +152,7 @@ void Scene::textures(const Pictures& p) {
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, noise);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RG8, 256, 256, 0, GL_RG, GL_UNSIGNED_BYTE, p.noise.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 256, 256, 0, GL_RGB, GL_UNSIGNED_BYTE, p.noise.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glActiveTexture(GL_TEXTURE1);
@@ -126,23 +188,22 @@ void Scene::draw(const Moment& now, int width, int height) {
     const float middleOfTown = smooth(2600, 500, std::hypot(v.eye.x, v.eye.z)),
                 oldTown = smooth(1600, 300, std::hypot(v.eye.x - 3850, v.eye.z - 920));
     city += (std::max(middleOfTown, oldTown * .7f) - city) * (t < .5f ? 1 : 1 - std::exp(-dt * .7f));
-    // The eight lamps nearest to the car light things properly; the rest only glow.
     flames.clear();
     for (V3 f : tiles.fires)
         flames.push_back({f + V3{0, .45f, 0}, {1, .38f, .08f}, kFire, f.y});
     for (const Lamp& l : now.flashes)
         flames.push_back(l);
-    float pool[8][4] = {}, poolC[8][3] = {};
+    float pool[3][4] = {}, poolC[3][3] = {}; // the nearest few, for what they do on anything shiny
     {
-        std::pair<float, const Lamp*> best[8];
+        std::pair<float, const Lamp*> best[3];
         for (auto& b : best)
             b = {1e9f, nullptr};
         const V3 mid = now.middle + v.dir * 12;
         auto offer = [&](const Lamp& l) {
             const float d = len(l.p - mid);
-            if (d > 130 || d >= best[7].first)
+            if (d > 130 || d >= best[2].first)
                 return;
-            int k = 7;
+            int k = 2;
             for (; k > 0 && best[k - 1].first > d; --k)
                 best[k] = best[k - 1];
             best[k] = {d, &l};
@@ -151,7 +212,7 @@ void Scene::draw(const Moment& now, int width, int height) {
             offer(*l);
         for (const Lamp& l : flames)
             offer(l);
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 3; ++i) {
             pool[i][3] = .0001f;
             pool[i][1] = -9999;
             if (const Lamp* l = best[i].second) {
@@ -165,23 +226,8 @@ void Scene::draw(const Moment& now, int width, int height) {
             }
         }
     }
-    // One ball round everything the eight lamps can reach, so most of the picture need not ask about them
-    V3 middle;
-    float lit = 0, reach = 0;
-    for (auto& q : pool)
-        if (q[1] > -9000)
-            middle += V3{q[0], q[1], q[2]}, ++lit;
-    middle = lit > 0 ? middle * (1 / lit) : V3{};
-    for (auto& q : pool)
-        if (q[1] > -9000)
-            reach = std::max(reach, len(V3{q[0], q[1], q[2]} - middle) + 6 * std::sqrt(q[3]));
+    lampMap(now, flames, (1.05f + .55f * night) * lampsOn, t);
     const M4 mine = basis(me.r, me.u, -me.f, me.p);
-    M4 inverse;
-    {
-        const V3 b = -me.f;
-        inverse = {{me.r.x, me.u.x, b.x, 0, me.r.y, me.u.y, b.y, 0, me.r.z, me.u.z, b.z, 0, -dot(me.r, me.p),
-                    -dot(me.u, me.p), -dot(b, me.p), 1}};
-    }
     const V3 beam = norm(me.f - me.u * .045f), nose = me.p + me.f * 2.05f + me.u * .11f, left = nose - me.r * .58f,
              right = nose + me.r * .58f;
     auto common = [&](Prog& p) {
@@ -194,7 +240,6 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform1i(p["uWalls"], 2);
         glUniformMatrix4fv(p["uVP"], 1, GL_FALSE, v.vp.m);
         glUniformMatrix4fv(p["uCar"], 1, GL_FALSE, mine.m);
-        glUniformMatrix4fv(p["uCarInv"], 1, GL_FALSE, inverse.m);
         glUniform3f(p["uLampL"], left.x, left.y, left.z);
         glUniform3f(p["uLampR"], right.x, right.y, right.z);
         glUniform3f(p["uLampDir"], beam.x, beam.y, beam.z);
@@ -204,12 +249,30 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform1f(p["uDay"], day);
         glUniform1f(p["uRain"], rain);
         glUniform1f(p["uCloud"], sky_.cloud);
+        auto give = [&](const char* name, V3 c) { glUniform3f(p[name], c.x, c.y, c.z); };
+        const V3 hzn = skyAt(.02f, 0, night, day, rain, city), dusk = norm({sun.x, .25f, sun.z}),
+                 bolt{flash * .55f, flash * .5f, flash * .75f};
+        give("uHzn", hzn);
+        give("uZen", skyAt(.6f, 0, night, day, rain, city));
+        give("uGlow", skyAt(.02f, 1, night, day, rain, city) - hzn);
+        V3 lo{.050f, .036f, .058f}, hi{.175f, .160f, .290f},
+            key = V3{.86f, .38f, .15f} * ((1 - .85f * night) * (1 - .75f * rain));
+        const V3 dim{.30f, .34f, .50f}, town = V3{.020f, .010f, .016f} * city;
+        lo = mix(lo, V3{lo.x * dim.x, lo.y * dim.y, lo.z * dim.z} + town, night),
+        hi = mix(hi, V3{hi.x * dim.x, hi.y * dim.y, hi.z * dim.z} + town, night),
+        key = mix(key, V3{key.x * dim.x, key.y * dim.y, key.z * dim.z}, night);
+        give("uLo", mix(lo, V3{.095f, .072f, .075f}, day) + bolt * mix(.5f, .3f, day));
+        give("uHi", mix(hi, V3{.155f, .200f, .320f}, day) + bolt * mix(.5f, .3f, day));
+        give("uKey", mix(key, V3{1, .68f, .36f} * (1.25f * (1 - .9f * rain)), day));
+        give("uKeyDir", norm(mix(dusk, sun, day)));
+        glUniform1f(p["uPen"], &p == &car ? .95f : .55f);
         glUniform1f(p["uCity"], city);
         glUniform3f(p["uFlash"], flash * .55f, flash * .5f, flash * .75f);
         glUniform3f(p["uGust"], now.middle.x, now.middle.y, now.middle.z);
-        glUniform4f(p["uPoolAll"], middle.x, middle.y, middle.z, reach * reach);
-        glUniform4fv(p["uPool"], 8, pool[0]);
-        glUniform3fv(p["uPoolC"], 8, poolC[0]);
+        glUniform1i(p["uLamps"], 5);
+        glUniform3f(p["uLampsAt"], lampsAt.x, lampsAt.y, lampsAt.z);
+        glUniform4fv(p["uPool"], 3, pool[0]);
+        glUniform3fv(p["uPoolC"], 3, poolC[0]);
     };
     canvas.open(width, height);
     glDepthMask(GL_TRUE);
@@ -262,6 +325,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     strings(now);
     drawBirds(v.eye, t, living);
     glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
+    glUniform1f(car["uPen"], 1.2f); // people bend: their strokes follow which way a surface looks
     glBindVertexArray(alive.vao);
     glBindBuffer(GL_ARRAY_BUFFER, alive.vb);
     glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(living.v.size() * sizeof(Vtx)), living.v.data(), GL_STREAM_DRAW);
@@ -316,7 +380,7 @@ void Scene::draw(const Moment& now, int width, int height) {
                 shadow({i.pos.x, y + .035f, i.pos.z}, {h.x * 1.3f, 0, 0}, {0, 0, h.z * 1.3f}, a);
             }
     }
-    for (size_t k = 1; k < now.cars.size(); ++k)
+    for (size_t k = 0; k < now.cars.size(); ++k)
         if (len(now.cars[k].p - v.eye) < 200)
             shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * 1.15f, now.cars[k].f * 2.25f, .8f);
     auto under = [&](V3 p, float r, float a) { // everyone on their feet stands on something
