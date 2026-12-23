@@ -90,7 +90,7 @@ void Hud::wallet(const Game& g) {
         const std::string s = (gained > 0 ? "+" : "-") + money(std::labs(gained));
         const float x = 44 * k + w + 46 * k - (1 - in) * 24 * k, gw = t.width(t.small, s) + 20 * k;
         slab(x, b.y + 12 * k, gw, 28 * k, c.fade(in));
-        t.text(t.small, x + gw / 2 + 3 * k, b.y + 31 * k, s, ink::Night.fade(in), .5f);
+        t.text(t.small, x + gw / 2, b.y + 31 * k, s, ink::Night.fade(in), .5f);
         used.push_back({"gain", 44 * k + w + 46 * k, b.y + 12 * k, gw + 8 * k, 28 * k});
     }
 }
@@ -133,7 +133,7 @@ void Hud::turning(const Game& g) {
     const float w = std::min(420 * k, std::max({t.width(t.mid, what, true), t.width(t.small, onto), 120 * k}) + 60 * k);
     const Box b = board(Side::Top, "turn", w, 72 * k, mix(ink::Teal, ink::Hot, soon));
     slab(b.x - 4 * k, b.y + 12 * k, 44 * k, 44 * k, mix(ink::Teal, ink::Hot, soon).fade(b.a));
-    icon(*this, sign, b.x + 23 * k, b.y + 34 * k, 28 * k, ink::Night.fade(b.a));
+    icon(*this, sign, b.x + 18 * k, b.y + 34 * k, 28 * k, ink::Night.fade(b.a));
     t.text(t.mid, b.x + 60 * k, b.y + 34 * k, what, ink::Paper.fade(b.a), 0, true);
     t.text(t.small, b.x + 60 * k, b.y + 56 * k, onto, ink::Dim.fade(b.a));
 }
@@ -144,16 +144,17 @@ void Hud::dial(const Game& g) {
     t.text(t.big, right - 82 * k, b.y + 78 * k, std::to_string(int(g.car.speed() * 3.6f + .5f)), ink::Paper.fade(b.a),
            1, true);
     t.text(t.small, b.x + 2 * k, b.y + 76 * k, "km/h", ink::Dim.fade(b.a));
-    slab(right - 66 * k, b.y + 13 * k, 52 * k, 66 * k, mix(ink::Hot, ink::Red, late).fade(b.a));
+    slab(right - 66 * k, b.y + 13 * k, 52 * k, 66 * k, mix(ink::Hot, ink::Red, late).fade(b.a), g.car.gear + 9);
     const std::string gear = g.car.gear < 0 ? "R" : std::to_string(g.car.gear);
-    t.text(t.title, right - 33 * k, b.y + 67 * k, gear, ink::Night.fade(b.a), .5f);
+    t.text(t.title, right - 40 * k, b.y + 67 * k, gear, ink::Night.fade(b.a), .5f);
     if (!g.hands.automatic)
         t.text(t.small, b.x + 2 * k, b.y + 54 * k, "By hand", ink::Dim.fade(b.a));
     constexpr int N = 34;
     for (int i = 0; i < N; ++i) {
         const float s = float(i + 1) / N, at = s * (red + 200), h = (7 + 17 * s * s) * k;
         const Ink c = at > red - 500 ? ink::Red : at > red - 1500 ? ink::Hot : ink::Paper;
-        slab(b.x + float(i) * b.w / N, b.y + 115 * k - h, b.w / N - 2.6f * k, h, (rpm < at ? ink::Faint : c).fade(b.a));
+        slab(b.x + float(i) * b.w / N, b.y + 115 * k - h, b.w / N - 2.6f * k, h, (rpm < at ? ink::Faint : c).fade(b.a),
+             i + 1);
     }
 }
 void Hud::racing(const Game& g) {
@@ -182,8 +183,8 @@ void Hud::racing(const Game& g) {
                kind == Kind::Clock ? "left" : "of " + std::to_string(int(r.target)) + " points", ink::Dim.fade(b.a));
     } else {
         const std::string p = std::to_string(r.place());
-        slab(b.x - 6 * k, b.y + 12 * k, 56 * k, 66 * k, (r.place() == 1 ? ink::Hot : ink::Paper).fade(b.a));
-        t.text(t.title, b.x + 29 * k, b.y + 66 * k, p, ink::Night.fade(b.a), .5f);
+        slab(b.x - 6 * k, b.y + 12 * k, 56 * k, 66 * k, (r.place() == 1 ? ink::Hot : ink::Paper).fade(b.a), r.place());
+        t.text(t.title, b.x + 22 * k, b.y + 66 * k, p, ink::Night.fade(b.a), .5f);
         t.text(t.mid, b.x + 82 * k, b.y + 42 * k, clock(r.time), ink::Paper.fade(b.a), 0, true);
         t.text(t.small, b.x + 82 * k, b.y + 68 * k, "of " + std::to_string(r.all.size()), ink::Dim.fade(b.a));
         float y = b.y + 104 * k;
@@ -205,8 +206,8 @@ void Hud::racing(const Game& g) {
            ink::Paper.fade(q.a));
     t.text(t.small, q.x + q.w, q.y + 24 * k, std::to_string(int(r.share() * 100)) + "%", ink::Dim.fade(q.a), 1, true);
     const float ly = q.y + 45 * k;
-    t.rect(q.x, ly - k, q.w, 2 * k, ink::Faint.fade(1.6f * q.a));
-    t.rect(q.x, ly - k, q.w * r.share(), 2 * k, ink::Hot.fade(q.a));
+    slab(q.x, ly - 1.5f * k, q.w, 3 * k, ink::Faint.fade(1.6f * q.a));
+    slab(q.x, ly - 2 * k, q.w * r.share(), 4 * k, ink::Hot.fade(q.a));
     for (int i = 1; laps && i < r.event.laps; ++i)
         t.rect(q.x + q.w * float(i) / float(r.event.laps) - k, ly - 5 * k, 2 * k, 10 * k, ink::Dim.fade(q.a));
     for (size_t i = r.all.size(); i-- > 0;)

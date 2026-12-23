@@ -266,10 +266,10 @@ void Menu::garage(Hud& h, const Game& g) {
         t.text(t.small, bx, by, r.name, ink::Dim.fade(in));
         t.text(t.small, bx + w, by, r.says, (better ? ink::Hot : ink::Paper).fade(in), 1);
         const float n = clamp01((r.now - r.lo) / (r.hi - r.lo)), m = clamp01((r.next - r.lo) / (r.hi - r.lo));
-        t.rect(bx, by + 8 * k, w, 4 * k, ink::Faint.fade(in));
-        t.rect(bx, by + 8 * k, w * std::min(n, m), 4 * k, ink::Paper.fade(in));
+        h.slab(bx, by + 8 * k, w, 5 * k, ink::Faint.fade(in));
+        h.slab(bx, by + 8 * k, w * std::min(n, m), 5 * k, ink::Paper.fade(in));
         if (better)
-            t.rect(bx + w * std::min(n, m), by + 8 * k, w * std::fabs(m - n), 4 * k, ink::Hot.fade(in));
+            h.slab(bx + w * std::min(n, m), by + 8 * k, w * std::fabs(m - n), 5 * k, ink::Hot.fade(in));
     }
 }
 void Menu::settings(Hud& h, const Game& g) {

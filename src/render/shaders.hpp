@@ -202,9 +202,49 @@ void main() { if (uSoft > 2.5) { o = c; return; } // drawn strokes: flat colour
     float r = length(u); if (r > 1.35) discard; float g = texture(uNoise, u * 0.13 + c.rg).r - 0.5, e = r + g * 0.95, rim = mix(0.10, 0.80, smoothstep(0.0, 0.22, c.a)), w = fwidth(e) + 0.02;
     float body = smoothstep(rim + w, rim - w, e), lit = step(0.0, u.y * 0.55 - u.x * 0.25 + g * 1.3 + 0.10), line = smoothstep(rim - 0.05 - w, rim - 0.05, e);
     vec3 k = l * mix(vec3(0.46, 0.38, 0.60), vec3(1.14, 1.05, 1.0), lit); o = vec4(mix(k, vec3(0.022, 0.014, 0.034), line * 0.75), body * clamp(0.30 + c.a * 1.9, 0.0, 0.88)); })";
-inline const char* kHudV =
-    "#version 330 core\nlayout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; "
-    "uniform vec2 uSize; out vec2 u; out vec4 c; void main(){ u = aU; c = aC; gl_Position = vec4(aP / uSize * "
-    "vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); }";
-inline const char* kHudF = "#version 330 core\nin vec2 u; in vec4 c; out vec4 o; uniform sampler2D uFont; void main(){ "
-                           "o = vec4(c.rgb, c.a * (u.x < 0.0 ? 1.0 : texture(uFont, u).r)); }";
+inline const char* kHudV = R"(#version 330 core
+layout(location=0) in vec2 aP; layout(location=1) in vec2 aU; layout(location=2) in vec4 aC; layout(location=3) in vec4 aQ; layout(location=4) in vec2 aM;
+uniform vec2 uSize; out vec2 u; out vec4 c, q; flat out vec2 m;
+void main() { u = aU; c = aC; q = aQ; m = aM; gl_Position = vec4(aP / uSize * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0); })";
+// The boards are made by the same hands as the town: ink dragged across with a dry brush, sign paint, torn paper, and
+// letters printed with not quite enough on the block. uInk: r clouds, g bristles (long in x), b grain.
+inline const char* kHudF = R"(#version 330 core
+in vec2 u; in vec4 c, q; flat in vec2 m; out vec4 o; uniform sampler2D uFont, uInk; uniform float uPx;
+void main() {
+    float a = c.a * (u.x < 0.0 ? 1.0 : texture(uFont, u).r); vec3 rgb = c.rgb;
+    if (m.x > 0.5) {
+        vec2 at = q.xy, off = vec2(m.y * 0.371, m.y * 0.713);
+        float cloud = texture(uInk, at / 210.0 + off).r, grain = texture(uInk, at / 64.0 + off).b;
+        if (m.x < 1.5) { // letters
+            a *= 1.0 - 0.42 * smoothstep(22.0, 60.0, q.z) * smoothstep(0.66, 0.84, grain * 0.7 + cloud * 0.4); // small ones are printed whole: they are there to be read
+        } else {
+            float small = clamp(q.w / 26.0, 0.18, 1.0), wob = texture(uInk, vec2(at.x / 120.0, m.y * 0.37)).r, wob2 = texture(uInk, vec2(at.x / 120.0, m.y * 0.37 + 0.43)).r;
+            float fine = texture(uInk, at / 40.0 + off).b - 0.5;
+            float sway = (wob - 0.5) * 5.0, bristle = texture(uInk, vec2(at.x / 620.0, (at.y + sway) / 230.0) + off).g, hair = texture(uInk, vec2(m.y * 0.19, (at.y + sway) / 230.0 + off.y)).g;
+            float edge, ends;
+            if (m.x < 2.5) { // sign paint: full in the middle, dry where the brush came down and left
+                edge = min(at.y - (wob * 3.4 - 0.9) * small, q.w - at.y - (wob2 * 3.4 - 0.9) * small) + fine * 1.6 * small;
+                ends = min(at.x, q.z - at.x) - (hair * 9.0 - 1.5) * min(small, q.z / 60.0) + fine * 2.0 * small;
+                a *= 1.0 - 0.50 * small * smoothstep(0.62, 0.86, bristle) * smoothstep(0.25, 0.60, cloud);
+                rgb *= 0.90 + 0.20 * cloud + 0.10 * (bristle - 0.5);
+            } else if (m.x < 3.5) { // a wash of ink, dragged out until the brush ran dry
+                edge = min(at.y - wob * 5.0, q.w - at.y - wob2 * 5.0) + fine * 2.4;
+                float run = min(at.x, q.z - at.x), dry = 1.0 - smoothstep(0.0, 74.0, run);
+                ends = run - hair * 26.0 + fine * 5.0;
+                a *= 1.0 - dry * smoothstep(0.42, 0.66, bristle) * 0.85;
+                a *= 0.93 + 0.14 * cloud; a = min(a + 0.12 * c.a * (1.0 - smoothstep(1.0, 7.0, edge)), 1.0); // ink gathers at the edge
+                rgb += vec3(0.028, 0.022, 0.040) * smoothstep(0.45, 0.75, bristle);
+            } else if (m.x > 4.5) { // a round pool of ink, the brush taken once about it
+                float l = length(at), ring = texture(uInk, vec2(0.37, (l + sway) / 230.0) + off).g; small = clamp(q.z / 60.0, 0.12, 1.0);
+                edge = q.z - l - (cloud * 7.0 - 1.5) * small + fine * 3.0 * small; ends = edge;
+                a *= 1.0 - 0.7 * small * smoothstep(q.z * 0.86, q.z, l) * smoothstep(0.50, 0.72, ring); a *= 0.94 + 0.12 * cloud;
+            } else { // torn paper: its white core shows along the tear
+                float tear = texture(uInk, at / 150.0 + off).r * 5.0 + fine * 2.2;
+                edge = min(min(at.y, q.w - at.y), min(at.x, q.z - at.x) - 1.0) - tear * small + 0.8; ends = edge;
+                rgb *= mix(0.93 + 0.10 * cloud + 0.05 * fine, 1.10, 1.0 - smoothstep(0.6, 2.6, edge));
+            }
+            a *= clamp(edge * uPx + 0.5, 0.0, 1.0) * clamp(ends * uPx + 0.5, 0.0, 1.0);
+        }
+    }
+    o = vec4(rgb, a);
+})";

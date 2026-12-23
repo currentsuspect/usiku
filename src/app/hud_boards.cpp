@@ -5,14 +5,13 @@
 
 #include <utility>
 namespace {
-constexpr float kLean = .22f;
 float settle(float t) {
     const float u = 1 - clamp01(t);
     return 1 - u * u * u;
 }
 } // namespace
 Box Hud::board(Side side, const char* id, float w, float h, const Ink& accent, float solid) {
-    const float gap = 10 * k, edge = 44 * k, lean = h * kLean;
+    const float gap = 10 * k, edge = 44 * k, lean = 14 * k;
     float& at = taken[size_t(side)];
     const bool down = side == Side::Left || side == Side::Right || side == Side::Top; // the way this column grows
     const float want = down ? at : at - h;
@@ -26,37 +25,42 @@ Box Hud::board(Side side, const char* id, float w, float h, const Ink& accent, f
     const bool back = down ? want < s.y : want > s.y;
     s.y = back ? s.y + (want - s.y) * (1 - std::exp(-step * 14)) : want;
     const float in = settle(s.on), y = s.y;
-    const Ink night = ink::Night.fade(.78f * solid);
-    auto strip = [&](float x, float wide, const Ink& c) {
-        quad({x + lean, y, 0}, {x + wide + lean, y, 0}, {x + wide, y + h, 0}, {x, y + h, 0}, c.fade(solid));
+    const Ink night = ink::Night.fade(.86f * solid);
+    int which = 0;
+    for (const char* c = id; *c; ++c)
+        which = (which * 31 + *c) % 89;
+    // One dab of colour down the end, drawn from the top: it starts above the board and runs dry below it
+    auto dab = [&](float x, const Ink& c) {
+        const float up = (2 + 3 * hash2(which, 3)) * k, by = (hash2(which, 5) - .5f) * 7 * k;
+        stroke({x + by, y - up, 0}, {x - by, y + h + 4 * k, 0}, {x - 9 * k - by, y + h + 4 * k, 0},
+               {x - 9 * k + by, y - up, 0}, c.fade(solid), Stuff::Paint, which);
     };
     if (side == Side::Left) {
         const float out = (in - 1) * (edge + w + 60 * k), end = edge + w + 14 * k + out;
-        quad({-9 * k, y, 0}, {end + lean, y, 0}, {end, y + h, 0}, {-9 * k, y + h, 0}, night);
-        strip(end + 4 * k, 5 * k, accent);
-        strip(end + 12 * k, 2 * k, accent);
+        stroke({-90 * k, y, 0}, {end + 26 * k, y, 0}, {end + 18 * k, y + h, 0}, {-90 * k, y + h, 0}, night, Stuff::Wash,
+               which);
+        dab(end + 6 * k, accent);
         used.push_back({id, 0, want, edge + w + 28 * k + lean, h});
         return {edge + out, y, w, h, solid * in};
     }
     if (side == Side::Right || side == Side::Low) {
         const float out = (1 - in) * (edge + w + 60 * k), start = X - edge - w - 14 * k - lean + out;
-        quad({start + lean, y, 0}, {X + 9 * k, y, 0}, {X + 9 * k, y + h, 0}, {start, y + h, 0}, night);
-        strip(start - 9 * k, 5 * k, accent);
-        strip(start - 14 * k, 2 * k, accent);
+        stroke({start - 20 * k, y, 0}, {X + 90 * k, y, 0}, {X + 90 * k, y + h, 0}, {start - 14 * k, y + h, 0}, night,
+               Stuff::Wash, which);
+        dab(start, accent);
         used.push_back({id, X - edge - w - 28 * k - lean, want, edge + w + 28 * k + lean, h});
         return {X - edge - w + out, y, w, h, solid * in};
     }
     const float x = X / 2 - w / 2, pad = 20 * k, off = (side == Side::Top ? -1.f : 1.f) * (1 - in) * (h + 30 * k);
     if (side == Side::Top) { // it hangs from the edge, narrower at its foot
-        quad({x - pad - lean, -9 * k, 0}, {x + w + pad + lean, -9 * k, 0}, {x + w + pad, y + h + off, 0},
-             {x - pad, y + h + off, 0}, night);
-        t.rect(x - pad + 4 * k, y + h + off - 3 * k, w + 2 * pad - 8 * k, 3 * k, accent.fade(solid * in));
+        stroke({x - pad - lean, -12 * k, 0}, {x + w + pad + lean, -12 * k, 0}, {x + w + pad, y + h + off, 0},
+               {x - pad, y + h + off, 0}, night, Stuff::Wash, which);
+        slab(x - pad + 14 * k, y + h + off - 6 * k, w + 2 * pad - 28 * k, 6 * k, accent.fade(solid * in), which);
     } else {
-        quad({x - pad + lean / 2, y + off, 0}, {x + w + pad + lean / 2, y + off, 0},
-             {x + w + pad - lean / 2, y + h + off, 0}, {x - pad - lean / 2, y + h + off, 0}, night.fade(in));
-        quad({x - pad + lean / 2 - 9 * k, y + off, 0}, {x - pad + lean / 2 - 4 * k, y + off, 0},
-             {x - pad - lean / 2 - 4 * k, y + h + off, 0}, {x - pad - lean / 2 - 9 * k, y + h + off, 0},
-             accent.fade(solid * in));
+        stroke({x - pad - 12 * k, y + off, 0}, {x + w + pad + 12 * k, y + off, 0},
+               {x + w + pad + 12 * k, y + h + off, 0}, {x - pad - 12 * k, y + h + off, 0}, night.fade(in), Stuff::Wash,
+               which);
+        slab(x - pad + 16 * k, y + h + off - 4 * k, w + 2 * pad - 32 * k, 5 * k, accent.fade(solid * in), which);
     }
     used.push_back({id, x - pad - lean - 9 * k, want, w + 2 * (pad + lean) + 18 * k, h});
     return {x, y + off, w, h, solid * in};
@@ -65,7 +69,8 @@ Box Hud::board(Side side, const char* id, float w, float h, const Ink& accent, f
 void Hud::slats(float x, float y, float w, float h, int n, float share, const Ink& c, float solid) {
     const float each = w / float(n);
     for (int i = 0; i < n; ++i)
-        slab(x + float(i) * each, y, each - 3 * k, h, (float(i) + .5f < share * float(n) ? c : ink::Faint).fade(solid));
+        slab(x + float(i) * each, y - 1.5f * k * hash2(i, 7), each - 2.4f * k, h + 2 * k * hash2(i, 9),
+             (float(i) + .5f < share * float(n) ? c : ink::Faint).fade(solid), i + 1);
 }
 void Hud::tell(Notice n) {
     if (news.size() > 3)
@@ -184,7 +189,7 @@ void Hud::notice() {
     const float body = (30 + 22 * float(lines.size()) + (n.prize.empty() ? 0 : 38) + (n.extra.empty() ? 0 : 24)) * k,
                 y0 = top + 60 * k;
     slab(X / 2 - wide / 2 - 30 * k, y0, wide + 48 * k, body, ink::Night.fade(.84f * in));
-    t.rect(X / 2 - wide / 2 - 30 * k, y0 + body - 3 * k, (wide + 48 * k) * in, 3 * k, n.board.fade(in));
+    slab(X / 2 - wide / 2 - 18 * k, y0 + body - 5 * k, (wide + 24 * k) * in, 6 * k, n.board.fade(in), 6);
     if (n.age < lasts - .2f) {
         const float x = X / 2 - hw / 2 - 6 * k;
         if (&big == &t.title)
@@ -214,9 +219,10 @@ void Hud::notice() {
 void Hud::count(float left, const std::string& under) {
     const float f = left - std::floor(left), pop = 1 + .25f * smooth(.75f, 1, f), y = 150 * k, h = 128 * k * pop,
                 w = 118 * k * pop, a = smooth(0, .2f, f);
-    slab(X / 2 - w / 2 - 14 * k + 9 * k, y + 8 * k, w, h, ink::Teal.fade(a));
-    slab(X / 2 - w / 2 - 14 * k, y, w, h, ink::Hot);
-    t.text(t.big, X / 2, y + h / 2 + 33 * k, std::to_string(int(left) + 1), ink::Night, .5f);
+    const int n = int(left) + 1; // every number gets a sign painted for it
+    slab(X / 2 - w / 2 + 8 * k, y + 9 * k, w, h, ink::Teal.fade(a), n + 20);
+    slab(X / 2 - w / 2, y, w, h, ink::Hot, n + 40);
+    t.text(t.big, X / 2, y + h / 2 + 33 * k, std::to_string(n), ink::Night, .5f);
     if (!under.empty()) {
         const float tw = t.width(t.small, under);
         slab(X / 2 - tw / 2 - 20 * k, y + 176 * k, tw + 32 * k, 34 * k, ink::Night.fade(.8f));
