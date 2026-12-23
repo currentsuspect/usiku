@@ -231,7 +231,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
         }
         const float t0 = drive(tail * (0.9f + 0.9f * ld));
         float eng = (muffle.lp(t0) + sing.bp(t0) * (0.5f + 1.1f * v01) * (0.4f + 0.6f * ld)) * 0.80f +
-                    body.bp(t0) * 0.45f * (1 - 0.7f * v01) + boom.bp(t0) * 0.6f * (1 - 0.8f * v01);
+                    body.bp(t0) * 0.45f * (1 - 0.7f * v01 * (1 - 0.8f * ld)) +
+                    boom.bp(t0) * 0.6f * (1 - 0.8f * v01) * (1 + 1.6f * ld); // pulling, it is felt in the chest
         eng = dc(eng) * (1 + 0.95f * smooth(4600, 7000, e)); // it should shout at the top, not run out of breath
         // --- the front of the car
         const float suckN = intake.bp(n1() * (0.10f + breathe * 0.55f)) * th * (0.4f + 0.6f * v01) * (0.5f + 0.5f * in),
@@ -381,13 +382,13 @@ void CarSound::render(Hear& h, float* out, int frames) {
                                                                  (0.7f + 0.3f * n4()) * 0.8f
                                                            : 0;
         // Foot down it speaks up, rolling along it hums; and an ear gets used to what goes on and on, so that the
-        // street comes back through it
+        // street, and the song, come back through it. What is new is a shove: that is what makes it strong
         const float effort = ld * (0.45f + 0.55f * v01);
         used += (effort - used) * dt * (effort > used ? 0.40f : 0.9f);
         const float mid = (eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
                            clunk + pop * 0.62f) *
                           lives * (0.36f + 0.42f * effort + 0.42f * (1 - ld) * smooth(2500, 4400, e)) *
-                          (1 - 0.34f * used),
+                          (1 - 0.34f * used) * (1 + 0.75f * std::max(0.f, effort - used) + 0.22f * effort),
                     tyre = drive(front + rear) * 0.42f, pan = side(tSide) * 0.45f;
         const float loud = mid * 0.55f + tyre * 0.6f + crackL * 0.5f;
         wall[0].put(loud);

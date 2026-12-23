@@ -1,6 +1,7 @@
 #include "app/atlas.hpp"
 #include "app/camera.hpp"
 #include "app/menu.hpp"
+#include "app/moments.hpp"
 #include "app/radio.hpp"
 #include "app/speaker.hpp"
 #include "app/stage.hpp"
@@ -260,6 +261,7 @@ int main(int argc, char** argv) {
         radio->tune(game.me.station);
     }
     Tuner tuner;
+    Moments moments;
     std::unique_ptr<Cabin> spare; // for a picture of the radio, which nobody hears
     if (o.page && (!strcmp(o.page, "radio") || !strcmp(o.page, "air"))) {
         spare = std::make_unique<Cabin>(48000.f);
@@ -634,6 +636,8 @@ int main(int argc, char** argv) {
             ignition |= !game.foot.out() && game.mode != Game::Mode::Menu; // it comes on with the car, the first time
             if (ignition && !spare)
                 radio->step(real);
+            if (const Moments::Beat b = moments.step(Moments::of(game), real); b.in > 0 && game.me.radio)
+                radio->hit(b.in, b.gently);
             OnAir& air = hud->onAir;
             const bool lit = radio->song >= 0;
             const Song* s = lit ? &radio->songs.all[size_t(radio->song)] : nullptr;

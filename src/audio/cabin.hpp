@@ -10,11 +10,14 @@ public:
     static constexpr unsigned kFrames = 1u << 16; // 1.4 s at 48 kHz
     Deck() : b(std::make_unique<float[]>(size_t(kFrames) * 2)) {}
     // For the thread that unpacks
-    int put(const float* stereo, int frames); // how many fitted
+    static constexpr unsigned kSpare = 8192;                    // kept free for a song that has to cut in at once
+    int put(const float* stereo, int frames, bool all = false); // how many fitted; `all`: the spare room too
     unsigned written() const { return in.load(std::memory_order_relaxed); }
-    void cut() { from.store(in.load(std::memory_order_relaxed), std::memory_order_release); } // drop what was not heard
+    void cut() { cut(written()); }                                       // drop what was not heard
+    void cut(unsigned at) { from.store(at, std::memory_order_release); } // or only what comes before this
     // For the thread that plays
     int take(float* stereo, int frames);
+    bool jumped = false; // the last take went past music that was cut
     // For anybody
     unsigned played() const { return out.load(std::memory_order_acquire); }
     int waiting() const { return int(in.load(std::memory_order_acquire) - out.load(std::memory_order_acquire)); }
@@ -45,6 +48,7 @@ private:
     asnd::Svf thud, band, whistle;
     asnd::Noise n{91}, crackle{92};
     asnd::Sine tune;
+    float was[2]{}, step[2]{}; // the last of what played, to lean one song against the next where they meet
     float meter = 0, drift = 0, wait = 0, to = 0;
 };
 /// How far the knob on the radio, 0..1, turns the music up. Seven of ten is meant for listening, engine and all.
