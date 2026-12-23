@@ -89,7 +89,7 @@ struct Block {
 };
 /// Something lying about that can be picked up.
 struct Prop {
-    enum Kind : uint8_t { Crate, Cash, Ammo } kind = Crate;
+    enum Kind : uint8_t { Crate, Cash, Ammo, Tape } kind = Crate;
     V3 pos;
     float turn = 0, age = 0;
     int worth = 0;

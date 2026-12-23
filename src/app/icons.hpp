@@ -21,7 +21,8 @@ enum class Icon : uint8_t {
     Fist,
     Gun,
     Star,
-    Coin
+    Coin,
+    Tape
 };
 void icon(Hud& h, Icon i, float x, float y, float size, const Ink& ink); // x, y: its middle; size: its height
 Icon iconOf(Kind k);

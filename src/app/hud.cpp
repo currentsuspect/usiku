@@ -162,7 +162,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                    ink::Dim, .5f);
     }
     if (g.mode == Game::Mode::Drive)
-        law(g, dt);
+        law(g, dt), tapes(g, dt);
     if (g.mode == Game::Mode::Drive && g.guide.on())
         turning(g);
     if (g.mode == Game::Mode::Drive) {

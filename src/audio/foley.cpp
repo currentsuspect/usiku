@@ -99,13 +99,20 @@ const Recipe& recipe(Sfx s) {
                          {Tone, 0, .16f, 431, 418, 1, .001f, .06f},
                          {Rumble, 0, .55f, 600, 220, .7f, .001f, .045f},
                          {Air, .07f, .20f, 1500, 900, 2, .001f, .03f}}});
+        // a crackle with two notes of somebody's song in it, never quite tuned in
+        set(Sfx::Static, {{{Air, 0, .30f, 2600, 2200, 1.4f, .002f, .020f},
+                           {Air, .035f, .22f, 3900, 3000, 1.8f, .001f, .012f},
+                           {Air, .07f, .26f, 1900, 1700, 2.2f, .003f, .045f},
+                           {Tone, .03f, .10f, 880, 880, 1, .006f, .050f},
+                           {Tone, .10f, .10f, 1175, 1175, 1, .006f, .080f},
+                           {Air, .13f, .14f, 3100, 2700, 1.6f, .002f, .030f}}});
         return r;
     }();
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
 const float kLoud[] = {4.89f, 5.01f, 4.00f, 3.66f, 3.37f, 6.24f, 1.69f,  2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 9.02f,
-                       7.89f, 0.84f, 2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 1.00f,  7.50f, 3.90f};
+                       7.89f, 0.84f, 2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 1.00f,  7.50f, 3.90f, 2.40f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {

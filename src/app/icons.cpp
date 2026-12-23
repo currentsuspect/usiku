@@ -61,6 +61,15 @@ void icon(Hud& h, Icon which, float x, float y, float size, const Ink& c) {
         four({8, -5}, {.8f, -2.4f}, {.8f, 8.6f}, {8, 5.4f});
         four({0, -9.4f}, {7.6f, -6.6f}, {0, -3.8f}, {-7.6f, -6.6f});
         break;
+    case Icon::Tape:
+        line(-8.6f, -5.6f, 8.6f, -5.6f, 1.6f);
+        line(-8.6f, 5.6f, 8.6f, 5.6f, 1.6f);
+        line(-8.6f, -5.6f, -8.6f, 5.6f, 1.6f);
+        line(8.6f, -5.6f, 8.6f, 5.6f, 1.6f);
+        h.disc(at(-3.6f, 0), 2.3f * s, c);
+        h.disc(at(3.6f, 0), 2.3f * s, c);
+        line(-3.6f, 2.2f, 3.6f, 2.2f, 1.1f);
+        break;
     case Icon::Find: // a cut stone
         four({-4.6f, -7}, {4.6f, -7}, {8.6f, -2.4f}, {-8.6f, -2.4f});
         four({-8, -1}, {8, -1}, {0, 8.6f}, {0, 8.6f});
