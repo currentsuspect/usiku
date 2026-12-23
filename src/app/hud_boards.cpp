@@ -107,6 +107,8 @@ void Hud::listen(const Game& g) {
             tell({"Beaten for good", quoted(r.last->respect), "+" + stake, ink::Hot, 6, Icon::Duel,
                   std::string(info(r.last->gift).name) + ", one step up"});
     }
+    if (fresh(6, g.talk.over) && g.talk.left && !g.talk.chat.parting.empty())
+        tell({"", g.talk.chat.who + ": \"" + g.talk.chat.parting + "\"", "", ink::Hot, 4});
     const Work& w = g.work;
     if (fresh(1, w.since) && w.last) {
         const std::string gift =

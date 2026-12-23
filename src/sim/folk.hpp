@@ -27,6 +27,8 @@ enum class Act : uint8_t {
 };
 /// What somebody does while nothing asks anything of them.
 enum class Habit : uint8_t { None, Lean, Call, Write, Stretch, Lace };
+/// What hands do while their owner talks, or listens.
+enum class Say : uint8_t { None, Rest, Tell, Point, Shrug, Give, Take, Fold, Hips, Laugh, Listen };
 /// What each blow is made of. Contact comes early and the hand comes back late: that is what makes it feel heavy.
 struct Blow {
     float hits, ends, reach, damage, push, holds; // holds: how long both stand still at the moment of contact
@@ -72,6 +74,14 @@ struct Body {
     int look = 0;
     Habit habit = Habit::None;
     float settled = 0; // how far into it they are, 0..1
+    Say say = Say::None, sayWas = Say::None;
+    float sayAge = 9, voice = 0; // seconds since the hands changed their mind; how far the mouth is open
+    void speaks(Say how, float mouth, float dt) {
+        sayAge += dt;
+        voice = mouth;
+        if (how != say)
+            sayWas = say, say = how, sayAge = 0;
+    }
     V3 forward() const { return {-std::sin(face), 0, -std::cos(face)}; }
     V3 right() const { return {std::cos(face), 0, -std::sin(face)}; }
     bool standing() const { return !out && !away && act != Act::Fall && act != Act::Lie && act != Act::Rise; }

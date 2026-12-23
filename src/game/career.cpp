@@ -92,6 +92,8 @@ bool Career::save(const std::string& file) const {
             f << "tape " << id << ' ' << n << '\n';
         for (auto& [id, n] : dares)
             f << "dare " << id << ' ' << n << '\n';
+        for (auto& [id, n] : said)
+            f << "said " << id << ' ' << n << '\n';
         for (auto& [id, n] : rivals)
             f << "rival " << id << ' ' << n << '\n';
         f << "neon " << neon << "\npistol " << pistol << "\nshotgun " << shotgun << '\n';
@@ -194,6 +196,11 @@ bool Career::load(const std::string& file) {
             int n = 0;
             if (in >> id >> n && n > 0)
                 c.dares[id] = std::min(n, 9999);
+        } else if (word == "said") {
+            std::string id;
+            int n = 0;
+            if (in >> id >> n && n > 0)
+                c.said[id] = std::min(n, 9999);
         } else if (word == "rival") {
             std::string id;
             int n = 0;

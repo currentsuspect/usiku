@@ -1,5 +1,6 @@
 #include "app/atlas.hpp"
 #include "app/camera.hpp"
+#include "app/director.hpp"
 #include "app/menu.hpp"
 #include "app/moments.hpp"
 #include "app/radio.hpp"
@@ -277,6 +278,7 @@ int main(int argc, char** argv) {
     bool ignition = false; // whether you have sat in the car yet
     Atlas atlas(*world, mapComing.get());
     Camera camera;
+    Director director;
     Street street;
     FootKeys walk;
     bool mouseHeld = false;
@@ -294,7 +296,7 @@ int main(int argc, char** argv) {
     auto keep = [&] {
         if (radio)
             game.me.station = radio->tuned();
-        if (!save.empty() && !game.me.save(save))
+        if (!save.empty() && !game.lasting().save(save))
             fprintf(stderr, "could not save to %s\n", save.c_str());
         sinceSave = 0;
     };
@@ -317,6 +319,10 @@ int main(int argc, char** argv) {
             const Event& e = game.race->event;
             game.enter(e);
             moved();
+        } else if (a == Menu::Ask::First) {
+            game.firstNight();
+            moved();
+            scene.figures.forget();
         } else if (a == Menu::Ask::Leave)
             game.leave();
         else if (a == Menu::Ask::Home) {
@@ -399,13 +405,18 @@ int main(int argc, char** argv) {
                     answer(menu.key(K::Enter, game));
                 else if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_BACKSPACE)
                     answer(menu.key(K::Back, game));
-            } else if (game.work.offer) { // an answer, please
-                const bool yes = c == SDL_SCANCODE_F || c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER;
-                if (yes || c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_BACKSPACE) {
-                    game.accept(yes);
-                    if (speaker)
-                        speaker->foley.play(yes ? Sfx::Accept : Sfx::Move);
-                }
+            } else if (game.held()) { // somebody is talking
+                using T = Talk::Key;
+                const bool go = c == SDL_SCANCODE_F || c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER ||
+                                c == SDL_SCANCODE_SPACE,
+                           asked = game.talk.asks(), up = c == SDL_SCANCODE_UP || c == SDL_SCANCODE_W,
+                           down = c == SDL_SCANCODE_DOWN || c == SDL_SCANCODE_S;
+                if (game.first.watching())
+                    game.first.age = go || c == SDL_SCANCODE_ESCAPE ? Night::kArrive : game.first.age;
+                else if (go || up || down || c == SDL_SCANCODE_ESCAPE)
+                    game.talk.key(go ? T::Go : up ? T::Up : down ? T::Down : T::Leave);
+                if (speaker && asked && (go || up || down))
+                    speaker->foley.play(go ? Sfx::Accept : Sfx::Move);
             } else if (c == SDL_SCANCODE_ESCAPE)
                 menu.show(Menu::Page::Pause);
             else if (c == SDL_SCANCODE_F) {
@@ -598,6 +609,7 @@ int main(int argc, char** argv) {
             into = std::max(0.f, into - real / 1.1f);
             now.view = Camera::between(now.view, scenery(), into, aspect);
         }
+        now.view = director.frame(game, now.view, real, aspect);
         if (o.patrol && now.police)
             now.view = Camera::round(*world, now.cars.back(), .9f + t * .3f, 5.2f, 1.3f, 0, aspect);
         if (o.scene)
@@ -699,14 +711,17 @@ int main(int argc, char** argv) {
         hud->begin(dt);
         atlas.draw(*hud, game, push, real);
         if (!showing && about) {
-            if (!game.work.offer)
+            if (!game.held())
                 hud->driving(game, game.foot.out() ? game.foot.facing() : camera.aim, now.middle,
                              game.foot.out() ? game.foot.folk.me().forward() : me.f);
-            if (game.foot.out() && !game.work.offer)
+            if (game.foot.out() && !game.held())
                 hud->afoot(game, now.view, t);
-            if (game.mode == Game::Mode::Drive && !game.work.offer)
+            if (game.mode == Game::Mode::Drive && !game.held())
                 hud->working(game, t);
-            hud->talking(game, real);
+            hud->curtains(game, director.bars(), real);
+            if (game.first.watching())
+                hud->arriving(game);
+            hud->talking(game);
         }
         fade = std::max(0.f, fade - real * 2.2f);
         if (fade > 0)

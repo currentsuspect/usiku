@@ -311,15 +311,12 @@ void Scene::draw(const Moment& now, int width, int height) {
         const float far = len(p.at - v.eye);
         if (far > 140 || !v.sees(p.at + V3{0, 1, 0}, 1.3f))
             continue;
-        Body b;
+        Body b = p.host ? *p.host : Body{};
         b.pos = p.at;
         b.look = p.look;
-        Stance s = stanceOf(b, t + float(p.look), 0, 0);
-        if (p.talks) {
-            s.hand[0] = {-.20f + .07f * std::sin(t * 2.1f), 1.16f + .08f * std::sin(t * 2.9f), -.32f};
-            s.hand[1] = {.24f + .05f * std::sin(t * 1.7f + 1), 1.08f + .12f * std::sin(t * 2.3f + 2), -.28f};
-            s.nod += .05f * std::sin(t * 3.1f);
-        }
+        const Stance s = stanceOf(b, t + float(p.look), 0, 0);
+        if (p.host && b.say == Say::Give) // keys, on a ring, with a tag
+            drawKeys(living, p.at + swung(s.hand[1] + V3{-.012f, -.028f, -.088f}, p.face), t);
         drawFigure(living, p.at, p.face, s, lookOf(p.look), far < 14 ? Close::Near : Close::Mid);
     }
     drawProps(now.props, t, living);

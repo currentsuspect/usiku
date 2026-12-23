@@ -28,6 +28,7 @@ public:
     std::map<std::string, int> jobs;   // how often each was done
     std::map<std::string, int> tapes;  // 1: heard of, 2: found
     std::map<std::string, int> dares;  // the best speed or points at each
+    std::map<std::string, int> said;   // what you told people, and what you were told
     std::map<std::string, int> rivals; // how often each was beaten
     int pistol = 0, shotgun = 0;       // rounds owned; a weapon with none left stays at home
     // Settings live here too: one file to keep

@@ -31,6 +31,8 @@ inline void set(Game& g, const std::string& what) {
         g.car.vel = g.car.fwd() * (float(atoi(what.c_str() + 5)) / 3.6f);
         return;
     }
+    if (what.rfind("night", 0) == 0) // night:<seconds in>:<how many words on>, see act
+        return g.firstNight();
     if (what == "smoke") { // well sideways, wheels spinning
         const RoadPoint& at = g.world.roads[0].at(300);
         g.car.place(g.world, at.p, norm(at.dir + at.right * .8f));
@@ -256,6 +258,23 @@ inline void mark(Game& g, const std::string& what) {
 }
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if (what.rfind("night", 0) == 0) {
+        static bool there = false;
+        int at = 0, go = -1;
+        sscanf(what.c_str(), "night:%d:%d", &at, &go);
+        if (std::exchange(there, true))
+            return;
+        g.first.age = go < 0 ? float(at) : Night::kArrive;
+        g.run({}, k, .01f);
+        int pick = 0;
+        sscanf(what.c_str(), "night:%*d:%*d:%d", &pick); // which answer is given
+        for (int i = 0; i < 2 * go; ++i) {               // each once to hear it out, once to go on
+            for (int n = 0; n < pick && g.talk.asks(); ++n)
+                g.talk.key(Talk::Key::Down);
+            g.talk.key(Talk::Key::Go);
+        }
+        return;
+    }
     if (what.rfind("rival:", 0) == 0)
         return rival(g, what);
     if (what.rfind("mark:", 0) == 0)

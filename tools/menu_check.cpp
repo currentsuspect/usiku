@@ -28,13 +28,14 @@ int main() {
         Page to;
         Ask ask;
     };
-    const Line idle[] = {{Page::Main, 0, Page::None, Ask::Drive},        {Page::Main, 1, Page::Races, Ask::Nothing},
-                         {Page::Main, 2, Page::Dares, Ask::Nothing},     {Page::Main, 3, Page::Tapes, Ask::Nothing},
-                         {Page::Main, 4, Page::Yard, Ask::Nothing},      {Page::Main, 5, Page::Settings, Ask::Nothing},
-                         {Page::Main, 6, Page::Main, Ask::Quit},         {Page::Pause, 0, Page::None, Ask::Nothing},
-                         {Page::Pause, 1, Page::Races, Ask::Nothing},    {Page::Pause, 2, Page::Dares, Ask::Nothing},
-                         {Page::Pause, 3, Page::Tapes, Ask::Nothing},    {Page::Pause, 4, Page::Yard, Ask::Nothing},
-                         {Page::Pause, 5, Page::Settings, Ask::Nothing}, {Page::Pause, 6, Page::Main, Ask::Home}};
+    const Line idle[] = {{Page::Main, 0, Page::None, Ask::Drive},       {Page::Main, 1, Page::None, Ask::First},
+                         {Page::Main, 2, Page::Races, Ask::Nothing},    {Page::Main, 3, Page::Dares, Ask::Nothing},
+                         {Page::Main, 4, Page::Tapes, Ask::Nothing},    {Page::Main, 5, Page::Yard, Ask::Nothing},
+                         {Page::Main, 6, Page::Settings, Ask::Nothing}, {Page::Main, 7, Page::Main, Ask::Quit},
+                         {Page::Pause, 0, Page::None, Ask::Nothing},    {Page::Pause, 1, Page::Races, Ask::Nothing},
+                         {Page::Pause, 2, Page::Dares, Ask::Nothing},   {Page::Pause, 3, Page::Tapes, Ask::Nothing},
+                         {Page::Pause, 4, Page::Yard, Ask::Nothing},    {Page::Pause, 5, Page::Settings, Ask::Nothing},
+                         {Page::Pause, 6, Page::Main, Ask::Home}};
     const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing},
                            {Page::Pause, 1, Page::None, Ask::Again},
                            {Page::Pause, 2, Page::None, Ask::Leave},

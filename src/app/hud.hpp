@@ -51,7 +51,10 @@ public:
     void driving(const Game& g, V3 heading, V3 at, V3 facing);
     void afoot(const Game& g, const View& view, float time); // hud_foot.cpp, with the next two
     void working(const Game& g, float time);
-    void talking(const Game& g, float dt);
+    // hud_talk.cpp. `in`: how far the picture has been narrowed
+    void curtains(const Game& g, float in, float dt);
+    void arriving(const Game& g);
+    void talking(const Game& g);
     // hud_boards.cpp: room for a board, w by h, in one of the columns. `id` tells one from another between frames
     Box board(Side side, const char* id, float w, float h, const Ink& accent, float solid = 1);
     void advice(const char* id, const Keycaps& all, const Ink& accent, float solid = 1);
@@ -116,11 +119,12 @@ private:
     std::map<std::string, Seen> seen;
     std::array<float, 5> taken{}; // where each column has got to
     std::vector<Notice> news;
-    std::array<float, 6> heard{99, 99, 99, 99, 99, 99};
+    std::array<float, 7> heard{99, 99, 99, 99, 99, 99, 99};
     long frame = 0, gained = 0;
     int known = 0;
     bool raced = false;
     float step = 0, message = 12, seenHealth = 1, taught = 0, said = 0, throb = 0, reel = 0, mapAge = 0;
+    float talkTall = 0, asked = 0;
     float needle = 0, purseShown = -1, purseWas = 0, gainAge = 9, nameShown = 0;
     Police::News told{};
     void listen(const Game& g);
