@@ -161,6 +161,54 @@ int main() {
             k = {}, k.ahead = true, foot.step(k, car, none, .01f);
         need(foot.folk.me().pace < 2.3f, "and after standing still it is a walk again", foot.folk.me().pace);
     }
+    { // No grooves: from the neck out to the arm the top of the body only ever goes down
+        float groove = 0;
+        for (int who = 0; who < 40; ++who) {
+            const Look l = lookOf(who);
+            if (l.hair == Look::Braids || l.top == Look::Hood)
+                continue; // hair on the shoulders, and a hood
+            Shape body;
+            const Stance s = stanceOf(Body{}, 0, 0, 0);
+            drawFigure(body, {}, 0, s, l, Close::Near);
+            float lowest = 9;
+            for (float x = .10f; x < .20f; x += .005f) {
+                float top = 0;
+                for (size_t t = 0; t + 2 < body.i.size(); t += 3) // where the surface crosses this slice
+                    for (size_t e = 0; e < 3; ++e) {
+                        const V3 p = body.v[body.i[t + e]].p, q = body.v[body.i[t + (e + 1) % 3]].p;
+                        if ((p.x - x) * (q.x - x) < 0)
+                            top = std::max(top, mix(p.y, q.y, (x - p.x) / (q.x - p.x)));
+                    }
+                groove = std::max(groove, top - lowest);
+                lowest = std::min(lowest, top);
+            }
+        }
+        need(groove < .006f, "shoulder and trunk are one surface, metres of groove", groove);
+    }
+    for (bool run : {false, true}) { // ahead, then ahead and left at once
+        Folk turner(world);
+        turner.me().pos = world.at(world.nearest(0, 200)).p;
+        Body& b = turner.me();
+        float fold = 0, aslant = 0;
+        for (int i = 0; i < 260; ++i) {
+            const float a = i < 130 ? 0 : -.785f;
+            b.wish.move = {std::sin(a), 0, -std::cos(a)};
+            b.wish.look = {0, 0, -1};
+            b.wish.run = run;
+            turner.step(.01f);
+            if (i < 100)
+                continue;
+            const Stance s = stanceOf(b, 0, 0, 0);
+            const V3 up = norm(s.chest - s.pelvis), legs = norm(s.pelvis - (s.foot[0] + s.foot[1]) * .5f);
+            fold = std::max(fold, std::fabs(std::asin(up.x) - std::asin(legs.x)) * 57.3f);
+            if (run)
+                aslant = std::max(
+                    aslant, std::acos(std::clamp(dot(norm(V3{b.vel.x, 0, b.vel.z}), b.forward()), -1.f, 1.f)) * 57.3f);
+        }
+        need(fold < 10, run ? "nobody folds sideways turning on the run, degrees" : "nor walking, degrees", fold);
+        if (run)
+            need(aslant < 10, "a runner goes where they face, degrees off", aslant);
+    }
     // Everybody keeps their place in memory however many arrive: a fight holds on to them
     const Body* first = &folk.me();
     for (int i = 0; i < 100; ++i)
