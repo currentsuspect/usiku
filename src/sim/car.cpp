@@ -59,16 +59,25 @@ void Car::step(const World& world, const Controls& c, float dt) {
     const float wd = r * (w[2].spin + w[3].spin) / 2, share = r * r / (2 * s.wheelI);
     float bite = shifting > 0 || c.clutch || gear == 0
                      ? 0
-                     : smooth(s.idle * 1.08f, 2500, std::max(rpm, std::fabs(wd) * 9.5493f));
+                     // pulling away in earnest, the left foot keeps the engine where its strength is until the road has
+                     // caught up; drop the clutch any faster and it only bogs down
+                     : smooth(mix(s.idle * 1.08f, s.redline * mix(.15f, .40f, wound), th * float(gear == 1)),
+                              mix(2500.f, s.redline * mix(.38f, .66f, wound), th * float(gear == 1)),
+                              std::max(rpm, std::fabs(wd) * 9.5493f));
     if (c.handbrake > 0.3f)
         bite = 0;
+    // Wound up against the handbrake, or with the wheel hard over to spin it round: then the clutch is let go in anger
+    wound = (c.handbrake > .3f && rpm > s.redline * .55f) || (v < 9 && std::fabs(c.steer) > .3f && th > .8f)
+                ? 1.f
+                : std::max(0.f, wound - dt / 2);
     if (shifting > 0 && gear != 0) { // blip or lift so the new gear drops in
         if (std::fabs(wd) > we + 15)
             load = std::max(load, .55f); // a blip is a stab of throttle, and sounds like one
         we = toward(we, std::max(s.idle * 0.1047f, std::fabs(wd)), 1500 * dt);
     }
     clutchHold = shifting > 0 ? 0 : std::min(1.f, clutchHold + dt / 0.12f); // then the clutch comes up, not bangs
-    const float cap = 760 * bite * clutchHold, Tc = std::clamp((we - wd) / (dt * (1 / s.engineI + share)), -cap, cap);
+    const float cap = s.torque * mix(1.62f, 2.1f, wound) * bite * clutchHold,
+                Tc = std::clamp((we - wd) / (dt * (1 / s.engineI + share)), -cap, cap);
     we -= Tc / s.engineI * dt;
     rpm = we * 9.5493f;
     const float axle = Tc * r;
@@ -388,13 +397,21 @@ void collide(Car& a, Car& b) {
     }
 }
 static constexpr float kDamp = 0.20f;
+// How long a key is leant on before the wheel goes past the tyres, how far past, how much help is left then
+static constexpr float kOver0 = .45f, kOver1 = 1.5f, kFront = 1.7f, kLost = .8f, kTap = .20f;
 Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     Controls o;
     const float v = c.speed(), fwd = c.ahead(), beta = c.drift();
     // Feet: a tapped key is a quick press, not a switch.
     const bool rev = gear < 0;
     const bool go = rev ? k.brake : k.gas, stop = rev ? k.gas : k.brake;
-    gas = toward(gas, go ? 1.f : 0.f, dt * (go ? 5.5f : 9.f));
+    // Half of the pedal comes at once and the rest is leant on, so tapping it holds a pace. After rolling along for a
+    // while nobody is in a hurry: then the foot takes its time, and the box stays in the high gear it went to.
+    lazy = k.brake || k.hand || v > 19 || fwd < 1
+               ? 0
+               : std::clamp(lazy + dt * (k.gas ? (gas > .98f ? -3.f : 0.f) : 1.f), 0.f, 1.6f);
+    const bool easy = lazy > .8f;
+    gas = toward(gas, go ? 1.f : 0.f, dt * (!go ? 9.f : gas < .5f || k.hand ? 5.5f : easy ? 1.1f : 5.5f));
     // The pads bite at once, then the foot leans in; let go, and the nose comes back up instead of snapping
     brk = toward(brk, stop ? 1.f : 0.f, dt * (stop ? (brk < .55f ? 8.f : 3.2f) : 6.f));
     hand = toward(hand, k.hand ? 1.f : 0.f, dt * 10);
@@ -404,23 +421,27 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     // Arms have weight: they start slowly and then gather way, and the faster the road comes the slower and the less
     // they turn. Catching a slide is the exception, there they are as quick as they can be.
     const float want = float(k.right) - float(k.left), loose = std::max(hand, smooth(.14f, .32f, std::fabs(beta))),
-                calm = smooth(14.f, 55, v) * (1 - loose), quick = mix(3.9f, 1.25f, calm);
+                calm = smooth(14.f, 55, v) * (1 - loose), quick = mix(3.9f, 2.2f, calm);
     if (want * wheel < 0 || want == 0) { // letting go: the wheel runs back by itself
-        wheel = toward(wheel, want, dt * quick * 2.6f);
+        wheel = toward(wheel, want, dt * quick * mix(2.6f, 1.6f, calm));
         arms = 0;
     } else {
-        arms = toward(std::max(arms, quick * mix(.56f, .20f, smooth(17.f, 24.f, v))), quick,
+        arms = toward(std::max(arms, quick * mix(.56f, kTap, smooth(17.f, 24.f, v))), quick,
                       dt * quick * mix(5.f, 3.f, smooth(17.f, 24.f, v)));
         wheel = toward(wheel, want, dt * arms);
     }
+    // Keep leaning on the key and they keep winding the wheel on, past what the tyres can hold. In town that is how a
+    // corner is taken; on a fast road it is how a car is lost, and nothing here will stop you.
+    held = want != 0 && want * wheel > 0 ? std::min(2.f, held + dt) : std::max(0.f, held - dt * 5);
+    const float over = smooth(kOver0, kOver1, held) * smooth(17, 32, v) * (1 - smooth(.6f, 1.f, std::fabs(beta)));
     // On top of that they chase the turn rate the corner needs, which damps the car: it settles instead of fishtailing.
     const float path = v < 2.5f ? 0 : std::atan2(dot(c.vel, c.right()), std::max(1.f, std::fabs(fwd))),
                 turning = -dot(c.om, c.up());
     // What the keys may ask of the road, metres a second each second: a street corner takes all the tyres have, but
     // nobody throws a car at 200 km/h into one
-    const float bend = mix(13.f, 6.8f, calm), corner = bend / std::max(v, 7.5f), slow = 0.60f,
-                fast = c.s.peakAngle * mix(1.f, .42f, calm), lean = mix(slow, fast, smooth(3, 16, v)),
-                help = fwd > 0 ? smooth(4, 10, v) : 0;
+    const float bend = mix(mix(13.f, 6.8f, calm), 17.f, over), corner = bend / std::max(v, 7.5f), slow = 0.60f,
+                fast = c.s.peakAngle * mix(mix(1.f, .42f, calm), kFront, over),
+                lean = mix(slow, fast, smooth(3, 16, v)), help = fwd > 0 ? smooth(4, 10, v) : 0;
     o.steer = std::clamp(path * help * 0.96f + wheel * lean + help * kDamp * (wheel * corner - turning), -0.80f, 0.80f);
     steer = toward(steer, o.steer, dt * 7.5f);
     o.steer = steer; // arms are only so fast
@@ -433,9 +454,15 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
         const float settle = std::clamp(beta, -.9f, .9f) * (std::fabs(want) < .5f ? 2.6f
                                                             : want * beta > 0     ? 3.4f
                                                                                   : 0.f);
-        const float ask = wheel * swing * room + settle;
+        // It helps a car that is nearly right. One thrown about at speed has too much weight on the move for that, and
+        // one going round and round on the spot is meant to
+        const float lost = std::max(over, smooth(.10f, .30f, std::fabs(beta)) * smooth(20, 42, v)),
+                    donut = smooth(11, 7, v) * gas * float(want * wheel > 0);
+        const float ask = wheel * swing * room + settle * (1 - kLost * lost);
         // It takes hold over a quarter of a second: first the car leans, then it comes round
-        const float help2 = std::clamp((ask - turning) * 6500.f, -c.s.aid, c.s.aid) * smooth(2, 7, fwd);
+        float help2 = std::clamp((ask - turning) * 6500.f, -c.s.aid, c.s.aid) * smooth(2, 7, fwd);
+        if (help2 * wheel < 0) // it would hold the car back
+            help2 *= (1 - kLost * lost) * (1 - donut);
         aid = help2 * aid < 0 ? 0 : aid;
         aid = toward(aid, help2,
                      dt * c.s.aid * (std::fabs(help2) > std::fabs(aid) ? mix(4.5f, 1.6f, calm) + 6 * hand : 14.f));
@@ -447,8 +474,8 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
     if (!rev && c.gear > 0) {
         const float straight = 1 - smooth(0.08f, 0.2f, wide);
         if (!k.hand)
-            foot *= 1 - 0.6f * straight * smooth(1.2f, 2.6f, spin);
-        foot *= 1 - 0.75f * smooth(0.70f, 0.95f, wide);
+            foot *= 1 - mix(.6f, mix(.22f, .6f, smooth(5, 13, v)), c.wound) * straight * smooth(1.2f, 2.6f, spin);
+        foot *= 1 - 0.75f * smooth(0.70f, 0.95f, wide) * smooth(7, 12, v);
         if (want * beta > 0 || (want == 0 && !k.hand)) // coming out of a slide: let the back wheels find their grip
             foot *= 1 - (want == 0 ? .35f : .7f) * smooth(.16f, .40f, wide);
     }
@@ -477,20 +504,26 @@ Controls Hands::operator()(const Keys& k, const Car& c, float dt) {
             const float roadRpm = std::max(0.f, v) / c.s.radius * 9.5493f;
             const float now = roadRpm * c.ratio(gear), lower = gear > 1 ? roadRpm * c.ratio(gear - 1) : 1e9f;
             const bool sliding = wide > 0.17f;
-            // A lifted foot keeps its gear: the engine holds the car back, and is there when you want it again. It
-            // comes down through the box as the car slows, sooner on the brakes, each change with its blip.
-            if (gear < 6 &&
-                now > (sliding || !k.gas ? std::min(7050.f, c.s.redline - 150) : std::min(6700.f, c.s.redline - 400))) {
-                ++gear;
-                wait = 0.45f;
-            } else if (gear > 1 && lower < (sliding     ? 5300.f
-                                            : k.gas     ? 5600.f
-                                            : gear == 2 ? 2200.f
-                                            : k.brake   ? 5200.f
-                                                        : 3700.f)) {
-                --gear;
-                wait = 0.32f;
-            }
+            if (easy && !sliding) {
+                if (gear < 5 && now > 3000)
+                    ++gear, wait = .45f;
+                else if (gear > 1 && lower < 2300)
+                    --gear, wait = .32f;
+            } else
+                // A lifted foot keeps its gear: the engine holds the car back, and is there when you want it again. It
+                // comes down through the box as the car slows, sooner on the brakes, each change with its blip.
+                if (gear < 6 && now > (sliding || !k.gas ? std::min(7050.f, c.s.redline - 150)
+                                                         : std::min(6700.f, c.s.redline - 400))) {
+                    ++gear;
+                    wait = 0.45f;
+                } else if (gear > 1 && lower < (sliding     ? 5300.f
+                                                : k.gas     ? 5600.f
+                                                : gear == 2 ? 2200.f
+                                                : k.brake   ? 5200.f
+                                                            : 3700.f)) {
+                    --gear;
+                    wait = 0.32f;
+                }
         }
     } else {
         if (up && gear < 6)

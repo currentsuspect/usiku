@@ -9,22 +9,31 @@ public:
     int seat = Near;
     bool behind = false;        // looking back, for as long as the key is held
     void cut(const Pose& car) { // jump there, after the car has been moved
-        aim = car.f;
+        aim = ahead = car.f;
+        about = tip = idle = swing = 0;
         sway.cut(car.car ? car.car->vel : V3{});
-        fov = 56;
+        fov = 60;
     }
     View chase(const World& world, const Pose& me, float dt, float time, float aspect) {
         const Car& car = *me.car;
         const float v = car.speed(), moving = smooth(2, 10, v) * (car.ahead() > -1 ? 1 : 0);
         V3 want = norm(mix(me.f, v > 2 ? norm(car.vel) : me.f, .62f * moving));
         want.y *= .6f;
-        aim = norm(mix(aim, norm(want), 1 - std::exp(-dt * (4.2f + v * .05f))));
+        want = norm(want);
+        // The eye is not bolted on. It is slow to come round, so in a bend the flank and the front wheel show, while
+        // the head turns early and looks where the road goes
+        aim = norm(mix(aim, want, 1 - std::exp(-dt * (2.3f + v * .022f))));
+        ahead = norm(mix(ahead, want, 1 - std::exp(-dt * 6)));
         if (dot(aim, me.f) < -.2f)
             aim = norm(mix(aim, me.f, .2f));
+        // and it swings out wide, more so the faster it goes, for a bend at 130 turns the car no more than a lazy one
+        // in town
+        const float out = std::clamp(-dot(car.om, car.up()) * (.40f + .016f * v), -.42f, .42f) * moving;
+        swing += (out - swing) * (1 - std::exp(-dt * 2.4f));
         // Speed is what goes by at the edges of the picture: the faster, the wider it opens, while the eye drops
         // towards the road and closes up on the car, which so stays about as large as it was
-        const float hurry = rush(v);
-        fov += (mix(56, 90, hurry) - fov) * (1 - std::exp(-dt * 3.2f));
+        const float open = 1 - std::exp(-v / 21); // most of it between walking pace and 60: slow is a speed too
+        fov += (mix(60, 92, open) - fov) * (1 - std::exp(-dt * 3.2f));
         jolt = std::max(car.crash > lastCrash + .1f ? car.crash * (.6f + .9f * smooth(8, 42, car.blow.speed)) : 0,
                         jolt * std::exp(-dt * 6));
         lastCrash = car.crash;
@@ -45,18 +54,31 @@ public:
             up = norm(mix(up, me.u, .7f));
             eye = eye + hang * .10f;
         } else {
-            const float back = seat == Far ? 7.6f : 5.4f, high = seat == Far ? 2.35f : 1.55f;
-            const V3 to = behind ? aim * -1.f : aim; // behind: from in front of the car, looking back past it
-            eye = me.p - to * (back - 1.15f * hurry) + V3{0, high - .45f * hurry, 0} + hang;
+            const float back = seat == Far ? 8.2f : 6.0f, high = (seat == Far ? 2.45f : 1.62f) + tip * 4;
+            const float cr = std::cos(about - swing), sr = std::sin(about - swing);
+            const V3 turned{aim.x * cr - aim.z * sr, aim.y, aim.x * sr + aim.z * cr};
+            const V3 to = behind ? aim * -1.f : turned; // behind: from in front of the car, looking back past it
+            eye = me.p - to * (back - 1.35f * open) + V3{0, high - .34f * open, 0} + hang;
             eye.y = std::max(eye.y, world.height(eye.x, eye.z) + .5f);
             // It looks where it did, not at the car, or none of this would show; and leans a little into the turn
             const V3 across = norm(cross(to, {0, 1, 0}));
             const float side = dot(hang, across);
-            dir = me.p + V3{0, .72f, 0} + to * 2.2f + hang * .8f - eye;
+            dir = me.p + V3{0, .72f, 0} + mix(to, ahead, behind ? 0 : std::max(0.f, std::cos(about)) * .8f) * 3.0f +
+                  hang * .7f - eye;
             up = norm(up - across * (side * .055f));
         }
         return View(eye, norm(dir) + V3{jx, jy, 0}, up, (seat == Bonnet ? fov + 8 : fov) * .0174533f * .86f, aspect,
                     seat == Bonnet ? .12f : .35f, 5200);
+    }
+    /// Look about from the wheel. Left alone for a moment on the move, the eye drifts back behind the car.
+    void look(float dx, float dy, float speed, float dt) {
+        idle = dx != 0 || dy != 0 ? 0 : idle + dt;
+        about = std::remainder(about + dx, 6.2831853f);
+        tip = std::clamp(tip + dy, -.25f, .55f);
+        if (idle > 1.1f && speed > 3) {
+            const float home = std::exp(-dt * 2.2f);
+            about *= home, tip *= home;
+        }
     }
     /// 0 in town traffic, more than half of the way at 100 km/h, all of it at 160.
     static float rush(float speed) { return smooth(5, 45, speed); }
@@ -77,11 +99,11 @@ public:
         const float guard = b.wish.guard && !talk ? 1.f : 0.f;
         const float back = talk            ? 1.9f
                            : guard > 0     ? (gun ? 1.75f : 3.0f)
-                           : b.pace > 4.8f ? 3.7f
-                                           : 3.1f,
+                           : b.pace > 4.8f ? 4.1f
+                                           : 3.5f,
                     beside = talk        ? .62f
                              : guard > 0 ? (gun ? .52f : .60f)
-                                         : .34f,
+                                         : .46f,
                     wide = talk               ? 42.f
                            : guard > 0 && gun ? 46.f
                            : b.pace > 4.8f    ? 63.f
@@ -90,7 +112,12 @@ public:
         reach += (back - reach) * q;
         shoulder += (beside - shoulder) * q;
         lens += (wide - lens) * q;
-        const V3 at = b.pos + (b.held > 0 ? V3{} : b.vel * g.leftoverAfoot());
+        const V3 body = b.pos + (b.held > 0 ? V3{} : b.vel * g.leftoverAfoot());
+        // They walk off and the eye comes after them, so there is room to move in the picture
+        const V3 left = guard > 0 || talk ? V3{} : V3{b.vel.x, 0, b.vel.z} * -.20f;
+        drag = drag + (left - drag) * (1 - std::exp(-dt * 3.2f));
+        const V3 chest = body + V3{0, 1.2f, 0};
+        const V3 at = body + drag * f.folk.sight(chest, chest + drag, .16f);
         const float want = at.y + (b.out ? .6f : 1.50f);
         high = std::fabs(want - high) > 3 ? want : high + (want - high) * (1 - std::exp(-dt * 11));
         const float pitch = f.pitch + climb * climb * .045f, cp = std::cos(pitch);
@@ -114,10 +141,12 @@ public:
         return View(mix(a.eye, b.eye, k), norm(mix(a.dir, b.dir, k)), {0, 1, 0}, 2 * std::atan(mix(a.tanY, b.tanY, k)),
                     aspect, .15f, 5200);
     }
-    V3 aim{0, 0, -1};
+    V3 aim{0, 0, -1}, ahead{0, 0, -1};
     Sway sway;
 
 private:
     float reach = 3.1f, shoulder = .34f, lens = 57, high = 0, room = 1; // on foot
+    V3 drag{}; // how far the eye is left behind by somebody walking off
+    float about = 0, swing = 0, tip = 0, idle = 0;
     float fov = 60, shake = 0, jolt = 0, lastCrash = 0;
 };

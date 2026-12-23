@@ -85,9 +85,10 @@ void main() {
         vec3 earth = vec3(0.20, 0.105, 0.055) * (0.6 + 0.8 * g);
         if (c.b < 0.5) { a = earth * (0.8 + 0.5 * fine) * (1.0 - 0.35 * exp(-pow((x - 0.85) * 2.6, 2.0))); a = mix(a, a * vec3(0.8, 1.1, 0.6), smoothstep(H - 0.6, H + 0.8, x + g)); }
         else {
-            a = vec3(0.075, 0.073, 0.078) * (0.72 + 0.5 * g) * (0.75 + 0.5 * big) + (fine - 0.5) * 0.028; a *= 1.0 - 0.20 * exp(-pow((abs(lane - mid) - 0.78) * 2.4, 2.0)); // worn tracks
+            a = vec3(0.075, 0.073, 0.078) * (0.72 + 0.5 * g) * (0.75 + 0.5 * big) + (fine - 0.5) * 0.028; float jx = u.y / 7.0 + (big - 0.5) * 1.2, seam = smoothstep(0.012, 0.004, abs(fract(jx) - 0.5) - 0.004) * step(0.35, fract(floor(jx) * 0.618 + step(0.0, u.x) * 0.37)), patch_ = step(0.80, fract(dot(floor(vec2(u.x * 0.53, u.y * 0.32)), vec2(0.37, 0.618)))); // what goes by under the eye: tar in the seams, mended holes
+            a *= (1.0 - 0.45 * seam * exp(-far * 0.03)) * (1.0 - 0.24 * patch_ * smoothstep(0.35, 0.55, g)); a *= 1.0 - 0.20 * exp(-pow((abs(lane - mid) - 0.78) * 2.4, 2.0)); // worn tracks
             float w = fwidth(u.x) + 0.012, wear = smoothstep(0.28, 0.5, g * 0.6 + fine * 0.5) * c.g * 0.9;
-            float edge = smoothstep(0.07 + w, 0.07 - w * 0.5, abs(x - H + 0.35)), dash = step(fract(u.y / 9.0), 0.42);
+            float edge = smoothstep(0.07 + w, 0.07 - w * 0.5, abs(x - H + 0.35)), dash = step(fract(u.y / (c.b > 1.5 ? 6.0 : 9.0)), 0.36);
             float centre = c.b > 1.5 ? smoothstep(0.06 + w, 0.06 - w * 0.5, abs(x - 0.14)) : smoothstep(0.07 + w, 0.07 - w * 0.5, x) * dash;
             float lanes = c.b > 1.5 ? smoothstep(0.06 + w, 0.06 - w * 0.5, abs(x - H * 0.5)) * dash : 0.0;
             a = mix(a, vec3(0.62, 0.60, 0.55), max(edge, lanes) * wear); a = mix(a, vec3(0.70, 0.52, 0.20), centre * wear);

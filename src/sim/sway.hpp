@@ -27,13 +27,13 @@ struct Sway {
             rate = rate - (pull + rub) * h;
             off = off + rate * h;
         }
-        const float flat = std::hypot(off.x, off.z), most = .85f;
+        const float flat = std::hypot(off.x, off.z), most = 1.25f;
         if (flat > most)
             off.x *= most / flat, off.z *= most / flat;
         off.y = std::clamp(off.y, -.30f, .30f);
     }
 
 private:
-    static constexpr float kFlat = 5.2f, kTall = 13; // rad/s: slow along the road, quick up and down
+    static constexpr float kFlat = 4.1f, kTall = 13; // rad/s: slow along the road, quick up and down
     V3 last{};
 };

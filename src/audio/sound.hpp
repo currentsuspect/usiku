@@ -38,7 +38,7 @@ private:
     asnd::DcBlock dc;
     asnd::Sine turbo, turbo2, whine;
     std::array<float, 2> chirp{};
-    float blowAge = 9, blowSize = 0, wasThr = 0, shiftAge = 9, wasShift = 0, wobble = 0;
+    float blowAge = 9, blowSize = 0, wasThr = 0, shiftAge = 9, wasShift = 0, wobble = 0, used = 0;
     // Crackle: unburnt fuel going off in the hot pipe. Several can ring at once, and they come in runs, not evenly.
     struct Bang {
         float age = 9, size = 0, push = 0.003f, snap = 0, pan = 0; // push: how long the push lasts, seconds

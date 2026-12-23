@@ -39,7 +39,9 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing) {
                 advice("keys", {{"WASD", "drive"}, {"Space", "handbrake"}, {"R", "back on the road"}, {"F", "get out"}},
                        ink::Teal, a);
             else
-                advice("keys", {{"M", "map"}, {"C", "camera"}, {"B", "look back"}, {"Esc", "menu"}}, ink::Teal, a);
+                advice("keys",
+                       {{"M", "map"}, {"C", "camera"}, {"J L", "look round"}, {"B", "look back"}, {"Esc", "menu"}},
+                       ink::Teal, a);
         }
     }
     const Race* r = g.race.get();
