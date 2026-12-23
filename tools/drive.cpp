@@ -362,6 +362,62 @@ void town() {
         expect(horns < 40, "they are patient");
     }
 }
+/// Drives into one of each kind of thing out there: the right material is reported, and once, not once a step.
+void blows() {
+    struct Want {
+        ThingKind kind;
+        const char* name;
+        Stuff on;
+    };
+    for (const Want& want :
+         {Want{ThingKind::Rock, "rock", Stuff::Stone}, Want{ThingKind::Pole, "pole", Stuff::Steel},
+          Want{ThingKind::Fence, "fence", Stuff::Wood}, Want{ThingKind::Container, "container", Stuff::Steel},
+          Want{ThingKind::Acacia, "tree", Stuff::Tree}, Want{ThingKind::House, "house", Stuff::Stone}}) {
+        int tried = 0, right = 0, most = 0;
+        for (int tz = 0; tz < W.tilesAcross() && tried < 12; ++tz)
+            for (int tx = 0; tx < W.tilesAcross() && tried < 12; ++tx)
+                for (const Thing& t : W.things(tx, tz)) {
+                    if (t.kind != want.kind || tried >= 12)
+                        continue;
+                    V3 way, from;
+                    bool clear = false;
+                    for (int side = 0; side < 4 && !clear; ++side) { // whichever side has room to come from
+                        const float turn = t.face + float(side) * 1.5708f;
+                        way = {std::sin(turn), 0, std::cos(turn)};
+                        from = t.o - way * ((side % 2 ? t.w : t.d) + 8);
+                        std::vector<Solid> near;
+                        W.solids(from, 2.4f, near);
+                        clear = near.empty() && std::fabs(W.height(from.x, from.z) - t.o.y) < 1;
+                    }
+                    if (!clear)
+                        continue;
+                    Car c;
+                    c.place(W, from, way);
+                    c.vel = way * 12;
+                    for (Wheel& w : c.w)
+                        w.spin = 12 / c.s.radius;
+                    Stuff first{};
+                    Controls lean;
+                    lean.throttle = .6f;
+                    for (int i = 0; i < 1000; ++i) { // and keeps leaning on it with its foot down
+                        c.step(W, lean, dt);
+                        if (c.blow.count == 1)
+                            first = c.blow.on;
+                    }
+                    if (!c.blow.count)
+                        continue;
+                    ++tried;
+                    right += first == want.on;
+                    most = std::max(most, int(c.blow.count));
+                    break;
+                }
+        printf("into a %-12s %d times: right material %d times, never more than %d blows\n", want.name, tried, right,
+               most);
+        expect(tried >= 5, "there are enough of them to drive into");
+        expect(right >= tried - 1, "a crash knows what it was with");
+        expect(most <= 6, "leaning on something is not a drum roll");
+    }
+}
 void wall() {
     { // into a building at 70 km/h: stop, stay outside, and stay in one piece
         const Thing* wall = nullptr;
@@ -403,5 +459,7 @@ int main(int argc, char** argv) {
         town();
     if (all || part == "wall")
         wall();
+    if (all || part == "blows")
+        blows();
     return failures != 0;
 }

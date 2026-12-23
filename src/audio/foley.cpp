@@ -21,22 +21,9 @@ const Recipe& recipe(Sfx s) {
                              {Air, .05f, .06f, 4200, 3000, .5f, .008f, .030f}}});
         set(Sfx::Swing,
             {{{Air, 0, .22f, 380, 1100, 1.1f, .050f, .045f}, {Air, .03f, .08f, 2400, 1500, .7f, .04f, .04f}}});
-        set(Sfx::Punch, {{{Blast, 0, 0.75f, 0, 0, 1, 0, .0042f},
-                          {Tone, 0, 0.55f, 130, 52, 1, .001f, .060f},
-                          {Rumble, 0, 2.24f, 900, 350, .7f, .001f, .028f},
-                          {Air, 0, 1.1f, 2300, 1400, .6f, .001f, .012f},
-                          {Air, .012f, 0.5f, 5200, 3600, .6f, .004f, .030f}}}); // cloth
-        set(Sfx::Kick, {{{Blast, 0, 0.95f, 0, 0, 1, 0, .0060f},
-                         {Tone, 0, 0.75f, 105, 42, 1, .001f, .090f},
-                         {Rumble, 0, 2.56f, 700, 260, .7f, .001f, .045f},
-                         {Air, 0, 0.8f, 1800, 1100, .6f, .001f, .018f}}});
         set(Sfx::Grunt, {{{Tone, 0, .10f, 168, 104, 1, .015f, .075f},
                           {Air, 0, .22f, 620, 470, 5, .015f, .075f},
                           {Air, 0, .12f, 1250, 980, 6, .015f, .060f}}});
-        set(Sfx::Fall, {{{Tone, 0, 0.55f, 88, 40, 1, .002f, .080f},
-                         {Rumble, 0, 2.4f, 480, 200, .7f, .003f, .070f},
-                         {Rumble, .11f, 1.28f, 600, 260, .7f, .003f, .050f},
-                         {Air, .02f, 0.6f, 3400, 2000, .5f, .01f, .08f}}});
         set(Sfx::Pistol, {{{Blast, 0, 2.2f, 0, 0, 1, 0, .0011f},
                            {Blast, .0015f, 1.3f, 0, 0, 1, 0, .0048f},
                            {Air, 0, 6.5f, 3600, 1700, .5f, .0004f, .016f},
@@ -57,9 +44,6 @@ const Recipe& recipe(Sfx s) {
         set(Sfx::Shell, {{{Tone, .32f, .035f, 4700, 4650, 1, .0005f, .035f},
                           {Tone, .43f, .024f, 5100, 5050, 1, .0005f, .030f},
                           {Tone, .49f, .014f, 4900, 4880, 1, .0005f, .025f}}});
-        set(Sfx::Hit, {{{Air, 0, .60f, 2700, 1300, .7f, .0005f, .016f},
-                        {Rumble, 0, .55f, 1000, 420, .7f, .001f, .030f},
-                        {Air, .03f, .12f, 5200, 3800, .5f, .010f, .070f}}});
         set(Sfx::Zip, {{{Air, 0, .55f, 5600, 1700, 1.6f, .004f, .030f}, {Blast, 0, .5f, 0, 0, 1, 0, .0005f}}});
         set(Sfx::Door, {{{Air, 0, 0.8f, 1900, 1700, 4, .001f, .015f},
                          {Rumble, .26f, 3.04f, 420, 190, .8f, .001f, .050f},
@@ -91,14 +75,6 @@ const Recipe& recipe(Sfx s) {
                             {Rumble, .10f, 2.2f, 240, 70, .7f, .10f, .75f},
                             {Rumble, .55f, 1.8f, 170, 60, .7f, .25f, 1.0f},
                             {Rumble, 1.25f, 1.3f, 130, 50, .7f, .35f, 1.3f}}});
-        set(Sfx::Clatter, {{{Air, 0, .55f, 1500, 900, 2.2f, .001f, .030f},
-                            {Air, .045f, .38f, 2100, 1300, 2.6f, .001f, .022f},
-                            {Air, .10f, .26f, 1250, 900, 2.4f, .001f, .026f},
-                            {Rumble, 0, .45f, 420, 200, .7f, .001f, .035f}}});
-        set(Sfx::Bong, {{{Tone, 0, .30f, 196, 188, 1, .001f, .11f},
-                         {Tone, 0, .16f, 431, 418, 1, .001f, .06f},
-                         {Rumble, 0, .55f, 600, 220, .7f, .001f, .045f},
-                         {Air, .07f, .20f, 1500, 900, 2, .001f, .03f}}});
         // a crackle with two notes of somebody's song in it, never quite tuned in
         set(Sfx::Static, {{{Air, 0, .30f, 2600, 2200, 1.4f, .002f, .020f},
                            {Air, .035f, .22f, 3900, 3000, 1.8f, .001f, .012f},
@@ -111,8 +87,8 @@ const Recipe& recipe(Sfx s) {
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
-const float kLoud[] = {4.89f, 5.01f, 4.00f, 3.66f, 3.37f, 6.24f, 1.69f,  2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 9.02f,
-                       7.89f, 0.84f, 2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 1.00f,  7.50f, 3.90f, 2.40f};
+const float kLoud[] = {4.89f, 5.01f, 4.00f, 6.24f, 2.63f, 2.41f,  28.57f, 4.83f, 3.00f, 7.89f,
+                       0.84f, 2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f,  3.75f, 1.00f, 2.40f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {

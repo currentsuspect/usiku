@@ -43,6 +43,13 @@ struct Car {
     float rough = 0;            // how lively the ground is under it, 0 smooth .. 1 open country
     float water = 0, crash = 0; // crash: how hard the last knock was, 0..1, fading
     V3 crashAt;
+    struct Blow { // the last clear knock, for the ear; `count` goes up with each
+        float hard = 0;
+        Stuff on = Stuff::Stone;
+        V3 at;
+        unsigned count = 0;
+    } blow;
+    void struck(float hard, Stuff on, V3 at);
     float scrape = 0;
     V3 scrapeAt;
     void place(const World& world, V3 at, V3 dir);
@@ -50,7 +57,7 @@ struct Car {
     V3 fwd() const { return q.rot({0, 0, -1}); }
     V3 right() const { return q.rot({1, 0, 0}); }
     V3 up() const { return q.rot({0, 1, 0}); }
-    void knock(V3 arm, V3 n, float depth, float bounce);
+    void knock(V3 arm, V3 n, float depth, float bounce, Stuff on);
     float speed() const { return len(vel); }
     float ahead() const { return dot(vel, fwd()); }
     /// Angle between where the car points and where it goes, + when the nose is left of its path.
@@ -61,6 +68,7 @@ struct Car {
     float ratio(int g) const { return (g == 6 ? s.top : s.gears[g + 1]) * s.final; }
 
 private:
+    float ringing = 0; // a new knock must stand out from the last
     std::vector<Solid> near;
     V3 nearAt{1e9f, 0, 0};
     void rails(const World& world, V3& force, V3& torque);

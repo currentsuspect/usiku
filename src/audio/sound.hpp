@@ -7,9 +7,8 @@ struct Car;
 /// What the car is doing, as the sound needs it. Written by the game, read by the audio thread, one number at a time.
 struct Hear {
     std::atomic<float> rpm{900}, load{0}, throttle{0}, boost{0}, cut{0}, speed{0}, slideF{0}, slideR{0}, side{0},
-        rough{0}, shift{0}, inside{0}, volume{1}, wallL{0}, wallR{0}, village{0}, scrape{0}, thump{0}, nearGap{99},
-        running{1}, nearPan{0}, nearRush{0}, nearKind{0}, horn{0}, rain{0}, dark{1}, siren{0}, sirenPan{0},
-        sirenRush{0};
+        rough{0}, shift{0}, inside{0}, volume{1}, wallL{0}, wallR{0}, village{0}, scrape{0}, nearGap{99}, running{1},
+        nearPan{0}, nearRush{0}, nearKind{0}, horn{0}, rain{0}, dark{1}, siren{0}, sirenPan{0}, sirenRush{0};
     std::atomic<unsigned> bangs{0}; // counts the loud exhaust cracks, so the picture can show a flame for each
     void from(const Car& c, float throttleFoot);
 };
@@ -73,7 +72,7 @@ private:
     asnd::Smooth sir, sirPan, sirRush;
     float sirT = 0, sirP = 0, sirP2 = 0;
     asnd::Sine h1v, h2v;
-    float othP = 0, thumpAge = 9, thumpSize = 0, wasThump = 0, song = 0;
+    float othP = 0, song = 0;
     int note = -1;
     float pl[3] = {}, plHz[3] = {}, plP[3] = {}, kick = 9, sizz = 0;
 };

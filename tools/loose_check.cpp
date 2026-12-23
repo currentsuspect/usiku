@@ -113,6 +113,13 @@ int main() {
         need(awake == 0, "nine seconds later everything lies still", float(awake));
         need(sunk < .02f, "on the ground, not in it", sunk);
         need(knocks > 10, "and it could be heard", float(knocks));
+        unsigned made = 0;
+        size_t byCar = 0;
+        for (const auto& n : l.news)
+            made |= 1u << unsigned(Loose::stuff(n.kind)), byCar += n.car;
+        need(__builtin_popcount(made) >= 3, "as wood, plastic, fruit and rubber, not as one noise",
+             float(__builtin_popcount(made)));
+        need(byCar > 3 && byCar < l.news.size(), "some from the bumper, some from landing", float(byCar));
         need(work < 3, "none of it takes long, ms", float(work));
     }
     { // a parked car
@@ -137,6 +144,7 @@ int main() {
         need(moved > .5f && moved < 12, "a parked car is shoved along, metres", moved);
         need(slowed > 4, "and you feel it, m/s lost", slowed);
         need(loud, "and its alarm goes off", 0);
+        need(me.blow.count > 0 && me.blow.on == Stuff::Panel, "with the sound of two cars", float(me.blow.count));
     }
     { // on foot
         Loose l;

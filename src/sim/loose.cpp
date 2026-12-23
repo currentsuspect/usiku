@@ -146,7 +146,7 @@ void Loose::hit(Item& t, V3 from, V3 vel, float carMass, float share) {
            V3{random() - .5f, random() - .5f, random() - .5f} * std::min(9.f, speed);
     t.awake = true;
     t.still = 0;
-    news.push_back({t.pos, t.kind, std::min(1.f, speed / 16)});
+    news.push_back({t.pos, t.kind, std::min(1.f, speed / 16), true});
 }
 /// A basket spills and a crate comes apart, if they are hit hard enough.
 void Loose::burst(size_t i) {
@@ -248,8 +248,27 @@ void Loose::shove(const World&, Mover& m, Car& c) {
     m.yawV += std::clamp((flank ? -z * (x < 0 ? 1.f : -1.f) : x) * j / m.mass * .35f, -3.f, 3.f);
     c.crash = std::max(c.crash, hard);
     c.crashAt = c.pos - n * .95f;
+    if (hard > .04f)
+        c.struck(hard, Stuff::Panel, c.crashAt);
     if (hard > .25f)
         m.calm = 7; // and its alarm goes off
+}
+Stuff Loose::stuff(Kind k) {
+    switch (k) {
+    case Kind::Crate:
+        return Stuff::Crate;
+    case Kind::Plank:
+        return Stuff::Wood;
+    case Kind::Tyre:
+    case Kind::Cone:
+        return Stuff::Rubber;
+    case Kind::Basket:
+    case Kind::Box:
+    case Kind::Fruit:
+        return Stuff::Soft;
+    default:
+        return Stuff::Plastic;
+    }
 }
 void Loose::step(const World& world, std::vector<Car*>& cars, const V3* walker, V3 walking, float dt) {
     const V3 mid = walker ? *walker : cars[0]->pos;
