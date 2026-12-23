@@ -1,24 +1,43 @@
 #include "audio/foley.hpp"
 using namespace asnd;
 namespace {
-enum Type { Silent, Tone, Air, Rumble, Blast }; // a falling note, a band of noise, dull noise, a pressure wave
+float mixed(float a, float b, float k) {
+    return a + (b - a) * std::min(1.f, std::max(0.f, k));
+}
+// a falling note, a band of noise, dull noise, a pressure wave, and grit: many small stones, each its own click
+enum Type { Silent, Tone, Air, Rumble, Blast, Grit };
 struct Layer {
     Type type = Silent;
     float wait = 0, amp = 0, hz = 0, to = 0, q = 1, rise = 0, fall = 0; // times in seconds; blast: fall is its push
+    float grain = 0;                                                    // grit: how many stones a second
 };
-using Recipe = std::array<Layer, 6>;
+using Recipe = std::array<Layer, 8>;
 const Recipe& recipe(Sfx s) {
     static const std::array<Recipe, size_t(Sfx::Count)> all = [] {
         std::array<Recipe, size_t(Sfx::Count)> r{};
         auto set = [&](Sfx k, Recipe v) { r[size_t(k)] = v; };
-        // heel, then the ball of the foot
-        set(Sfx::StepHard, {{{Tone, 0, .10f, 150, 90, 1, .001f, .018f},
-                             {Air, 0, .16f, 1900, 1200, .9f, .001f, .012f},
-                             {Air, .055f, .10f, 3100, 2300, .8f, .004f, .020f},
-                             {Rumble, 0, .20f, 380, 260, .7f, .001f, .022f}}});
-        set(Sfx::StepSoft, {{{Rumble, 0, .30f, 420, 240, .7f, .004f, .035f},
-                             {Air, .01f, .09f, 2600, 1500, .5f, .010f, .040f},
-                             {Air, .05f, .06f, 4200, 3000, .5f, .008f, .030f}}});
+        // A step is weight first: a dull knock you feel more than hear. Then the heel's edge, then the sole rolling
+        // down over whatever lies there, which is not a hiss but a great many small stones, and the toe leaving.
+        set(Sfx::StepHard, {{{Rumble, 0, 1.50f, 290, 130, .7f, .0015f, .020f},
+                             {Air, 0, .70f, 560, 380, 1.1f, .0010f, .014f},
+                             {Air, .001f, .035f, 2100, 1500, .8f, .0008f, .005f},
+                             {Grit, .012f, .50f, 2300, 1700, .8f, .020f, .030f, 900},
+                             {Rumble, .095f, .55f, 240, 130, .7f, .006f, .020f},
+                             {Grit, .100f, .42f, 3000, 2300, .8f, .012f, .028f, 700}}});
+        set(Sfx::StepSoft, {{{Rumble, 0, 1.70f, 170, 80, .7f, .004f, .030f},
+                             {Rumble, .004f, .30f, 520, 300, .7f, .006f, .022f},
+                             {Grit, .006f, .95f, 1300, 900, .7f, .016f, .040f, 1500},
+                             {Rumble, .100f, .60f, 230, 120, .7f, .010f, .028f},
+                             {Grit, .105f, .60f, 1700, 1200, .7f, .018f, .034f, 1100}}});
+        set(Sfx::StepGrass, {{{Rumble, 0, 1.40f, 140, 75, .7f, .006f, .032f},
+                              {Air, .002f, .060f, 1900, 1400, .5f, .030f, .040f},
+                              {Grit, .010f, .42f, 3600, 2600, .6f, .030f, .040f, 2600},
+                              {Air, .110f, .038f, 2600, 3400, .5f, .035f, .035f},
+                              {Rumble, .105f, .45f, 190, 110, .7f, .010f, .025f}}});
+        set(Sfx::StepSand, {{{Rumble, 0, 1.20f, 130, 70, .7f, .008f, .035f},
+                             {Grit, .004f, 1.0f, 1900, 1300, .6f, .022f, .050f, 4200},
+                             {Air, .010f, .045f, 900, 650, .5f, .030f, .045f},
+                             {Grit, .110f, .70f, 2300, 1700, .6f, .024f, .045f, 3200}}});
         set(Sfx::Swing,
             {{{Air, 0, .22f, 380, 1100, 1.1f, .050f, .045f}, {Air, .03f, .08f, 2400, 1500, .7f, .04f, .04f}}});
         set(Sfx::Grunt, {{{Tone, 0, .10f, 168, 104, 1, .015f, .075f},
@@ -45,10 +64,27 @@ const Recipe& recipe(Sfx s) {
                           {Tone, .43f, .024f, 5100, 5050, 1, .0005f, .030f},
                           {Tone, .49f, .014f, 4900, 4880, 1, .0005f, .025f}}});
         set(Sfx::Zip, {{{Air, 0, .55f, 5600, 1700, 1.6f, .004f, .030f}, {Blast, 0, .5f, 0, 0, 1, 0, .0005f}}});
-        set(Sfx::Door, {{{Air, 0, 0.8f, 1900, 1700, 4, .001f, .015f},
-                         {Rumble, .26f, 3.04f, 420, 190, .8f, .001f, .050f},
-                         {Tone, .26f, 0.55f, 96, 62, 1, .001f, .070f},
-                         {Air, .262f, 0.8f, 1500, 1200, 2, .001f, .025f}}});
+        // Handle, then the lock lets go, then the hinge takes the weight
+        set(Sfx::Latch, {{{Air, 0, .5f, 1300, 1150, 3, .001f, .009f},
+                          {Air, .060f, 1.0f, 2100, 1800, 2.5f, .0006f, .008f},
+                          {Rumble, .061f, 0.9f, 520, 260, .7f, .001f, .018f},
+                          {Tone, .061f, .07f, 415, 410, 1, .0008f, .022f},
+                          {Air, .075f, .5f, 3000, 2700, 2, .0006f, .006f},
+                          {Air, .13f, .025f, 520, 700, 5, .08f, .08f}}});
+        // A sheet of steel with air behind it meets rubber, then the lock drops in, and the panel rings for a moment
+        set(Sfx::Door, {{{Rumble, 0, 5.2f, 175, 70, .7f, .0025f, .052f},
+                         {Tone, 0, .34f, 88, 58, 1, .002f, .055f},
+                         {Rumble, .001f, 3.6f, 760, 380, .7f, .0015f, .020f},
+                         {Tone, .002f, .16f, 236, 232, 1, .001f, .050f},
+                         {Tone, .002f, .11f, 391, 386, 1, .001f, .036f},
+                         {Air, .011f, 1.5f, 1700, 1400, 2, .0006f, .009f},
+                         {Air, .019f, .8f, 2800, 2400, 2.5f, .0006f, .006f},
+                         {Grit, .030f, .8f, 1500, 1100, .8f, .004f, .040f, 260}}});
+        set(Sfx::Seat, {{{Rumble, 0, 1.6f, 190, 95, .7f, .020f, .050f},
+                         {Air, 0, .055f, 950, 600, .6f, .040f, .060f},
+                         {Grit, .020f, .30f, 1500, 1000, .7f, .040f, .070f, 700},
+                         {Tone, .055f, .020f, 330, 285, 1, .012f, .030f},
+                         {Air, .16f, .030f, 1300, 800, .6f, .050f, .050f}}});
         set(Sfx::Pickup, {{{Tone, 0, .10f, 587, 587, 1, .004f, .070f},
                            {Tone, .06f, .12f, 880, 880, 1, .004f, .130f},
                            {Rumble, 0, .22f, 700, 400, .7f, .002f, .025f}}});
@@ -89,8 +125,8 @@ const Recipe& recipe(Sfx s) {
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
-const float kLoud[] = {4.89f, 5.01f, 4.00f, 6.24f, 2.63f,  2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f,
-                       2.58f, 2.69f, 1.40f, 1.57f, 25.02f, 3.60f, 3.75f,  3.0f,  1.00f, 2.40f};
+const float kLoud[] = {1.9f,  1.6f,  4.00f,  6.24f, 2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f, 2.58f, 2.69f,
+                       1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 3.0f,  1.00f,  2.40f, 1.6f,  1.0f,  1.1f,  1.5f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {
@@ -106,6 +142,11 @@ void Foley::play(Sfx what, float size, float pan, float gap) {
 }
 void Foley::start(const Order& o) {
     const float near = 1 / (1 + o.gap * .09f), detune = 1 + .07f * dice(), louder = 1 + .15f * dice();
+    const bool step =
+        o.what == Sfx::StepHard || o.what == Sfx::StepSoft || o.what == Sfx::StepGrass || o.what == Sfx::StepSand;
+    // Walking, the foot rolls from heel to toe; running it comes down almost whole. No two steps weigh the same, and
+    // nobody's left foot is their right.
+    const float roll = step ? mixed(1.12f, .28f, (o.size - .35f) * 1.9f) : 1, foot = step && (left = !left) ? .93f : 1;
     for (const Layer& l : recipe(o.what)) {
         if (l.type == Silent)
             continue;
@@ -116,9 +157,11 @@ void Foley::start(const Order& o) {
         // sound walks: a shot across the valley is seen first
         v.wait = l.wait * (1 + .06f * dice()) + o.gap / 343;
         const bool note = l.type == Tone && l.hz == l.to; // tuned things stay in tune
-        v.amp = l.amp * kLoud[size_t(o.what)] * o.size * near * louder;
-        v.hz = l.hz * (note ? 1 : detune);
-        v.to = l.to * (note ? 1 : detune);
+        v.wait += l.wait * (roll - 1);
+        v.grain = l.grain * (1 + .3f * dice()) / R;
+        v.amp = (step ? 1 + .30f * dice() : 1) * l.amp * kLoud[size_t(o.what)] * o.size * near * louder;
+        v.hz = l.hz * (note ? 1 : detune * foot);
+        v.to = l.to * (note ? 1 : detune * foot);
         v.rise = std::max(.0003f, l.rise);
         v.fall = l.fall * (1 + .12f * dice());
         v.pan = std::clamp(o.pan, -1.f, 1.f) * std::min(1.f, o.gap / 3);
@@ -159,8 +202,12 @@ void Foley::render(float* out2, int frames, float volume) {
                 x = (1 - q) * std::exp(-q) * std::min(1.f, a * 9000);
             } else {
                 if ((int(a * R) & 15) == 0)
-                    v.band.set(std::max(30.f, hz), v.type == Air ? 1 / v.band.k : .7f, R);
-                x = (v.type == Air ? v.band.bp(n()) : v.band.lp(n())) * up * down;
+                    v.band.set(std::max(30.f, hz), v.type == Rumble ? .7f : 1 / v.band.k, R);
+                if (v.type == Grit) { // most of the time nothing, now and then a stone, big or small
+                    const float a1 = .5f + .5f * n(), size = n();
+                    x = v.band.bp(a1 < v.grain ? size * size * size * 2.6f : 0) * up * down;
+                } else
+                    x = (v.type == Air ? v.band.bp(n()) : v.band.lp(n())) * up * down;
             }
             x *= v.amp;
             const float dry = x * (1 - .6f * v.far);

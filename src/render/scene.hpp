@@ -1,4 +1,5 @@
 #pragma once
+#include "game/garage.hpp"
 #include "render/canvas.hpp"
 #include "render/crowd.hpp"
 #include "render/effects.hpp"
@@ -25,8 +26,15 @@ struct Moment {
     const Weather* sky = nullptr;
     std::vector<Pose> cars;          // the player first
     std::vector<float> hues, brakes; // a hue of kPolice is their paint, not a colour
-    size_t police = 0;               // the last this many cars are theirs
-    bool alight = false;             // with the blue lights going
+    struct Look {                    // which car it is, and what it has been through
+        Model model = Model::Kifaru;
+        const Wear* wear = nullptr;
+    };
+    std::vector<Look> looks; // of `cars`; whoever has none is a Kifaru without a scratch
+    Look look(size_t n) const { return n < looks.size() ? looks[n] : Look{}; }
+    float leaf = 0, leafSide = 1; // the door of the first car, how far open and on which side
+    size_t police = 0;            // the last this many cars are theirs
+    bool alight = false;          // with the blue lights going
     const Traffic* traffic = nullptr;
     const Loose* loose = nullptr;
     std::vector<Beacon> beacons;
@@ -77,8 +85,8 @@ public:
 
 private:
     const World& w;
-    Prog sky, land, depth, car, carDepth, fx;
-    Mesh body, wheels[2], ride[5][4], alive;
+    Prog sky, land, depth, car, plain, carDepth, fx;
+    Mesh body[kModels], wheels[kModels][2], ride[5][4], alive;
     GLuint lampTex = 0;
     V3 lampsAt;
     std::vector<V3> lampSheet;
@@ -91,6 +99,7 @@ private:
     V3 lastEye;
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
+    void drawCar(const Moment& now, size_t n);
     void drawTraffic(const std::vector<Mover>& some, const Moment& now);
     void lightBars(const Moment& now);
     void lightsInTheAir(const Moment& now);

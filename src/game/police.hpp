@@ -1,4 +1,5 @@
 #pragma once
+#include "game/garage.hpp"
 #include "sim/autopilot.hpp"
 
 #include <functional>
@@ -7,6 +8,7 @@
 /// chase ends when nobody has seen you for long enough. Their cars are as real as yours.
 class Police {
 public:
+    Model against = Model::Kifaru; // what they are after
     enum class State : uint8_t { Quiet, Chase, Search };
     struct Cop {
         Car car;

@@ -28,9 +28,8 @@ int main() {
         int got[2] = {};
         for (int best : {0, 1}) {
             Career c;
-            c.parts.fill(best ? kTop : 0);
             Car car;
-            car.s = c.spec();
+            car.s = built(Model::Kifaru, every(best ? kTop : 0));
             const int from = std::max(6, d.from - (d.kind == Dare::Fast ? 300 : 40));
             std::vector<Spot> s;
             for (int i = from; i < std::min(int(r.p.size()) - 1, d.to + 160); ++i)

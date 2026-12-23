@@ -3,7 +3,7 @@ namespace {
 const char* kNames[] = {"Wanjiku", "Baraka", "Otieno", "Zawadi", "Juma",
                         "Achieng", "Kamau",  "Neema",  "Farouk", "Atieno"};
 } // namespace
-Race::Race(const World& world, const Event& e, Car& player) : event(e), route(raceRoute(world, e)) {
+Race::Race(const World& world, const Event& e, Car& player, Model model) : event(e), route(raceRoute(world, e)) {
     if (!valid())
         return;
     unsigned seed = 7;
@@ -21,9 +21,8 @@ Race::Race(const World& world, const Event& e, Car& player) : event(e), route(ra
         const float spread = e.rivals > 1 ? float(k) / float(e.rivals - 1) : 0; // the front of the grid is quicker
         r->name = kNames[(seed + unsigned(k) * 3) % std::size(kNames)];
         r->hue = .9f + 1.15f * float(k) + float(seed % 7) * .13f;
-        Career their;
-        their.parts.fill(std::clamp(e.level * 5 / 8, 0, 5));
-        r->car.s = their.spec();
+        r->model = model;
+        r->car.s = built(model, every(std::clamp(e.level * 5 / 8, 0, 5)));
         r->driver.push = e.push * (1 - .07f * spread);
         stand(r->car, k, lane);
         r->driver.lane = lane * .45f;
@@ -38,7 +37,7 @@ Race::Race(const World& world, const Event& e, Car& player) : event(e), route(ra
             all[k].at += int(route.p.size());
     }
     if (e.kind == Kind::Clock)
-        target = std::ceil(pace(route, e.push, 1));
+        target = std::ceil(pace(route, e.push, 1) * (model == Model::Nyuki ? 1.22f : 1.f));
     if (e.kind == Kind::Drift)
         target = std::round(route.length() * .7f / 50) * 50;
 }

@@ -3,7 +3,7 @@
 /// The pages shown while not driving. Arrow keys move, Enter chooses, Esc goes back.
 class Menu {
 public:
-    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Tapes, Dares };
+    enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Tapes, Dares, Yard };
     enum class Ask : uint8_t { Nothing, Drive, Race, Again, Leave, Home, Quit, Changed };
     enum class Key : uint8_t { Up, Down, Left, Right, Enter, Back };
     Page page = Page::Main;
@@ -13,7 +13,7 @@ public:
     void draw(Hud& h, const Game& g, float dt);
 
 private:
-    Page before = Page::Main;
+    Page before = Page::Main; // where Esc leads
     int pick = 0;
     float age = 0, slide = 0, said = 9, come = 0; // come: how far the right-hand side has come in
     static constexpr float kLeft = 76;            // where every page begins, in design units
@@ -30,6 +30,8 @@ private:
     void tapes(Hud& h, const Game& g);
     void dares(Hud& h, const Game& g);
     void garage(Hud& h, const Game& g);
+    void yard(Hud& h, const Game& g); // menu_yard.cpp
+    Ask inYard(Key k, Game& g);
     void settings(Hud& h, const Game& g);
     void tell(std::string what) {
         say = std::move(what);

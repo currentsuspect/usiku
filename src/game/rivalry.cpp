@@ -141,9 +141,8 @@ bool Rivalry::appear(const World& world, const Car& player, const Career& me) {
     them->hue = near->hue;
     const auto had = me.rivals.find(near->id);
     const int wins = had == me.rivals.end() ? 0 : had->second;
-    Career garage;
-    garage.parts.fill(std::min(kTop, near->parts + std::min(wins, kEnough) / 2));
-    them->car.s = garage.spec();
+    them->model = me.mine().model; // nobody is proud of beating a car half as strong
+    them->car.s = built(them->model, every(std::min(kTop, near->parts + std::min(wins, kEnough) / 2)));
     them->driver.push = near->push;
     const float side = dot(p.dir, player.pos - p.p) > 0 ? 1.f : -1.f; // coming your way
     them->car.place(world, p.p - p.right * (side * half * .5f), p.dir * side);
@@ -256,8 +255,11 @@ void Rivalry::finish(Career& me, bool won) {
         news = News::Won;
         if (wins == kEnough) { // they have nothing left to prove, and one thing left to give
             news = News::Beaten;
-            int& part = me.parts[size_t(who->gift)];
-            if (part < kTop)
+            int& part = me.mine().parts[size_t(who->gift)];
+            if (who == &drivers()[0] && !me.owns(Model::Kifaru)) { // yours once, and she has kept it well
+                me.cars.push_back({.model = Model::Kifaru});
+                me.cars.back().write({Line::What::Given, 1, 0, "Won back from Wanjiku, three races to none."});
+            } else if (part < kTop)
                 ++part;
             else
                 me.money += 4 * who->stake;

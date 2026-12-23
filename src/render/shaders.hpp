@@ -111,28 +111,57 @@ void main() {
 inline const char* kCarV = R"(#version 330 core
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU;
 invariant gl_Position; uniform mat4 uVP, uM; out vec3 p, n, q, on; out vec4 c; out vec2 uv;
-void main() { q = aP; uv = aU; on = aN; p = (uM * vec4(aP, 1.0)).xyz; n = mat3(uM) * aN; c = aC; gl_Position = uVP * vec4(p, 1.0); })";
+uniform vec3 uLeaf; /* side, turn, half width: a door drawn on its own */ uniform vec4 uDoor; uniform float uHurt, uWorn; uniform vec4 uDent[10]; // where the metal went in, and how far
+void main() { q = aP; uv = aU; on = aN; c = aC; float hurt = 0.0; vec3 at = aP, turned = aN;
+    if (uHurt > 0.0) { for (int i = 0; i < 10; ++i) { vec3 d = aP - uDent[i].xyz, way = -normalize(vec3(uDent[i].x * 0.9, 0.12, uDent[i].z)); d.y *= 0.6;
+            float e = uDent[i].w * exp(-dot(d, d) * 5.0), into = dot(way, aN) * e; hurt += e; at += way * e * 0.34; turned += d * (into * 4.2); }
+        vec3 fold = sin(aP.yzx * vec3(23.0, 17.0, 19.0) + aP.zxy * vec3(11.0, 13.0, 9.0)); at += fold * hurt * 0.032; turned = normalize(turned + fold.zxy * hurt * 0.75); }
+    if (aC.a < 0.3) c.rg = vec2(hurt, min(0.56, hurt * 0.66 + uWorn * 0.37)); /* paint and glass have their colour from the shader, so there is room */ else if (aC.a > 0.85 && aC.a < 0.95 && hurt > 0.5) c.rgb *= 0.03; // a lamp that is out
+    if (uLeaf.y > 0.0) { float s = sin(uLeaf.y), k = cos(uLeaf.y); vec2 d = vec2(at.x * uLeaf.x - uLeaf.z, at.z - uDoor.y), m = vec2(turned.x * uLeaf.x, turned.z);
+        at.x = (uLeaf.z + d.x * k + d.y * s) * uLeaf.x; at.z = uDoor.y + d.y * k - d.x * s; turned.x = (m.x * k + m.y * s) * uLeaf.x; turned.z = m.y * k - m.x * s; }
+    p = (uM * vec4(at, 1.0)).xyz; n = mat3(uM) * turned; gl_Position = uVP * vec4(p, 1.0); })";
 // Only how far away the body is, wheel arches cut out
 inline const char* kCarDepthF = R"(#version 330 core
-in vec3 q; in vec4 c; uniform vec4 uAxle;
-void main() { if (c.a < 0.1 && abs(q.x) > 0.58 && length(vec2(min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), q.y - uAxle.z)) < 0.385) discard; })";
+in vec3 q; in vec4 c; uniform vec4 uAxle; uniform vec4 uDoor; // the door's side (twice that when it is the door being drawn), and from where to where along the car and how high
+bool elsewhere() { if (uDoor.x == 0.0) return false; bool door = q.x * sign(uDoor.x) > 0.42 && q.z > uDoor.y && q.z < uDoor.z && q.y > -0.24 && q.y < uDoor.w; return door != (abs(uDoor.x) > 1.5); }
+void main() { if (elsewhere()) discard; if (c.a < 0.1 && abs(q.x) > uAxle.w + 0.195 && length(vec2(min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), q.y - uAxle.z)) < uAxle.w) discard; })";
 // aC.a: 0 painted body, 0.25 glass, 0.4 plain, 0.5 plain and glossy (or a wheel at speed, when uFast is 1), 0.75 matt,
 // 0.9 lit from inside, 1 metal
 inline const char* kCarF =
-    R"(in vec3 p, n, q, on; in vec4 c; in vec2 uv; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast, uHue; uniform vec3 uRim; uniform sampler2D uArt; uniform sampler2DArray uWalls;
+    R"(in vec3 p, n, q, on; in vec4 c; in vec2 uv; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast, uHue; uniform vec3 uRim; uniform vec4 uSwap; /* a door from another car: its colour; -1 left, 1 right, 0 both, 9 neither */ uniform sampler2D uArt; uniform sampler2DArray uWalls;
+uniform vec4 uDoor; // the door's side (twice that when it is the door being drawn), and from where to where along the car and how high
+bool elsewhere() { if (uDoor.x == 0.0) return false; bool door = q.x * sign(uDoor.x) > 0.42 && q.z > uDoor.y && q.z < uDoor.z && q.y > -0.24 && q.y < uDoor.w; return door != (abs(uDoor.x) > 1.5); }
 vec3 repaint(vec3 a) { float s = sin(uHue), k = cos(uHue); vec3 w = vec3(0.57735); return max(a * k + cross(w, a) * s + w * dot(w, a) * (1.0 - k), 0.0); }
+// Sun, stones and walls: the colour goes first, then the paint, then the metal under it
+vec3 broken(vec3 a) { return mix(a, vec3(0.34, 0.38, 0.40), step(0.36, c.r) * step(abs(sin(q.x * 9.0 + q.y * 14.0 + 3.0 * sin(q.z * 7.0 + q.y * 5.0))), 0.09)); }
 float line(float d, float w) { float f = fwidth(d) + 0.0015; return smoothstep(w + f, w - f * 0.3, abs(d)); }
-void main() { gPen = uPen > 1.0 ? n * 0.42 + vec3(0.0, q.y * 0.02, 0.0) : q; vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
+void main() { if (elsewhere()) discard; gPen = uPen > 1.0 ? n * 0.42 + vec3(0.0, q.y * 0.02, 0.0) : q; vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
     if (k > 0.85 && k < 0.95) { o = vec4(film(air(a * (a.r > a.g * 4.0 ? 0.4 + 1.6 * uLit : 1.0), p)), 1.0); return; }
     if (uHue < -50.0 && k > 0.35) a = vec3(dot(a, vec3(0.14, 0.12, 0.10))); // police: plain steel, no gold
     if (uRim.x + uRim.y + uRim.z > 0.0 && k > 0.35 && max(a.r, max(a.g, a.b)) > 0.05) glow = uRim * (0.35 + 0.65 * smoothstep(0.10, 0.30, length(q.yz)));
     if (k < 0.1) { // the painted body
-        float dz = min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), arch = length(vec2(dz, q.y - uAxle.z)); if (abs(q.x) > 0.58 && arch < 0.385) discard; if (!gl_FrontFacing) { o = vec4(film(air(vec3(0.004), p)), 1.0); return; }
+        float dz = min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), arch = length(vec2(dz, q.y - uAxle.z)); if (abs(q.x) > uAxle.w + 0.195 && arch < uAxle.w) discard; if (!gl_FrontFacing) { // dark, or through an open door: board and cloth, an arm rest, a pocket along the bottom
+            if (uDoor.x == 0.0) a = vec3(0.004); else a = (y > 0.93 ? vec3(0.030, 0.036, 0.048) : abs(y - 0.70) < 0.028 || y < 0.42 ? vec3(0.032, 0.026, 0.026) : vec3(0.150, 0.082, 0.050)) * mix(0.10, 0.62, uDay) * (0.7 + 0.3 * N.y * N.y); o = vec4(film(air(a, p)), 1.0); return; }
+        float worn = texture(uNoise, vec2(q.z + q.x * 0.7, q.y * 1.4 - q.x * 0.5) * 0.43).r + c.g; // read first, while there is room: this chip has little
+        bool flank = abs(O.x) > 0.45, swapped = flank && q.x * uSwap.w >= 0.0 && uSwap.w < 5.0;
+#ifdef PLAIN
+        gloss = 0.9; if (uv.y > 0.5) { // above the belt: glass, cut out of a cream roof
+            float v = uv.x, x = uv.y - 1.0; bool screen = q.z < -0.22 || q.z > 1.20, facing = screen && O.y > 0.25, solid = v < 0.10 || v > 0.93 || O.y > 0.72 || (x > 0.84 && ((q.z > -0.52 && q.z < -0.40) || (q.z > 0.42 && q.z < 0.52) || q.z > 1.12)) || (q.z < -0.22 && q.z > -0.32);
+            if (facing) solid = x > 0.93 || q.z < -0.81 || q.z > 1.55 || (q.z < -0.22 && q.z > -0.27);
+            if (solid) a = worn > 0.95 ? vec3(0.20, 0.10, 0.06) : vec3(0.60, 0.54, 0.42); else { a = broken(vec3(0.014, 0.018, 0.028)); gloss = 1.0; } }
+        else { a = repaint(vec3(0.72, 0.40, 0.035)); if (swapped && q.z > -0.56 && q.z < 0.46) a = uSwap.rgb;
+            if (O.y > 0.6 && y > 0.6 && q.z < -0.7) a = mix(a, vec3(0.022, 0.020, 0.020), smoothstep(0.052, 0.046, abs(fract((q.z + 9.0) / 0.30) * 0.30 - 0.055)));
+            if (worn > 0.95) a = worn < 1.02 ? vec3(0.24, 0.23, 0.22) : vec3(0.17, 0.062, 0.024); if (y < 0.42) { a = vec3(0.020, 0.018, 0.018); gloss = 0.15; }
+            if (flank && y > 0.24) a *= 1.0 - 0.8 * min(line(q.z + 0.56, 0.004) + line(q.z - 0.46, 0.004), 1.0);
+            if (abs(O.y) > 0.6 && y > 0.6) a *= 1.0 - 0.7 * min(line(abs(q.x) - 0.60, 0.004) * step(q.z, -0.9), 1.0); } }
+#else
         float u = (q.z + 2.2) / 4.4; vec3 sideC = texture(uArt, vec2(q.x < 0.0 ? u : 1.0 - u, (q.x < 0.0 ? 0.0 : 0.25) + (1.0 - y / 1.1) * 0.25)).rgb, topC = texture(uArt, vec2(u, 0.5 + (q.x + 0.9625) / 1.925 * 0.4375)).rgb;
-        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); gloss = 0.9; bool flank = abs(O.x) > 0.45;
+        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); gloss = 0.9;
         if (uHue > -50.0) a = repaint(a); else { // police: midnight blue, pale doors, and a woven band down the side
             bool door = flank && q.z > -0.66 && q.z < 0.62; a = door || (abs(O.y) > 0.6 && y > 1.0) ? vec3(0.62, 0.61, 0.57) : vec3(0.010, 0.022, 0.075);
             if (flank && y > 0.42 && y < 0.56) { float h = (y - 0.42) / 0.14, tooth = abs(fract(q.z * 5.0) * 2.0 - 1.0); a = tooth > h ? vec3(0.85, 0.42, 0.02) : vec3(0.010, 0.012, 0.03); } }
+        if (swapped && y > 0.235 && y < 0.86 && q.z > -0.60 - (y - 0.5) * 0.12 && q.z < 0.66) a = uSwap.rgb;
+        if (worn > 0.95) a = worn < 1.02 ? vec3(0.24, 0.23, 0.22) : vec3(0.17, 0.062, 0.024);
         a *= 1.0 - 0.85 * smoothstep(0.405, 0.385, arch) * step(0.55, abs(q.x)); // arch lip
         if (flank && y < 0.86) { float cut = line(q.z + 0.60 + (y - 0.5) * 0.12, 0.004) + line(q.z - 0.66, 0.004) + line(y - 0.235, 0.004) * step(-0.62, q.z) * step(q.z, 0.66); a *= 1.0 - 0.8 * min(cut, 1.0);
             vec2 h = abs(vec2(q.z - 0.50, y - 0.735)) - vec2(0.065, 0.010); float hd = length(max(h, 0.0)); a = mix(a, vec3(0.012), smoothstep(0.012, 0.006, hd));
@@ -144,9 +173,10 @@ void main() { gPen = uPen > 1.0 ? n * 0.42 + vec3(0.0, q.y * 0.02, 0.0) : q; vec
         if (q.z < -1.93) { if (y > 0.26 && y < 0.43 && abs(q.x) < 0.56 - (0.43 - y) * 0.5) { vec2 g = fract(vec2(q.x * 15.0 + step(0.5, fract(y * 15.0)) * 0.5, y * 30.0)) - 0.5; a = vec3(0.004) + 0.045 * smoothstep(0.30, 0.42, length(g)); gloss = 0.05; } if (y > 0.455 && y < 0.485 && abs(q.x) < 0.33) { a = vec3(0.006); gloss = 0.1; } }
         if (q.z > 1.98 && y > 0.655 && y < 0.79 && abs(q.x) < 0.80 && O.z > 0.3) { a = vec3(0.008); gloss = 0.7; float x = abs(q.x); if (y > 0.685 && y < 0.755) { float bar = step(0.5, fract(x * 13.0 - (y - 0.72) * 5.0)); glow = vec3(1.0, 0.012, 0.006) * (0.45 + 2.2 * uBrake) * (x > 0.30 ? 0.35 + 0.9 * bar : 0.0) + vec3(1.0, 0.03, 0.01) * 0.9 * smoothstep(0.006, 0.002, abs(y - 0.690)); } }
         if (q.z > 2.0 && y < 0.46) { a = vec3(0.014); gloss = 0.1; } }
+#endif
     else if (k > 0.45 && k < 0.55 && uFast > 0.5) { float r = length(q.yz), t = atan(q.z, q.y); a *= 0.55 + 0.35 * sin(r * 95.0) * 0.3 + 0.25 * texture(uNoise, vec2(r * 2.3, t * 0.03)).r; gloss = 0.35; if (!gl_FrontFacing) a *= 0.3; }
     else { if (k < 0.3) { gloss = 1.0; // glass: seats and a wheel as shadows inside, a painted band on the screen
-            float seat = smoothstep(0.04, 0.0, abs(abs(q.x) - 0.34) - 0.15) * smoothstep(1.09, 1.05, y) * step(0.1, q.z) * step(q.z, 0.75); a = vec3(0.014, 0.016, 0.024) + vec3(0.030, 0.020, 0.024) * seat; if (y > 1.165 && q.z < 0.0) { a = vec3(0.03, 0.24, 0.25); gloss = 0.5; } }
+            float seat = smoothstep(0.04, 0.0, abs(abs(q.x) - 0.34) - 0.15) * smoothstep(1.09, 1.05, y) * step(0.1, q.z) * step(q.z, 0.75); a = vec3(0.014, 0.016, 0.024) + vec3(0.030, 0.020, 0.024) * seat; a = broken(a); if (y > 1.165 && q.z < 0.0) { a = vec3(0.03, 0.24, 0.25); gloss = 0.5; } }
         else if (k > 0.62 && k < 0.72) { a *= texture(uWalls, vec3(uv, floor(k * 255.0 + 0.5) - 160.0)).rgb; glow = a * 0.12; gloss = 0.5; }
         else if (k > 0.95) gloss = 0.75; else if (k > 0.45 && k < 0.6) gloss = 0.55; }
     float under = smoothstep(-0.55, 0.05, q.y); vec3 l = light(a, N, p, 0.0, mix(0.35, 1.0, under)); float f = pow(1.0 - max(dot(N, v), 0.0), 5.0); vec3 r = reflect(-v, N);

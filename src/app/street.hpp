@@ -19,7 +19,7 @@ private:
     void knocks(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 right, float dt);
     static constexpr float kHeavy = 8000;           // newtons on one wheel
     std::unordered_map<const Car*, unsigned> blows; // how many of each car's knocks have been heard
-    float bottomed = 0, passed = 0;
+    float cough = 0, bottomed = 0, passed = 0;
     V3 wasAt;
     Alarm alarm;
     struct Flash {

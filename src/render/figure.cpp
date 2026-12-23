@@ -620,6 +620,12 @@ void Figures::draw(Shape& out, const Folk& folk, V3 eye, float time, float dt, f
         if (far > 260)
             continue;
         Stance s = stanceOf(b, time + float(i) * 1.7f, i == 0 || b.mind.awake ? tense : 0, door ? 1 - swing : 0);
+        if (b.gripping > 0) { // the hand that is nearer, as far as an arm goes
+            const V3 d = b.grip - at,
+                     hold{dot(d, V3{std::cos(b.face), 0, -std::sin(b.face)}), d.y, -dot(d, b.forward())};
+            V3& h = s.hand[hold.x > 0];
+            h = mix(h, hold, b.gripping);
+        }
         if (w.known && len(w.pos - b.pos) < 2) {
             // A blow grows out of whatever pose it began in, then keeps its snap; everything else eases over
             if (w.act != b.act || b.t < w.t)

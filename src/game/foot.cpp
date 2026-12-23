@@ -8,8 +8,34 @@ float ease(float from, float to, float k) {
 }
 } // namespace
 V3 Foot::beside(const Car& car, float s) const {
-    const V3 p = car.pos + car.right() * (s * 1.38f) + car.fwd() * .1f;
+    // Behind the edge of the door, so it can swing past you
+    const V3 p = car.pos + car.right() * (s * (car.s.wide + .42f)) - car.fwd() * (car.s.door.y + .10f);
     return {p.x, w.height(p.x, p.z), p.z};
+}
+V3 Foot::handle(const Car& car) const {
+    const float a = angle(leaf), l = car.s.door.y - car.s.door.x - .10f;
+    return car.pos + car.right() * (side * (car.s.wide + .02f + l * std::sin(a))) -
+           car.fwd() * (car.s.door.x + l * std::cos(a)) + car.up() * .27f;
+}
+void Foot::tell(News::What what, const Car& car, float size) {
+    folk.news.push_back({what, handle(car), {}, size, 0, folk.me().on});
+}
+/// The door itself. It is pulled or pushed open, stays while somebody is in the way, and then falls shut by its weight.
+void Foot::hinge(const Car& car, float dt) {
+    if (door == Door::Leaving || door == Door::Entering || (door == Door::Opening && reach > .20f)) {
+        if (leaf <= 0)
+            tell(News::Latch, car, 1);
+        leaf = std::min(1.f, leaf + dt / .42f);
+        hang = 0;
+    } else if (leaf > 0) {
+        hang += dt;
+        if (hang > .14f)
+            leaf -= dt * (.6f + (hang - .14f) * 13);
+        if (leaf <= 0) {
+            leaf = 0;
+            tell(News::Shut, car, 1);
+        }
+    }
 }
 bool Foot::room(V3 at) const {
     std::vector<Solid> near;
@@ -27,7 +53,7 @@ bool Foot::room(V3 at) const {
 }
 float Foot::gap(const Car& car) const {
     const V3 d = folk.me().pos - car.pos;
-    return std::max(std::fabs(dot(d, car.right())) - .92f, std::fabs(dot(d, car.fwd())) - 2.1f);
+    return std::max(std::fabs(dot(d, car.right())) - car.s.wide, std::fabs(dot(d, car.fwd())) - car.s.longHalf);
 }
 bool Foot::leave(const Car& car) {
     if (door != Door::In || car.speed() > 3.5f)
@@ -72,6 +98,7 @@ void Foot::stand(V3 at, float face) {
     b.grounded = true;
     door = Door::Out;
     swing = 1;
+    b.gripping = 0;
     aim = facing();
 }
 void Foot::reset() {
@@ -83,8 +110,9 @@ void Foot::reset() {
     b.out = b.carrying = false;
     b.act = Act::Free;
     b.health = b.full;
+    b.gripping = 0;
     door = Door::In;
-    swing = 0;
+    swing = leaf = reach = 0;
     target = -1;
 }
 void Foot::look(const FootKeys& k, float dt) {
@@ -159,11 +187,11 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, c
         f = norm(V3{f.x, 0, f.z});
         folk.blocks.push_back({p - V3{0, down, 0}, {-f.z, 0, f.x}, f, v, half, longHalf, high});
     };
-    if (door == Door::In || door == Door::Out || door == Door::Walking)
-        put(car.pos, car.fwd(), car.vel, .92f, 2.1f, 1.22f, .48f);
+    if (door == Door::In || door == Door::Out || door == Door::Walking || door == Door::Opening)
+        put(car.pos, car.fwd(), car.vel, car.s.wide, car.s.longHalf, 1.22f, .48f);
     for (const Car* c : others)
         if (c != &car)
-            put(c->pos, c->fwd(), c->vel, .92f, 2.1f, 1.22f, .48f);
+            put(c->pos, c->fwd(), c->vel, c->s.wide, c->s.longHalf, 1.22f, .48f);
     for (const std::vector<Mover>* some : {&traffic.all, parked})
         if (some)
             for (const Mover& m : *some)
@@ -172,15 +200,19 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, c
                     : m.ride == Ride::Matatu ? 2.1f
                                              : 1.35f,
                     0);
+    hinge(car, dt);
+    b.gripping = std::max(0.f, b.gripping - dt * 5);
     switch (door) {
     case Door::In:
         b.away = true;
-        b.pos = car.pos - car.up() * .45f;
+        b.pos = leaf > 0 ? seat(car) : car.pos - car.up() * .45f;
         b.wish = {};
         yaw = yawOf(car.fwd());
         break;
     case Door::Leaving:
-        swing += dt / .62f;
+        if (leaf < .6f) // the door first
+            break;
+        swing += dt / .70f;
         b.pos = mix(from, beside(car, side), smooth(.15f, 1, swing));
         if (swing >= 1) {
             stand(b.pos, b.face);
@@ -188,7 +220,9 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, c
         }
         break;
     case Door::Entering:
-        swing -= dt / .55f;
+        if (swing > .22f && swing - dt / .72f <= .22f)
+            tell(News::Seat, car, 1);
+        swing -= dt / .72f;
         b.pos = mix(seat(car), from, smooth(0, .9f, swing));
         b.face = ease(b.face, yawOf(car.fwd()), 1 - std::exp(-dt * 8));
         if (swing <= 0) {
@@ -201,12 +235,25 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, c
         walked += dt;
         b.wish = {};
         b.wish.move = norm(d);
-        if (len(d) < .35f || walked > 1.6f) {
+        if (len(d) < .30f || walked > 1.6f) {
+            door = Door::Opening;
+            reach = 0;
+            b.wish = {};
+        }
+        break;
+    }
+    case Door::Opening: { // a hand on the handle, then the door comes to you
+        reach += dt;
+        b.wish = {};
+        b.vel = {};
+        b.face = ease(b.face, yawOf(car.right() * -side + car.fwd() * .35f), 1 - std::exp(-dt * 12));
+        b.grip = handle(car);
+        b.gripping = smooth(0, .18f, reach);
+        if (leaf > .8f) {
             door = Door::Entering;
             swing = 1;
             from = b.pos;
             b.away = true;
-            b.vel = {};
             b.pace = 0;
         }
         break;

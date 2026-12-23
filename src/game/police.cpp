@@ -100,9 +100,9 @@ bool Police::call(const World& world, V3 near, V3 where, V3 facing, float least,
         if (!free)
             continue;
         auto c = std::make_unique<Cop>();
-        Career garage;
-        garage.parts.fill(std::clamp(stars() + level / 3 - 1, 0, 5));
-        c->car.s = garage.spec();
+        c->car.s = built(Model::Kifaru, every(std::clamp(stars() + level / 3 - 1, 0, 5)));
+        if (against == Model::Nyuki) // they send the old cars after a small one
+            c->car.s.torque *= .52f, c->car.s.drag *= 1.35f;
         const float way = dot(p.dir, near - p.p) > 0 ? 1.f : -1.f;
         c->car.place(world, p.p - p.right * (way * half * .5f), p.dir * way);
         c->car.vel = p.dir * (way * (state == State::Quiet ? 10.f : 20.f)); // it was already on its way

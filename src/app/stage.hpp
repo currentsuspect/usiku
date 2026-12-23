@@ -105,8 +105,23 @@ inline void page(Game& g, const std::string& what) {
         for (const Dare& d : g.dares.all)
             if (n++ % 3)
                 g.me.dares[d.id] = d.need[size_t(n % 2)] + 6, g.me.neon = 2;
+    if (what == "yard") { // after a hard week
+        Owned& o = g.me.mine();
+        o.wear.dent = {.6f, .1f, .5f, .2f, .5f, 0, .1f, 0, .2f, 0};
+        o.wear.bend = -.35f, o.wear.engine = .3f, o.wear.rust = .3f, o.wear.brakes = .5f;
+        o.wear.tyre = {.4f, .5f, .8f, .7f};
+        o.km = 412;
+        o.write({Line::What::Won, 2, 0, "Beat the Lights"});
+        o.write({Line::What::Crash, 2, 64, "a stall in Gikomba Lane"});
+        o.write({Line::What::Escaped, 3, 0, "Downtown Jiji"});
+        o.write({Line::What::Mended, 4, 1500, "Brake pads."});
+        o.write({Line::What::Delivered, 5, 0, "Mama Achieng"});
+        o.write({Line::What::Crash, 6, 81, "another car on Uhuru Highway"});
+        g.me.cars.push_back({.model = Model::Kifaru});
+        g.refit();
+    }
     if (what == "garage")
-        g.me.parts = {2, 1, 0, 3, 0, 1, 0};
+        g.me.mine().parts = {2, 1, 0, 3, 0, 1, 0};
     if (what == "result" && g.race) // just over the line
         g.finish = {.event = &g.race->event,
                     .place = 1,
@@ -161,6 +176,24 @@ inline void rival(Game& g, const std::string& what) {
         r.since = 0;
     }
 }
+/// car:<model>:<0..9 how worn>:<angle, tenths>: one of your cars, stood still and looked at.
+inline void car(Game& g, const std::string& what) {
+    static bool there = false;
+    if (std::exchange(there, true))
+        return;
+    int m = 0, bad = 0;
+    sscanf(what.c_str(), "car:%d:%d", &m, &bad);
+    g.drive();
+    g.foot.reset();
+    Owned o{.model = Model(std::clamp(m, 0, kModels - 1))};
+    const float k = float(bad) / 9;
+    if (bad)
+        o.wear.dent = {k, k * .3f, k * .2f, k * .5f, k * .3f, k * .4f, k * .1f, k * .3f, k * .5f, k * .6f};
+    o.wear.rust = k, o.wear.engine = k;
+    o.wear.door = {0, bad > 4 ? 1 : 0};
+    g.me.cars.push_back(o);
+    g.take(g.me.cars.size() - 1);
+}
 inline void yard(Game& g, const std::string& what) { // yard:<kind of thing>:<which one> behind the street fronts
     static bool there = false;
     if (std::exchange(there, true))
@@ -201,6 +234,20 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
         return rival(g, what);
     if (what.rfind("mark:", 0) == 0)
         return mark(g, what);
+    if (what.rfind("car:", 0) == 0)
+        return car(g, what);
+    if (what.rfind("door", 0) == 0) { // getting in: `door:1` is Nyuki's, `door:0` Kifaru's
+        static int done = 0;
+        if (done == 0) {
+            g.drive();
+            g.me.cars.push_back({.model = what == "door:1" ? Model::Nyuki : Model::Kifaru});
+            g.take(g.me.cars.size() - 1);
+            g.foot.stand(g.car.pos + g.car.right() * 2.6f - g.car.fwd() * 1.6f, 0);
+            done = 1;
+        } else if (done == 1 && t > .6f)
+            done = 1 + g.foot.enter(g.car);
+        return;
+    }
     if (what.rfind("yard:", 0) == 0)
         return yard(g, what);
     if (what.rfind("tape:", 0) == 0 || what.rfind("held:", 0) == 0)
@@ -244,6 +291,10 @@ inline void frame(const Game& g, const std::string& what, View& v, float aspect)
         const V3 in = q.right * (dot(q.p - stall, q.right) > 0 ? 1.f : -1.f),
                  eye = stall + in * 4.6f + q.dir * 6.5f + V3{0, .9f, 0};
         v = View(eye, stall + V3{0, .5f, 0} - eye, {0, 1, 0}, .85f, aspect, .1f, 5200);
+    }
+    if (what.rfind("door", 0) == 0) {
+        const V3 eye = g.car.pos + g.car.right() * 4.2f - g.car.fwd() * 3.4f + V3{0, 1.1f, 0};
+        v = View(eye, g.car.pos + g.car.right() * .7f + V3{0, .25f, 0} - eye, {0, 1, 0}, .72f, aspect, .1f, 5200);
     }
     if (!posed(what))
         return;

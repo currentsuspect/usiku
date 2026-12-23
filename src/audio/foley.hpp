@@ -6,7 +6,7 @@
 /// Everything short that a hand, a foot or a bullet does. Made here, never recorded, and never twice the same.
 enum class Sfx : uint8_t {
     StepHard, // on paving
-    StepSoft, // on earth and grass
+    StepSoft, // on earth
     Swing,
     Grunt,
     Pistol,
@@ -15,7 +15,7 @@ enum class Sfx : uint8_t {
     Reload,
     Shell, // brass on the road
     Zip,   // one going past your ear
-    Door,
+    Door,  // a car's, falling shut
     Pickup,
     Cash,
     Done, // a job finished
@@ -26,6 +26,10 @@ enum class Sfx : uint8_t {
     Pass, // something standing by the road as you tear past it
     Thunder,
     Static, // the radio, near a tape
+    StepGrass,
+    StepSand, // and salt
+    Latch,    // a car's door let go of its lock
+    Seat,     // and somebody sitting down in it
     Count
 };
 class Foley {
@@ -43,15 +47,16 @@ private:
     };
     struct Voice {
         int type = 0; // 0 silent, else a layer's kind
-        float wait = 0, age = 0, amp = 0, hz = 0, to = 0, rise = 0, fall = 0, phase = 0, pan = 0, far = 0;
+        float wait = 0, age = 0, grain = 0, amp = 0, hz = 0, to = 0, rise = 0, fall = 0, phase = 0, pan = 0, far = 0;
         asnd::Svf band;
     };
     void start(const Order& o);
     float R;
     std::array<Order, 64> queue;
     std::atomic<unsigned> in{0}, out{0};
-    std::array<Voice, 48> voices;
+    std::array<Voice, 72> voices;
     size_t next = 0;
+    bool left = false; // which foot
     asnd::Noise n{77}, dice{78};
     asnd::Space street;
     asnd::Smooth vol;

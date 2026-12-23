@@ -32,9 +32,22 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
     for (const News& n : folk.news) {
         const bool mine = n.who == 0, soft = n.on != Surface::Tarmac && n.on != Surface::Paving;
         const float tint = n.on == Surface::Salt ? 1.f : soft ? .55f : .8f;
+        const Sfx tread = n.on == Surface::Sand || n.on == Surface::Salt ? Sfx::StepSand
+                          : n.on == Surface::Grass                       ? Sfx::StepGrass
+                          : soft                                         ? Sfx::StepSoft
+                                                                         : Sfx::StepHard;
         switch (n.what) {
+        case News::Latch:
+            play(Sfx::Latch, n.at, 1);
+            break;
+        case News::Shut:
+            play(Sfx::Door, n.at, n.size);
+            break;
+        case News::Seat:
+            play(Sfx::Seat, n.at, 1);
+            break;
         case News::Step:
-            play(soft ? Sfx::StepSoft : Sfx::StepHard, n.at, n.size * (mine ? .8f : .6f));
+            play(tread, n.at, n.size * (mine ? .8f : .6f));
             if (soft && n.size > .8f)
                 fx.dust(n.at, {}, 1, tint, .10f);
             break;
@@ -43,10 +56,10 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             fx.dust(n.at + V3{0, .2f, 0}, {}, 2, 1.5f, .08f);
             break;
         case News::Jump:
-            play(Sfx::StepSoft, n.at, .7f);
+            play(tread, n.at, .7f);
             break;
         case News::Land:
-            play(soft ? Sfx::StepSoft : Sfx::StepHard, n.at, .7f + .6f * n.size);
+            play(tread, n.at, .7f + .6f * n.size);
             fx.dust(n.at, {}, 3, tint, .12f);
             break;
         case News::Swing:
@@ -150,6 +163,15 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
 }
 /// Cars running into things: each new blow once, and two cars in one crash as one.
 void Street::knocks(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 right, float dt) {
+    if (const float sick = g.me.mine().wear.engine; sick > .5f && !g.foot.out()) { // it lets everybody know
+        cough += dt * (2 + 9 * (sick - .5f)) * (.6f + g.car.rpm / 5000);
+        if (cough > 1) {
+            cough = 0;
+            const float side = .5f * std::sin(g.time * 37);
+            fx.dust(g.car.pos + g.car.fwd() * (g.car.s.longHalf * .72f) + g.car.up() * .48f + g.car.right() * side,
+                    g.car.vel * .55f, 1, .30f, .16f);
+        }
+    }
     std::vector<V3> done;
     auto listen = [&](const Car& c) {
         const auto [seen, fresh] = blows.try_emplace(&c, c.blow.count);
@@ -215,7 +237,9 @@ void Street::show(const Game& g, Moment& now, float dt) {
     now.folk = &g.foot.folk;
     now.ahead = g.leftoverAfoot();
     now.dt = dt;
-    now.swing = g.foot.out() ? g.foot.swing : 0;
+    now.leaf = Foot::angle(g.foot.leaf);
+    now.leafSide = g.foot.side;
+    now.swing = g.foot.out() || g.foot.leaf > 0 ? std::max(.001f, g.foot.swing) : 0; // seen until the door is shut
     now.props = g.foot.props;
     now.middle = g.at();
     now.alarm = alarm;

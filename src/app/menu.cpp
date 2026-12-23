@@ -1,6 +1,7 @@
 #include "app/menu.hpp"
 void Menu::show(Page p) {
-    if (p == Page::Races || p == Page::Garage || p == Page::Settings || p == Page::Tapes || p == Page::Dares)
+    if (p == Page::Races || (p == Page::Yard && page != Page::Garage) || p == Page::Settings || p == Page::Tapes ||
+        p == Page::Dares)
         before = page;
     page = p;
     pick = 0;
@@ -29,10 +30,37 @@ std::vector<const char*> Menu::regions(const Game& g) {
 int Menu::count(const Game& g) const {
     return page == Page::Races      ? int(events().size())
            : page == Page::Garage   ? kParts + 2
+           : page == Page::Yard     ? int(repairs(g.me.mine()).size()) + 2
            : page == Page::Settings ? 4
            : page == Page::Dares    ? 3
            : page == Page::Tapes    ? int(regions(g).size())
                                     : int(lines(g).size());
+}
+Menu::Ask Menu::inYard(Key k, Game& g) {
+    const std::vector<Repair> jobs = repairs(g.me.mine());
+    if (pick == 0) { // the next car, either way
+        const size_t n = g.me.cars.size();
+        if (n < 2) {
+            tell("It is the only one you have.");
+            return Ask::Nothing;
+        }
+        g.take((g.me.driving + (k == Key::Left ? n - 1 : 1)) % n);
+        return Ask::Changed;
+    }
+    if (k != Key::Enter)
+        return Ask::Nothing;
+    if (size_t(pick) > jobs.size()) {
+        show(Page::Garage);
+        return Ask::Nothing;
+    }
+    const Repair job = jobs[size_t(pick) - 1];
+    if (!g.repair(job)) {
+        tell("KES " + Hud::money(job.cost - g.me.money) + " short.");
+        return Ask::Nothing;
+    }
+    tell(job.night ? "Ready in the morning. It is morning." : "Done.");
+    pick = std::min(pick, count(g) - 1);
+    return Ask::Changed;
 }
 Menu::Ask Menu::key(Key k, Game& g) {
     const int n = std::max(1, count(g));
@@ -46,7 +74,7 @@ Menu::Ask Menu::key(Key k, Game& g) {
             return Ask::Nothing;
         }
         if (page != Page::Main)
-            show(before);
+            show(page == Page::Garage ? Page::Yard : before);
         return Ask::Nothing;
     }
     const int way = k == Key::Left ? -1 : 1;
@@ -62,9 +90,11 @@ Menu::Ask Menu::key(Key k, Game& g) {
             c.fullscreen = !c.fullscreen;
         return Ask::Changed;
     }
+    if (page == Page::Yard)
+        return inYard(k, g);
     if (page == Page::Garage) {
         if (pick == kParts) {
-            g.me.hue = std::fmod(g.me.hue + float(way) * .2617994f + 6.2831853f, 6.2831853f);
+            g.me.mine().hue = std::fmod(g.me.mine().hue + float(way) * .2617994f + 6.2831853f, 6.2831853f);
             return Ask::Changed;
         }
         if (pick == kParts + 1) {
@@ -106,7 +136,7 @@ Menu::Ask Menu::key(Key k, Game& g) {
         for (auto& [name, to] : {std::pair{"Races", Page::Races},
                                  {"Dares", Page::Dares},
                                  {"Tapes", Page::Tapes},
-                                 {"Garage", Page::Garage},
+                                 {"Garage", Page::Yard},
                                  {"Settings", Page::Settings}})
             if (at == name) {
                 show(to);

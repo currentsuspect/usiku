@@ -37,6 +37,9 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
     case Page::Garage:
         garage(h, g);
         break;
+    case Page::Yard:
+        yard(h, g);
+        break;
     case Page::Settings:
         settings(h, g);
         break;
@@ -65,6 +68,11 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
         h.keys(kLeft * k, y,
                pick >= kParts ? Keycaps{{"Left", ""}, {"Right", "turn the colour"}, {"Esc", back}}
                               : Keycaps{{"Enter", "fit it"}, {"Esc", back}},
+               0, a);
+    else if (page == Page::Yard)
+        h.keys(kLeft * k, y,
+               pick ? Keycaps{{"Enter", pick < count(g) - 1 ? "mend it" : "look"}, {"Esc", back}}
+                    : Keycaps{{"Left", ""}, {"Right", "another car"}, {"Esc", back}},
                0, a);
     else if (page == Page::Tapes || page == Page::Dares)
         h.keys(kLeft * k, y, {{"Up", ""}, {"Down", "look through"}, {"Esc", back}}, 0, a);
@@ -121,7 +129,7 @@ void Menu::list(Hud& h, const Game& g) {
     else if (at == "Tapes")
         about = std::to_string(g.tapes.found(g.me)) + " of " + std::to_string(g.tapes.count()) + " found.";
     else if (at == "Garage")
-        about = "Rating " + std::to_string(int(g.me.rating())) + ".";
+        about = std::string(info(g.me.mine().model).name) + ". " + g.me.mine().wear.words() + ".";
     else if (at == "Leave" || at == "Main menu")
         about = "Everything is saved.";
     t.text(t.small, x, y + float(all.size()) * row + 4 * k, about, ink::Dim.fade(h.arrive(int(all.size()), age)));
@@ -202,7 +210,7 @@ void Menu::garage(Hud& h, const Game& g) {
             line(h, i, y, 392, -1, "Paint", "", ink::Paper, ink::Dim);
             for (int s = 0; s < 8; ++s) // the shades to either side of the one it wears
                 h.slab(x + (184 + float(s) * 26) * k, y - 18 * k, 22 * k, 17 * k,
-                       turned(ink::Hot, g.me.hue + float(s) * .7853982f).fade(in * (s ? .8f : 1.f)));
+                       turned(ink::Hot, g.me.mine().hue + float(s) * .7853982f).fade(in * (s ? .8f : 1.f)));
             continue;
         }
         const long cost = g.me.price(Part(i));
@@ -210,7 +218,7 @@ void Menu::garage(Hud& h, const Game& g) {
         line(h, i, y, 392, -1, info(Part(i)).name, cost ? Hud::money(cost) : "Full", ink::Paper,
              can ? ink::Paper : ink::Dim);
         for (int s = 0; s < kTop; ++s) {
-            const bool have = s < g.me.parts[size_t(i)], next = me && cost && s == g.me.parts[size_t(i)];
+            const bool have = s < g.me.mine().parts[size_t(i)], next = me && cost && s == g.me.mine().parts[size_t(i)];
             const float blink = .35f + .30f * std::sin(age * 5);
             h.slab(x + (184 + float(s) * 21) * k, y - 16 * k, 15 * k, 13 * k,
                    (have   ? ink::Hot
@@ -222,9 +230,9 @@ void Menu::garage(Hud& h, const Game& g) {
     }
     // The car in numbers, and what the chosen part would do to them
     Career then = g.me;
-    if (pick < kParts && then.parts[size_t(pick)] < kTop)
-        ++then.parts[size_t(pick)];
-    const CarSpec a = g.me.spec(), b = then.spec(), stock;
+    if (pick < kParts && then.mine().parts[size_t(pick)] < kTop)
+        ++then.mine().parts[size_t(pick)];
+    const CarSpec a = g.me.spec(), b = then.spec(), stock = factory(g.me.mine().model);
     struct Row {
         const char* name;
         float now, next, lo, hi;

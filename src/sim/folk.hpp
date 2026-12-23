@@ -64,7 +64,9 @@ struct Body {
     float jumpFor = 0, strikeFor = 0, kickFor = 0, reloadFor = 0; // a press is remembered for a moment
     float air = 0, wade = 0, fired = -9;                          // fired: when the gun last did
     int combo = 0, mark = -1;
-    V3 push;   // how the speed is changing, m/s2, in the body's own space: x right, z behind
+    V3 push; // how the speed is changing, m/s2, in the body's own space: x right, z behind
+    V3 grip; // what a hand is on, in the world, and how firmly 0..1
+    float gripping = 0;
     V3 thrown; // which way the last hit pushed
     Surface on = Surface::Paving;
     int look = 0;
@@ -80,7 +82,25 @@ struct Body {
 };
 /// Something that happened, for the ears and the eyes. The simulation only says so and moves on.
 struct News {
-    enum What : uint8_t { Step, Land, Swing, Hit, Blocked, Parried, Down, Shot, Struck, Zip, Dry, Reload, Jump, Wade };
+    enum What : uint8_t {
+        Step,
+        Land,
+        Swing,
+        Hit,
+        Blocked,
+        Parried,
+        Down,
+        Shot,
+        Struck,
+        Zip,
+        Dry,
+        Reload,
+        Jump,
+        Wade,
+        Latch,
+        Shut,
+        Seat
+    };
     What what;
     V3 at, to;      // to: for a shot, where it ended; for a hit, which way it went
     float size = 1; // how hard

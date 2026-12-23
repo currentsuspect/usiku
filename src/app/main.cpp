@@ -225,6 +225,7 @@ int main(int argc, char** argv) {
         stage::page(game, p);
         menu.show(p == "races"      ? Menu::Page::Races
                   : p == "garage"   ? Menu::Page::Garage
+                  : p == "yard"     ? Menu::Page::Yard
                   : p == "settings" ? Menu::Page::Settings
                   : p == "pause"    ? Menu::Page::Pause
                   : p == "result"   ? Menu::Page::None
@@ -364,11 +365,8 @@ int main(int argc, char** argv) {
             else if (c == SDL_SCANCODE_F) {
                 const std::string what = game.prompt() ? game.prompt() : "";
                 const bool was = game.foot.out(), did = game.use();
-                if (speaker && did)
-                    speaker->foley.play(!was || what == "Get in" ? Sfx::Door
-                                        : what == "Hand over"    ? Sfx::Done
-                                        : what == "Pick up"      ? Sfx::Pickup
-                                                                 : Sfx::Move);
+                if (speaker && did && was && what != "Get in") // the car's door speaks for itself, when it moves
+                    speaker->foley.play(what == "Hand over" ? Sfx::Done : what == "Pick up" ? Sfx::Pickup : Sfx::Move);
             } else if (game.foot.out() && c != SDL_SCANCODE_M) {
                 walk.jump |= c == SDL_SCANCODE_SPACE;
                 walk.strike |= c == SDL_SCANCODE_J;
@@ -474,15 +472,18 @@ int main(int argc, char** argv) {
         now.sky = &game.sky;
         for (Car* c : game.cars())
             now.cars.push_back(Pose(*c, ahead));
-        now.hues.push_back(game.me.hue);
+        now.hues.push_back(game.me.mine().hue);
+        now.looks.push_back({game.me.mine().model, &game.me.mine().wear});
         now.brakes.push_back(game.brake);
         if (const Race* on = game.race ? game.race.get() : game.past.get())
             for (auto& r : on->rivals) {
                 now.hues.push_back(r->hue);
+                now.looks.push_back({r->model, nullptr});
                 now.brakes.push_back(r->hands.brk);
             }
         if (game.rivalry.them) {
             now.hues.push_back(game.rivalry.them->hue);
+            now.looks.push_back({game.rivalry.them->model, nullptr});
             now.brakes.push_back(game.rivalry.them->hands.brk);
         }
         for (auto& p : game.police.cops) {
@@ -507,7 +508,9 @@ int main(int argc, char** argv) {
             who.p = game.foot.folk.me().pos + V3{0, .85f, 0}, who.f = game.foot.folk.me().forward();
             return Camera::round(*world, who, turn * .8f, 3.3f, .45f, .75f, aspect);
         };
-        if (showing)
+        if (menu.page == Menu::Page::Yard) // walk round it: what happened to it is on every side
+            now.view = Camera::round(*world, me, 1 + t * .16f, 8.4f, .75f, 1.1f, aspect);
+        else if (showing)
             now.view = scenery();
         else if (grid)
             now.view = Camera::round(*world, me, 2.5f + (3.6f - game.race->countdown) * .5f, 5.6f, 1.1f, 0, aspect);
@@ -516,7 +519,7 @@ int main(int argc, char** argv) {
             now.view = camera.chase(*world, me, dt, t, aspect);
             now.rush = Camera::rush(game.car.speed()) * (game.foot.out() ? 0 : 1);
         }
-        if (game.foot.out() && !showing) {
+        if (game.foot.out() && !showing && menu.page != Menu::Page::Yard) {
             const View over = camera.walk(game, real, t, aspect, street.shake, street.kick);
             now.view = game.foot.swing < 1 ? Camera::between(now.view, over, game.foot.swing, aspect) : over;
         }
