@@ -143,7 +143,7 @@ void Foot::look(const FootKeys& k, float dt) {
     else
         aim = facing();
 }
-void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt) {
+void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, const std::vector<Car*>& others) {
     Body& b = folk.me();
     // Everything on wheels near anyone on foot
     folk.blocks.clear();
@@ -155,6 +155,9 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt) {
     };
     if (door == Door::In || door == Door::Out || door == Door::Walking)
         put(car.pos, car.fwd(), car.vel, .92f, 2.1f, 1.22f, .48f);
+    for (const Car* c : others)
+        if (c != &car)
+            put(c->pos, c->fwd(), c->vel, .92f, 2.1f, 1.22f, .48f);
     for (const Mover& m : traffic.all)
         put(m.pos, m.fwd, m.vel, m.half, m.longHalf,
             m.ride == Ride::Lorry    ? 2.4f

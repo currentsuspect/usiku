@@ -6,6 +6,7 @@ class Camera {
 public:
     enum Seat { Near, Bonnet, Far, Seats };
     int seat = Near;
+    bool behind = false;        // looking back, for as long as the key is held
     void cut(const Pose& car) { // jump there, after the car has been moved
         aim = car.f;
         fov = 56;
@@ -29,12 +30,15 @@ public:
         if (seat == Bonnet) {
             eye = me.p + me.u * .50f - me.f * .02f;
             dir = me.f + me.u * -.03f;
+            if (behind)
+                eye = me.p + me.u * .95f - me.f * .9f, dir = me.f * -1.f;
             up = norm(mix(up, me.u, .7f));
         } else {
             const float back = seat == Far ? 7.6f : 5.4f, high = seat == Far ? 2.35f : 1.55f;
-            eye = me.p - aim * (back - fast * .5f) + V3{0, high, 0};
+            const V3 to = behind ? aim * -1.f : aim; // behind: from in front of the car, looking back past it
+            eye = me.p - to * (back - fast * .5f) + V3{0, high, 0};
             eye.y = std::max(eye.y, world.height(eye.x, eye.z) + .5f);
-            dir = me.p + V3{0, .72f, 0} + aim * 2.2f - eye;
+            dir = me.p + V3{0, .72f, 0} + to * 2.2f - eye;
         }
         return View(eye, norm(dir) + V3{jx, jy, 0}, up, (seat == Bonnet ? fov + 8 : fov) * .0174533f * .86f, aspect,
                     seat == Bonnet ? .12f : .35f, 5200);

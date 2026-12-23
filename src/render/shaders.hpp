@@ -109,10 +109,14 @@ vec3 repaint(vec3 a) { float s = sin(uHue), k = cos(uHue); vec3 w = vec3(0.57735
 float line(float d, float w) { float f = fwidth(d) + 0.0015; return smoothstep(w + f, w - f * 0.3, abs(d)); }
 void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
     if (k > 0.85 && k < 0.95) { o = vec4(film(air(a * (a.r > a.g * 4.0 ? 0.4 + 1.6 * uLit : 1.0), p)), 1.0); return; }
+    if (uHue < -50.0 && k > 0.35) a = vec3(dot(a, vec3(0.14, 0.12, 0.10))); // police: plain steel, no gold
     if (k < 0.1) { // the painted body
         float dz = min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), arch = length(vec2(dz, q.y - uAxle.z)); if (abs(q.x) > 0.58 && arch < 0.385) discard; if (!gl_FrontFacing) { o = vec4(film(air(vec3(0.004), p)), 1.0); return; }
         float u = (q.z + 2.2) / 4.4; vec3 sideC = texture(uArt, vec2(q.x < 0.0 ? u : 1.0 - u, (q.x < 0.0 ? 0.0 : 0.25) + (1.0 - y / 1.1) * 0.25)).rgb, topC = texture(uArt, vec2(u, 0.5 + (q.x + 0.9625) / 1.925 * 0.4375)).rgb;
-        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); a = repaint(a); gloss = 0.9; bool flank = abs(O.x) > 0.45;
+        a = mix(sideC, topC, smoothstep(0.55, 0.72, abs(O.y) + (y > 0.96 ? 0.2 : 0.0))); gloss = 0.9; bool flank = abs(O.x) > 0.45;
+        if (uHue > -50.0) a = repaint(a); else { // police: midnight blue, pale doors, and a woven band down the side
+            bool door = flank && q.z > -0.66 && q.z < 0.62; a = door || (abs(O.y) > 0.6 && y > 1.0) ? vec3(0.62, 0.61, 0.57) : vec3(0.010, 0.022, 0.075);
+            if (flank && y > 0.42 && y < 0.56) { float h = (y - 0.42) / 0.14, tooth = abs(fract(q.z * 5.0) * 2.0 - 1.0); a = tooth > h ? vec3(0.85, 0.42, 0.02) : vec3(0.010, 0.012, 0.03); } }
         a *= 1.0 - 0.85 * smoothstep(0.405, 0.385, arch) * step(0.55, abs(q.x)); // arch lip
         if (flank && y < 0.86) { float cut = line(q.z + 0.60 + (y - 0.5) * 0.12, 0.004) + line(q.z - 0.66, 0.004) + line(y - 0.235, 0.004) * step(-0.62, q.z) * step(q.z, 0.66); a *= 1.0 - 0.8 * min(cut, 1.0);
             vec2 h = abs(vec2(q.z - 0.50, y - 0.735)) - vec2(0.065, 0.010); float hd = length(max(h, 0.0)); a = mix(a, vec3(0.012), smoothstep(0.012, 0.006, hd));

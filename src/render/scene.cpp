@@ -8,6 +8,11 @@
 
 #include <future>
 namespace {
+/// Police lights: two quick flashes on one side, then two on the other.
+float blink(float t, float side) {
+    const float a = std::fmod(t * 1.9f + (side < 0 ? 0 : .5f), 1.f);
+    return a < .10f || (a > .18f && a < .28f) ? 1.f : a > .28f && a < .42f ? (.42f - a) / .14f * .6f : 0.f;
+}
 constexpr float kFire = 2.2f; // the size that marks a lamp as a flickering fire
 float flicker(const Lamp& l, float t) {
     return l.size == kFire ? .72f + .28f * std::sin(t * 13 + l.p.x) * std::sin(t * 7.1f) : 1;
@@ -241,6 +246,7 @@ void Scene::draw(const Moment& now, int width, int height) {
         drawFigure(living, p.at, p.face, s, lookOf(p.look), far < 14 ? Close::Near : Close::Mid);
     }
     drawProps(now.props, t, living);
+    lightBars(now);
     drawBirds(v.eye, t, living);
     glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
     glBindVertexArray(alive.vao);
@@ -358,6 +364,24 @@ void Scene::drawCars(const Moment& now) {
             glDrawElements(GL_TRIANGLES, wheels[fast].n, GL_UNSIGNED_INT, nullptr);
         }
         glUniform1f(car["uFast"], 0);
+    }
+    glUniform1f(car["uHue"], 0); // everything alive is drawn with the same program
+}
+/// The bar of lights on each police roof, solid here; what it throws into the air is in `lightsInTheAir`.
+void Scene::lightBars(const Moment& now) {
+    Builder put{living};
+    for (size_t n = now.cars.size() - now.police; n < now.cars.size(); ++n) {
+        const Pose& c = now.cars[n];
+        if (len(c.p - now.view.eye) > 300 || !now.view.sees(c.p, 3))
+            continue;
+        const Frame f{c.p + c.u * .78f - c.f * .22f, c.r, c.u, c.f * -1.f};
+        put.block(f, {-.50f, -.03f, -.10f}, {.50f, .02f, .10f}, {.02f, .02f, .025f}, kind::Gloss);
+        for (float s : {-1.f, 1.f}) {
+            const float on = now.alight ? blink(now.time + float(n) * .13f, s) : .10f;
+            const V3 col = (s < 0 ? V3{.10f, .22f, 1} : V3{1, .10f, .16f}) * (.25f + 1.9f * on);
+            const float a = s < 0 ? -.47f : .09f;
+            put.block(f, {a, .02f, -.085f}, {a + .38f, .12f, .085f}, col, kind::Lit);
+        }
     }
 }
 void Scene::drawTraffic(const Moment& now) {
@@ -491,6 +515,16 @@ void Scene::lightsInTheAir(const Moment& now) {
                 const float k = float(i), a = std::fmod(t * 1.7f + k * .25f, 1.f);
                 glow(v, f + V3{.10f * std::sin(t * 9 + k * 2), .15f + .7f * a, .08f * std::cos(t * 8 + k)},
                      .30f * (1 - a * .7f), V3{.9f, .38f, .06f} * (1 - a), 0);
+            }
+    if (now.alight)
+        for (size_t n = now.cars.size() - now.police; n < now.cars.size(); ++n)
+            for (float s : {-1.f, 1.f}) {
+                const Pose& c = now.cars[n];
+                const V3 p = c.p + c.u * .88f - c.f * .22f + c.r * (s * .28f),
+                         col = (s < 0 ? V3{.10f, .26f, 1.1f} : V3{1.1f, .10f, .16f}) *
+                               (blink(t + float(n) * .13f, s) * (.8f + .6f * (1 - lampsOn) / std::max(.06f, lampsOn)));
+                glow(v, p, 1.5f, col, .5f);
+                streak(v, p, c.p.y - .48f, .6f, col * .8f);
             }
     for (const Beacon& b : now.beacons) {
         glow(v, b.p, b.size, b.colour, 1);
