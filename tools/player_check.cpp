@@ -280,6 +280,36 @@ int main(int, char** argv) {
         r.play(r.songs.find("s6"));
         check(l.until(8, [&] { return r.song == r.songs.find("s6"); }), "ask for a song by name and it plays");
         check(l.until(8, [&] { return r.song >= 0 && r.song != r.songs.find("s6"); }), "then the station goes on");
+        // A cassette: that one song, nothing after it, and nobody outside hears of it
+        const auto end = [] { return false; };
+        const int tape = r.songs.tape("t", "Taped", "Found", (dir / "s0.wav").string());
+        check(r.songs.tape("t", "Taped", "Found", "") == tape && r.songs.stations.back().count == 1, "found once");
+        const std::string dial = r.tuned();
+        const int told = count(dir / "said", "heard\t");
+        r.lone(tape, .5f);
+        check(r.alone() && r.tuned() == dial, "a tape goes in, and the station is remembered");
+        l.sum = 0, l.peak = 0;
+        check(!l.until(.3f, [&] { return r.song >= 0; }) && l.peak < .001, "the player takes a moment");
+        check(l.until(3, [&] { return r.song == tape; }), "then it plays");
+        check(!r.hit(3, false), "nothing cuts into it");
+        check(l.until(8, [&] { return !r.alone(); }) && !r.on(), "when it is over the radio is quiet");
+        l.until(3, end);
+        check(r.song < 0 && r.tuned() == dial, "and stays quiet", r.song);
+        r.resume();
+        check(l.until(8, [&] { return r.song >= 0; }) && r.tuned() == dial, "until it is wanted again");
+        check(count(dir / "said", "heard\tt") == 0 && count(dir / "said", "heard\t") <= told + 2, "nobody is told");
+        r.lone(tape, .2f), l.until(3, [&] { return r.song == tape; }), l.until(1, end);
+        r.back();
+        check(l.until(5, [&] { return r.song == tape; }) && r.at() < .5f, "back winds it to the start", double(r.at()));
+        r.turn(1);
+        check(!r.alone() && l.until(8, [&] { return r.song >= 0; }) && r.tuned() == dial, "the dial takes it out");
+        r.lone(tape, .2f), l.until(3, [&] { return r.song == tape; });
+        r.play(r.songs.find("s6"));
+        check(l.until(8, [&] { return r.song == r.songs.find("s6"); }) && r.tuned() == dial, "so does another song");
+        r.turn(-1);
+        while (r.tuned() != dial)
+            r.turn(-1);
+        l.until(8, [&] { return r.song >= 0; });
         // Trouble
         r.play(r.songs.find("bad"));
         check(l.until(10, [&] { return r.song >= 0 && r.song != r.songs.find("bad"); }),
@@ -292,6 +322,8 @@ int main(int, char** argv) {
         check(r.song < 0 && !r.trouble.empty(), "a dead station says so");
         check(count(dir / "said", "next\tno") - asked <= 5, "and is not pestered",
               count(dir / "said", "next\tno") - asked);
+        r.turn(1); // the tapes, which came last
+        check(r.tuned() == Songs::kTapes, "the tapes are a station of their own");
         r.turn(1);
         check(!r.on() && r.tuned() == "off", "after the last station comes off");
         l.until(1, [] { return false; });

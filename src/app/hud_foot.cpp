@@ -156,6 +156,7 @@ void Hud::working(const Game& g, float time) {
         for (size_t i = 0; i < lines.size(); ++i)
             t.text(t.small, b.x, b.y + (48 + 22 * float(i)) * k, lines[i], ink::Paper.fade(b.a));
     }
+    deck(g);
     if (!w.now)
         return;
     const Job& j = *w.now;

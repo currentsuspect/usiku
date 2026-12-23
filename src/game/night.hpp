@@ -7,7 +7,7 @@ enum class Tea : uint8_t { None, Hot, Cold };
 enum class Met : uint8_t { Nobody, Talking, Racing, Won, Lost, Refused, Ignored };
 /// The first night, told in order: src/game/night.cpp. Whoever steps the game calls this; it only says what comes next.
 struct Night {
-    enum class Beat : uint8_t { None, Arrive, Keys, Errand, Brought, Crackle } beat = Beat::None;
+    enum class Beat : uint8_t { None, Arrive, Keys, Errand, Brought, Crackle, Deck, Tape } beat = Beat::None;
     float age = 0;             // seconds into this part of it
     float tea = 0, waited = 0; // how long a cup stays hot, 0 when nobody promised anything, and how long it has been
     Tea cup() const { return tea <= 0 ? Tea::None : waited < tea ? Tea::Hot : Tea::Cold; }
@@ -17,6 +17,9 @@ struct Night {
     /// Nothing to do yet but look: the town, the car, two people by a door.
     bool watching() const { return beat == Beat::Arrive; }
     static constexpr float kArrive = 13.5f;
+    /// Seconds of the tape still to come. Whoever plays it keeps this true; with nobody playing it runs down by itself.
+    float left = 0;
+    static constexpr float kTape = 182;
 };
 Chat keys();                                  // Mama Wanjiru has something for you
 Chat pulled();                                // Wanjiku, through the window of her car

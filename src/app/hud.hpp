@@ -40,6 +40,7 @@ struct OnAir {
     std::string station, title, artist, note; // note: instead of a song
     float level = 0, age = 99;                // seconds since there was a reason to show it
     int volume = -1;                          // while the knob is being turned
+    void show(const class Radio& r, float loud, int set, float knob, bool afoot); // knob: seconds since it was turned
 };
 /// Everything drawn flat over the picture while driving.
 enum class Side : uint8_t { Left, Right, Top, Foot, Low }; // Low: up from the corner at the right
@@ -143,6 +144,7 @@ private:
     void rival(const Game& g); // hud_rival.cpp
     void law(const Game& g);   // hud_law.cpp
     void tapes(const Game& g); // hud_tapes.cpp
+    void deck(const Game& g);  // the one in your pocket, and the player in the car
     void playing();            // hud_radio.cpp
     void dares(const Game& g); // hud_dares.cpp, with the next
     void dared(const Game& g);

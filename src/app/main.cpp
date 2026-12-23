@@ -1,9 +1,9 @@
 #include "app/atlas.hpp"
 #include "app/camera.hpp"
+#include "app/deck.hpp"
 #include "app/director.hpp"
 #include "app/menu.hpp"
 #include "app/moments.hpp"
-#include "app/radio.hpp"
 #include "app/speaker.hpp"
 #include "app/stage.hpp"
 #include "app/street.hpp"
@@ -262,6 +262,7 @@ int main(int argc, char** argv) {
         radio->tune(game.me.station);
     }
     Tuner tuner;
+    TapeDeck deck;
     Moments moments;
     std::unique_ptr<Cabin> spare; // for a picture of the radio, which nobody hears
     if (o.page && (!strcmp(o.page, "radio") || !strcmp(o.page, "air"))) {
@@ -436,7 +437,9 @@ int main(int argc, char** argv) {
                 walk.reload |= c == SDL_SCANCODE_R;
                 if (c >= SDL_SCANCODE_1 && c <= SDL_SCANCODE_3)
                     walk.arm = int(c - SDL_SCANCODE_1) + 1;
-            } else if (radio && c == SDL_SCANCODE_T) {
+            } else if (c == SDL_SCANCODE_T && deck.press(game, radio.get(), speaker.get()))
+                ;
+            else if (radio && c == SDL_SCANCODE_T) {
                 tuner.open(*radio);
                 SDL_StartTextInput(win);
                 speaker->foley.play(Sfx::Accept);
@@ -655,22 +658,10 @@ int main(int argc, char** argv) {
             radio->tape = game.tapes.near && game.mode == Game::Mode::Drive ? game.tapes.signal : 0;
             ignition |= !game.foot.out() && game.mode != Game::Mode::Menu; // it comes on with the car, the first time
             if (ignition && !spare)
-                radio->step(real);
+                deck.step(game, *radio), radio->step(real);
             if (const Moments::Beat b = moments.step(Moments::of(game), real); b.in > 0 && game.me.radio)
                 radio->hit(b.in, b.gently);
-            OnAir& air = hud->onAir;
-            const bool lit = radio->song >= 0;
-            const Song* s = lit ? &radio->songs.all[size_t(radio->song)] : nullptr;
-            air.station = radio->on() ? radio->songs.stations[size_t(radio->station)].name : "Radio off";
-            air.title = s ? s->title : "", air.artist = s ? s->artist : "";
-            air.note = !radio->on()              ? ""
-                       : !radio->trouble.empty() ? radio->trouble
-                       : radio->awaited() >= 0   ? "Fetching " + radio->songs.all[size_t(radio->awaited())].title
-                                                 : "Finding the station...";
-            air.level = spare ? .2f : speaker->cabin.level.load();
-            air.volume = knob < 1.6f ? game.me.radio : -1;
-            air.age = std::min({lit ? radio->since : radio->touched, radio->touched, knob + OnAir::kShown - 2.2f}) +
-                      (game.foot.out() ? 99.f : 0.f); // it is a thing in the car
+            hud->onAir.show(*radio, spare ? .2f : speaker->cabin.level.load(), game.me.radio, knob, game.foot.out());
         }
         const bool rolls = std::exchange(game.sky.thunder, false);
         if (speaker) {

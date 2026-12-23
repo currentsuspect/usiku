@@ -30,6 +30,9 @@ public:
     Heard hear(const std::string& line);
     /// Every song under a folder. Each folder inside it is a station; songs lying loose are "My songs".
     void folder(const std::string& path, unsigned seed);
+    /// A cassette somebody found: a song on the station Tapes, which is there from the first one on. Says which song.
+    int tape(const std::string& id, const std::string& title, const std::string& from, const std::string& file);
+    static constexpr const char* kTapes = "tapes";
     /// The next song of a station from the folder: each once before any comes round again.
     int next(Station& s);
     int find(const std::string& id) const; // -1 when there is no such song
