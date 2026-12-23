@@ -60,11 +60,8 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
         h.keys(kLeft * k, y, {{"Left", ""}, {"Right", "change"}, {"Esc", back}}, 0, a);
     else if (page == Page::Garage)
         h.keys(kLeft * k, y,
-               pick == kParts
-                   ? std::initializer_list<std::pair<const char*, const char*>>{{"Left", ""},
-                                                                                {"Right", "turn the colour"},
-                                                                                {"Esc", back}}
-                   : std::initializer_list<std::pair<const char*, const char*>>{{"Enter", "fit it"}, {"Esc", back}},
+               pick == kParts ? Keycaps{{"Left", ""}, {"Right", "turn the colour"}, {"Esc", back}}
+                              : Keycaps{{"Enter", "fit it"}, {"Esc", back}},
                0, a);
     else if (page == Page::Tapes)
         h.keys(kLeft * k, y, {{"Up", ""}, {"Down", "look through"}, {"Esc", back}}, 0, a);
