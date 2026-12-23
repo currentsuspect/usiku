@@ -25,8 +25,10 @@ public:
     void bang() { flame = 1; }                                      // an exhaust crack from the player's car
     void dust(V3 at, V3 dir, int n, float tint, float size = .16f); // knocked loose by a boot, a body or a bullet
     void chips(V3 at, V3 dir, int n);                               // sparks off something hard
-    enum class Star : uint8_t { Hit, Heavy, Block, Parry };
-    void star(V3 at, Star kind) { stars[nextStar++ % stars.size()] = {at, kind, 0}; } // the drawn flash of a blow
+    enum class Star : uint8_t { Hit, Heavy, Block, Parry, Crash };
+    void star(V3 at, Star kind, float much = 0) {
+        stars[nextStar++ % stars.size()] = {at, kind, 0, much};
+    } // the drawn flash of a blow
     void trace(V3 from, V3 to) { traces[nextTrace++ % traces.size()] = {from, to, 0}; }
     void lift(); // forget half-drawn tyre marks, after a car has been moved
     void marks(const View& v, std::vector<FxV>& out) const;
@@ -65,7 +67,7 @@ private:
     struct Flash {
         V3 at;
         Star kind = Star::Hit;
-        float age = 9;
+        float age = 9, much = 0; // much: 0..1, of a crash
     };
     struct Trace {
         V3 from, to;

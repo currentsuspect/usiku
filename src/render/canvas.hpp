@@ -19,7 +19,7 @@ private:
     int samples, fullW = 0, fullH = 0, w = 0, h = 0;
     Sharpness rule;
     Uint64 last = 0;
-    GLuint many = 0, manyColour = 0, manyDepth = 0, one = 0, picture = 0, nothing = 0;
+    GLuint many = 0, manyColour = 0, manyDepth = 0, one = 0, picture = 0, far = 0, nothing = 0;
     static constexpr int kAhead = 4; // answers from the card come a few frames late
     GLuint timer[kAhead] = {};
     int frame = 0;

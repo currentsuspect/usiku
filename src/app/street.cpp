@@ -131,7 +131,7 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             fx.dust(n.at, {}, 2, .9f, .12f);
     }
     g.loose.news.clear();
-    knocks(g, speaker, ear, right, dt);
+    knocks(g, fx, speaker, ear, right, dt);
     // The closer the tape, the harder the radio tries
     if (g.tapes.near && g.mode == Game::Mode::Drive && (crackle -= dt) < 0) {
         crackle = mix(1.9f, .30f, g.tapes.signal * g.tapes.signal);
@@ -149,13 +149,13 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         speaker->foley.play(Sfx::Pass, .8f);
 }
 /// Cars running into things: each new blow once, and two cars in one crash as one.
-void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt) {
+void Street::knocks(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 right, float dt) {
     std::vector<V3> done;
     auto listen = [&](const Car& c) {
         const auto [seen, fresh] = blows.try_emplace(&c, c.blow.count);
         const bool news = !fresh && seen->second != c.blow.count;
         seen->second = c.blow.count;
-        if (!news || !speaker)
+        if (!news)
             return;
         for (V3 p : done)
             if (len(p - c.blow.at) < 5)
@@ -163,7 +163,13 @@ void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt)
         done.push_back(c.blow.at);
         const V3 d = c.blow.at - ear;
         const float l = len(d), gap = &c == &g.car ? std::min(l, 2.f) : l;
-        if (gap < 160)
+        if (gap < 90 && c.blow.hard > .08f) { // the same moment, drawn: a burst, torn metal, and what was on the wall
+            const float hard = clamp01(c.blow.hard);
+            fx.star(c.blow.at, Effects::Star::Crash, hard);
+            fx.chips(c.blow.at, c.vel * .12f, 3 + int(hard * 16));
+            fx.dust(c.blow.at, {}, 1 + int(hard * 5), .8f, .20f + .25f * hard);
+        }
+        if (speaker && gap < 160)
             speaker->impacts.crash(c.blow.on, c.blow.hard, clamp01(l) * dot(d, right) / std::max(l, .5f), gap,
                                    smooth(14, 42, c.blow.speed));
     };

@@ -5,7 +5,8 @@
 #include <string>
 #include <utility>
 /// Puts people where a picture of them is wanted: --foot street, walk, run, fight, guns, talk, carry, down, line,
-/// line2, face, stall, spill, tape:<id> beside one, held:<id> picking it up. Only for taking pictures and measuring.
+/// line2, face, wall, smoke, stall, spill, tape:<id> beside one, held:<id> picking it up. Only for taking pictures and
+/// measuring.
 namespace stage {
 inline bool posed(const std::string& what) {
     return what.rfind("line", 0) == 0 || what == "face";
@@ -16,6 +17,18 @@ inline void set(Game& g, const std::string& what) {
     g.me.rep = std::max(g.me.rep, Career::repFor(5));
     if (what.rfind("dare:", 0) == 0)
         return dare(g, what);
+    if (what == "wall") { // straight at the nearest wall, and what comes of it
+        const Road& way = g.world.roads[0];
+        g.car.place(g.world, way.at(330).p, norm(way.at(330).dir + way.at(330).right * .55f));
+        g.car.vel = g.car.fwd() * 26;
+        return;
+    }
+    if (what == "smoke") { // well sideways, wheels spinning
+        const RoadPoint& at = g.world.roads[0].at(300);
+        g.car.place(g.world, at.p, norm(at.dir + at.right * .8f));
+        g.car.vel = at.dir * 22;
+        return;
+    }
     const Place& p = g.spots[0];
     const Road& r = g.world.roads[size_t(p.road.road)];
     const RoadPoint& q = r.at(p.road.i + 4);
