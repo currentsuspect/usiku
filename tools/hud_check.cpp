@@ -52,6 +52,10 @@ int main() {
                 }
                 g.tapes.near = roll(2) ? &g.tapes.all[size_t(roll(int(g.tapes.all.size())))] : nullptr;
                 g.tapes.signal = .6f;
+                g.dares.ahead = roll(2) ? &g.dares.all[size_t(roll(20))] : nullptr;
+                g.dares.metres = 120, g.dares.doing = g.dares.ahead && g.dares.ahead->kind == Dare::Slide && roll(2),
+                g.dares.points = 80;
+                g.dares.close = roll(2) * 4, g.dares.closeFor = 3;
             }
             if (roll(25) == 0) { // and news, sometimes several pieces in one breath
                 g.finish = {.event = &events()[size_t(roll(int(events().size())))],
@@ -70,6 +74,11 @@ int main() {
                 if (roll(2))
                     g.work.last = &jobs()[size_t(roll(int(jobs().size())))], g.work.since = 0,
                     g.work.end = Work::End(1 + roll(4));
+                if (roll(2)) {
+                    const int had = roll(3);
+                    g.dares.last = {
+                        &g.dares.all[size_t(roll(int(g.dares.all.size())))], 187, had, 3, 18, true, 2900, 0};
+                }
                 g.police.news = Police::News(roll(6));
             }
             if (n >= 1200 && n % 30 == 1) { // at the start of a race, or beside somebody who wants one
@@ -93,7 +102,7 @@ int main() {
                     r.since = 9;
                 }
             }
-            for (float* s : {&g.finish.since, &g.tapes.since, &g.work.since})
+            for (float* s : {&g.finish.since, &g.tapes.since, &g.work.since, &g.dares.last.since})
                 *s += .1f;
             g.slideShown = 300, g.slideAge = roll(2) ? .1f : 3;
             h.begin(.1f);
@@ -125,5 +134,5 @@ int main() {
     for (auto& id : met)
         printf(" %s", id.c_str());
     puts(bad ? "\nsomething is in the way" : "\nok");
-    return bad != 0 || met.size() < 24;
+    return bad != 0 || met.size() < 26;
 }

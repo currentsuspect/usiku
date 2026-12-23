@@ -28,7 +28,7 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
     if (page == Page::None)
         return;
     const float k = h.k;
-    h.wall(age, page == Page::Races || page == Page::Tapes);
+    h.wall(age, page == Page::Races || page == Page::Tapes || page == Page::Dares);
     h.purse(g.me, age);
     switch (page) {
     case Page::Races:
@@ -39,6 +39,9 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
         break;
     case Page::Settings:
         settings(h, g);
+        break;
+    case Page::Dares:
+        dares(h, g);
         break;
     case Page::Tapes:
         tapes(h, g);
@@ -60,10 +63,10 @@ void Menu::draw(Hud& h, const Game& g, float dt) {
         h.keys(kLeft * k, y, {{"Left", ""}, {"Right", "change"}, {"Esc", back}}, 0, a);
     else if (page == Page::Garage)
         h.keys(kLeft * k, y,
-               pick == kParts ? Keycaps{{"Left", ""}, {"Right", "turn the colour"}, {"Esc", back}}
+               pick >= kParts ? Keycaps{{"Left", ""}, {"Right", "turn the colour"}, {"Esc", back}}
                               : Keycaps{{"Enter", "fit it"}, {"Esc", back}},
                0, a);
-    else if (page == Page::Tapes)
+    else if (page == Page::Tapes || page == Page::Dares)
         h.keys(kLeft * k, y, {{"Up", ""}, {"Down", "look through"}, {"Esc", back}}, 0, a);
     else
         h.keys(kLeft * k, y, {{"Enter", page == Page::Races ? "race" : "accept"}, {"Esc", back}}, 0, a);
@@ -113,6 +116,8 @@ void Menu::list(Hud& h, const Game& g) {
                 " km behind you.";
     else if (at == "Races")
         about = std::to_string(open) + " open, " + std::to_string(won) + " won.";
+    else if (at == "Dares")
+        about = std::to_string(g.dares.stars(g.me)) + " of " + std::to_string(g.dares.most()) + " stars.";
     else if (at == "Tapes")
         about = std::to_string(g.tapes.found(g.me)) + " of " + std::to_string(g.tapes.count()) + " found.";
     else if (at == "Garage")
@@ -176,13 +181,23 @@ void Menu::races(Hud& h, const Game& g) {
         h.stat(rx + 3 * step, y, "Your best", h.clock(had->second.time), ink::Paper, a);
 }
 void Menu::garage(Hud& h, const Game& g) {
-    const float k = h.k, x = kLeft * k, row = 52 * k, top = 210 * k;
+    const float k = h.k, x = kLeft * k, row = 49 * k, top = 200 * k;
     Text& t = h.t;
     h.sign(x, 106 * k, "Garage", ink::Hot, age);
     h.paper(x, top - 32 * k + slide * row, 430 * k, 44 * k, age);
-    for (int i = 0; i <= kParts; ++i) {
+    for (int i = 0; i <= kParts + 1; ++i) {
         const float y = top + float(i) * row, in = h.arrive(i, age);
         const bool me = i == pick;
+        if (i > kParts) {
+            const bool open = g.dares.stars(g.me) >= Dares::kNeon;
+            line(h, i, y, 392, -1, "Neon", open ? (g.me.neon ? "" : "Off") : std::to_string(Dares::kNeon) + " stars",
+                 open ? ink::Paper : ink::Dim, ink::Dim);
+            const Ink glow[] = {ink::Faint, ink::Teal, ink::Rose, ink::Hot, ink::Violet};
+            for (int s = 1; open && s < 5; ++s)
+                h.slab(x + (184 + float(s - 1) * 30) * k, y - (s == g.me.neon ? 21 : 18) * k, 25 * k,
+                       (s == g.me.neon ? 23 : 17) * k, glow[s].fade(in * (s == g.me.neon ? 1 : .55f)));
+            continue;
+        }
         if (i == kParts) {
             line(h, i, y, 392, -1, "Paint", "", ink::Paper, ink::Dim);
             for (int s = 0; s < 8; ++s) // the shades to either side of the one it wears
@@ -231,7 +246,10 @@ void Menu::garage(Hud& h, const Game& g) {
     };
     const float in = h.arrive(6, age), w = 190 * k, gx = h.X - 48 * k - 2 * w - 36 * k, gy = h.Y - 150 * k;
     h.shade(gx + w + 18 * k, gy + 40 * k, 400 * k, 140 * k, .90f * in);
-    t.text(t.small, gx, gy - 26 * k, pick < kParts ? info(Part(pick)).does : "Any colour. It costs nothing.",
+    t.text(t.small, gx, gy - 26 * k,
+           pick < kParts    ? info(Part(pick)).does
+           : pick == kParts ? "Any colour. It costs nothing."
+                            : "Light on the road, wherever you go.",
            ink::Paper.fade(in));
     for (int i = 0; i < 6; ++i) {
         const Row& r = rows[i];
@@ -276,6 +294,64 @@ void Menu::settings(Hud& h, const Game& g) {
             }
     }
     t.text(t.small, x, top + 4 * row + 6 * k, all[pick].about, ink::Dim.fade(h.arrive(5, age)));
+}
+/// Everything the road dares you to do, and what the stars are for.
+void Menu::dares(Hud& h, const Game& g) {
+    const float k = h.k, x = kLeft * k, row = 54 * k, top = 210 * k;
+    Text& t = h.t;
+    const char* names[] = {"Speed lines", "Bends", "Sights"};
+    const Dares& all = g.dares;
+    h.sign(x, 106 * k, "Dares", ink::Hot, age);
+    h.paper(x, top - 33 * k + slide * row, 430 * k, 45 * k, age);
+    for (int i = 0; i < 3; ++i) {
+        int have = 0, of = 0;
+        for (const Dare& d : all.all)
+            if (int(d.kind) == i)
+                have += all.stars(d, g.me), of += i == 2 ? 1 : 3;
+        line(h, i, top + float(i) * row, 392,
+             int(i == 0   ? Icon::Clock
+                 : i == 1 ? Icon::Slide
+                          : Icon::Find),
+             names[i], std::to_string(have) + " of " + std::to_string(of), ink::Paper, ink::Dim);
+    }
+    const int stars = all.stars(g.me);
+    const std::pair<int, const char*> kit[] = {{Dares::kNeon, "Neon under the car"},
+                                               {Dares::kWheels, "Lit wheels"},
+                                               {Dares::kFire, "Blue fire"},
+                                               {all.most(), "KES 50,000"}};
+    float y = top + 3 * row + 34 * k;
+    int from = 0;
+    for (int i = 0; i < 4; ++i) {
+        const auto& [need, what] = kit[i];
+        const float in = h.arrive(4 + i, age), share = clamp01(float(stars - from) / float(need - from));
+        icon(h, Icon::Star, x + 10 * k, y - 6 * k, 20 * k, (stars >= need ? ink::Hot : ink::Dim).fade(in));
+        t.text(t.small, x + 30 * k, y, std::to_string(need), (stars >= need ? ink::Hot : ink::Dim).fade(in));
+        t.text(t.small, x + 70 * k, y, what, (stars >= need ? ink::Paper : ink::Dim).fade(in));
+        h.slats(x + 252 * k, y - 11 * k, 140 * k, 10 * k, 10, share, ink::Hot, in);
+        y += 38 * k;
+        from = need;
+    }
+    if (routed != 200 + pick)
+        routed = 200 + pick, come = 0;
+    const float rx = h.X * .52f, right = h.X - 48 * k;
+    int n = 0;
+    for (const Dare& d : all.all) {
+        if (int(d.kind) != pick)
+            continue;
+        const float a = clamp01(come * 1.6f - .05f * float(n)), ry = (150 + 45 * float(n)) * k, dx = (1 - a) * 40 * k;
+        const int have = all.stars(d, g.me);
+        const auto had = g.me.dares.find(d.id);
+        const bool hidden = d.kind == Dare::Sight && !have;
+        ++n;
+        h.stars(rx + dx + 10 * k, ry - 7 * k, 19 * k, have, d.kind == Dare::Sight ? 1 : 3, ink::Hot, a);
+        t.text(t.small, rx + dx + 78 * k, ry, hidden ? "Not seen yet" : d.name,
+               (have || !hidden ? ink::Paper : ink::Dim).fade(a));
+        t.text(t.small, right, ry,
+               d.kind == Dare::Sight ? g.world.placeName(d.at.x, d.at.z)
+                                     : (had == g.me.dares.end() ? "" : std::to_string(had->second) + "    ") +
+                                           (have < 3 ? "next " + std::to_string(d.need[size_t(have)]) : "all three"),
+               (have == 3 ? ink::Hot : ink::Dim).fade(a), 1);
+    }
 }
 void Menu::tapes(Hud& h, const Game& g) {
     const float k = h.k, x = kLeft * k, row = 48 * k, top = 210 * k;

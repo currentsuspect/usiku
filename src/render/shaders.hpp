@@ -116,12 +116,13 @@ void main() { if (c.a < 0.1 && abs(q.x) > 0.58 && length(vec2(min(abs(q.z - uAxl
 // aC.a: 0 painted body, 0.25 glass, 0.4 plain, 0.5 plain and glossy (or a wheel at speed, when uFast is 1), 0.75 matt,
 // 0.9 lit from inside, 1 metal
 inline const char* kCarF =
-    R"(in vec3 p, n, q, on; in vec4 c; in vec2 uv; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast, uHue; uniform sampler2D uArt; uniform sampler2DArray uWalls;
+    R"(in vec3 p, n, q, on; in vec4 c; in vec2 uv; out vec4 o; uniform vec4 uAxle; uniform float uLit, uFast, uHue; uniform vec3 uRim; uniform sampler2D uArt; uniform sampler2DArray uWalls;
 vec3 repaint(vec3 a) { float s = sin(uHue), k = cos(uHue); vec3 w = vec3(0.57735); return max(a * k + cross(w, a) * s + w * dot(w, a) * (1.0 - k), 0.0); }
 float line(float d, float w) { float f = fwidth(d) + 0.0015; return smoothstep(w + f, w - f * 0.3, abs(d)); }
 void main() { vec3 N = normalize(n), v = normalize(uEye - p), O = normalize(on), a = c.rgb, glow = vec3(0.0); float gloss = 0.0, k = c.a, y = q.y + 0.48;
     if (k > 0.85 && k < 0.95) { o = vec4(film(air(a * (a.r > a.g * 4.0 ? 0.4 + 1.6 * uLit : 1.0), p)), 1.0); return; }
     if (uHue < -50.0 && k > 0.35) a = vec3(dot(a, vec3(0.14, 0.12, 0.10))); // police: plain steel, no gold
+    if (uRim.x + uRim.y + uRim.z > 0.0 && k > 0.35 && max(a.r, max(a.g, a.b)) > 0.05) glow = uRim * (0.35 + 0.65 * smoothstep(0.10, 0.30, length(q.yz)));
     if (k < 0.1) { // the painted body
         float dz = min(abs(q.z - uAxle.x), abs(q.z - uAxle.y)), arch = length(vec2(dz, q.y - uAxle.z)); if (abs(q.x) > 0.58 && arch < 0.385) discard; if (!gl_FrontFacing) { o = vec4(film(air(vec3(0.004), p)), 1.0); return; }
         float u = (q.z + 2.2) / 4.4; vec3 sideC = texture(uArt, vec2(q.x < 0.0 ? u : 1.0 - u, (q.x < 0.0 ? 0.0 : 0.25) + (1.0 - y / 1.1) * 0.25)).rgb, topC = texture(uArt, vec2(u, 0.5 + (q.x + 0.9625) / 1.925 * 0.4375)).rgb;
@@ -156,6 +157,7 @@ inline const char* kFxV =
     R"(layout(location=0) in vec3 aP; layout(location=1) in vec4 aC; layout(location=2) in vec2 aU;
 uniform mat4 uVP; uniform float uSoft; out vec3 p, l; out vec4 c; out vec2 u;
 void main() { p = aP; c = aC; u = aU; vec3 q = vec3(0.010); if (uSoft > 0.5) { q = light(vec3(0.62), vec3(0.0, 1.0, 0.0), p, 0.0, 1.0); vec3 back = (uCar * vec4(0.0, 0.2, 2.3, 1.0)).xyz - p; q = (q + vec3(1.0, 0.08, 0.04) * (0.04 + 0.35 * uBrake) / (0.6 + dot(back, back))) * c.b; }
+    else if (c.r + c.g + c.b > 0.0) q = light(c.rgb, vec3(0.0, 1.0, 0.0), p, 0.0, 1.0); // paint on the road, not a shadow
     l = film(air(q, p)); gl_Position = uVP * vec4(aP, 1.0); })";
 inline const char* kFxF = R"(#version 330 core
 in vec3 p, l; in vec4 c; in vec2 u; out vec4 o; uniform float uSoft; uniform sampler2D uNoise;

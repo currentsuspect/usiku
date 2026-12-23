@@ -22,10 +22,12 @@ public:
     long money = 15000;
     long rep = 0;
     std::array<int, kParts> parts{};
+    int neon = 0;                   // the light under the car: 0 none, else one of kGlows
     float hue = 0, km = 0, sky = 0; // sky: the time of day it was, see Weather
     std::map<std::string, Result> results;
     std::map<std::string, int> jobs;   // how often each was done
     std::map<std::string, int> tapes;  // 1: heard of, 2: found
+    std::map<std::string, int> dares;  // the best speed or points at each
     std::map<std::string, int> rivals; // how often each was beaten
     int pistol = 0, shotgun = 0;       // rounds owned; a weapon with none left stays at home
     // Settings live here too: one file to keep

@@ -14,7 +14,7 @@
 struct Col {
     float r, g, b;
 };
-constexpr Col kInk{.030f, .026f, .040f}, kCream{.93f, .83f, .62f}, kGold{.93f, .60f, .14f}, kFlame{.90f, .25f, .055f},
+constexpr Col kInk{.030f, .026f, .040f}, kCream{.93f, .83f, .62f}, kWheels{.93f, .60f, .14f}, kFlame{.90f, .25f, .055f},
     kRed{.66f, .060f, .050f}, kPlum{.24f, .045f, .16f}, kTeal{.030f, .34f, .34f}, kDeep{.018f, .125f, .155f};
 using P = std::vector<V3>; // x right, y down, in pixels
 struct Paint {

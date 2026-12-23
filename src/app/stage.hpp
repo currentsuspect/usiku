@@ -10,9 +10,12 @@ namespace stage {
 inline bool posed(const std::string& what) {
     return what.rfind("line", 0) == 0 || what == "face";
 }
+inline void dare(Game& g, const std::string& what);
 inline void set(Game& g, const std::string& what) {
     g.drive();
     g.me.rep = std::max(g.me.rep, Career::repFor(5));
+    if (what.rfind("dare:", 0) == 0)
+        return dare(g, what);
     const Place& p = g.spots[0];
     const Road& r = g.world.roads[size_t(p.road.road)];
     const RoadPoint& q = r.at(p.road.i + 4);
@@ -57,6 +60,23 @@ inline void visit(Game& g, const std::string& what, float t) { // a hidden tape,
                 taken = true, g.foot.stand(q.at + d * 1.2f, std::atan2(d.x, d.z));
         }
 }
+/// dare:<id>:<metres before it>:<stars owned>, seen from the wheel
+inline void dare(Game& g, const std::string& what) {
+    char id[24] = {};
+    int before = 30, have = 0;
+    sscanf(what.c_str() + 5, "%23[^:]:%d:%d", id, &before, &have);
+    int n = 0;
+    for (const Dare& d : g.dares.all) {
+        if (n < have)
+            g.me.dares[d.id] = d.need[2], n += d.kind == Dare::Sight ? 1 : 3;
+        if (!strcmp(d.id, id) && d.way >= 0) {
+            const RoadPoint& p = g.world.roads[size_t(d.way)].at(d.from - before / 2);
+            g.car.place(g.world, p.p - p.right * 1.5f, p.dir);
+            g.car.vel = p.dir * 42;
+        }
+    }
+    g.me.neon = have >= Dares::kNeon ? 1 + have % 4 : 0;
+}
 /// Something to show on a page: a life half lived, or a race just run.
 inline void page(Game& g, const std::string& what) {
     int n = 0;
@@ -68,6 +88,10 @@ inline void page(Game& g, const std::string& what) {
         for (const Event& e : events())
             if (g.open(e) && n++ < 2)
                 g.me.results[e.id] = {n, 83.4f + float(n), 0};
+    if (what == "garage" || what == "dares")
+        for (const Dare& d : g.dares.all)
+            if (n++ % 3)
+                g.me.dares[d.id] = d.need[size_t(n % 2)] + 6, g.me.neon = 2;
     if (what == "garage")
         g.me.parts = {2, 1, 0, 3, 0, 1, 0};
     if (what == "result" && g.race) // just over the line

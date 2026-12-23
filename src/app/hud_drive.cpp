@@ -23,7 +23,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing) {
         t.text(t.small, b.x + b.w, b.y + 33 * k, g.slideAge < .1f ? angle : "Slide", ink::Dim.fade(b.a), 1);
     }
     if (g.mode == Game::Mode::Drive) {
-        law(g), tapes(g);
+        law(g), dares(g), tapes(g);
         if (g.guide.on())
             turning(g);
         if (const Event* e = g.nearby())

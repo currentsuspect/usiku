@@ -31,6 +31,17 @@ struct Moment {
     const Traffic* traffic = nullptr;
     const Loose* loose = nullptr;
     std::vector<Beacon> beacons;
+    struct Paint { // a patch of paint lying on the ground
+        V3 at[4];
+        float c[4];
+    };
+    std::vector<Paint> paint;
+    struct Arch { // two poles, and a string of lights from one to the other
+        V3 a, b, colour;
+    };
+    std::vector<Arch> arches;
+    V3 rim;            // the light in the player's wheels
+    bool blue = false; // and what comes out of the exhaust
     bool hideOwnCar = false;
     float rush = 0;                     // 0..1, how fast it should feel
     const Folk* folk = nullptr;         // whoever is on foot, the player first
@@ -62,6 +73,7 @@ public:
     Dodge dodge; // passers-by who have had to jump
     Canvas canvas;
     int triangles = 0;
+    void strings(const Moment& now); // the arches
     Stopwatch watch{getenv("PARTS") != nullptr};
 
 private:

@@ -1,4 +1,5 @@
 #pragma once
+#include "game/dares.hpp"
 #include "game/guide.hpp"
 #include "game/jobs.hpp"
 #include "game/places.hpp"
@@ -38,6 +39,7 @@ public:
     Work work;
     Police police;
     Tapes tapes;
+    Dares dares;
     Rivalry rivalry;
     Mode mode = Mode::Menu;
     /// Moves everything on by `dt`; call it often with whatever time has passed.

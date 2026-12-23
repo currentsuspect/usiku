@@ -143,6 +143,8 @@ void Hud::listen(const Game& g) {
               under, "+KES " + money(f.money) + "    +" + std::to_string(f.rep) + " name",
               f.won ? ink::Hot : ink::Paper, 5.5f, iconOf(f.event->kind)});
     }
+    if (fresh(5, g.dares.last.since) && g.dares.last.dare)
+        dared(g);
     if (known && level > known)
         tell({"Level " + std::to_string(level), "People know the name. New races are open.", "", ink::Teal, 4});
     known = level;

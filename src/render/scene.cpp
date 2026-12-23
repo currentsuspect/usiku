@@ -259,6 +259,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     if (now.loose)
         drawLoose(now.loose->items, v, living);
     lightBars(now);
+    strings(now);
     drawBirds(v.eye, t, living);
     glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
     glBindVertexArray(alive.vao);
@@ -290,6 +291,9 @@ void Scene::draw(const Moment& now, int width, int height) {
     glUniform1f(fx["uSoft"], 0);
     stream.v.clear();
     effects.marks(v, stream.v);
+    for (const Moment::Paint& p : now.paint)
+        for (int k : {0, 1, 2, 0, 2, 3})
+            stream.v.push_back({p.at[k], {p.c[0], p.c[1], p.c[2], p.c[3]}, 0, 0});
     auto shadow = [&](V3 o, V3 r, V3 f, float a) {
         const V3 c[4] = {o - r - f, o + r - f, o + r + f, o - r + f};
         for (int k : {0, 1, 2, 0, 2, 3})
@@ -405,10 +409,13 @@ void Scene::drawCars(const Moment& now) {
             const bool fast = std::fabs(wh.spin) > 24;
             glUniformMatrix4fv(car["uM"], 1, GL_FALSE, basis(x, y, cross(x, y), o).m);
             glUniform1f(car["uFast"], fast);
+            const V3 rim = n ? V3{} : now.rim;
+            glUniform3f(car["uRim"], rim.x, rim.y, rim.z);
             glBindVertexArray(wheels[fast].vao);
             glDrawElements(GL_TRIANGLES, wheels[fast].n, GL_UNSIGNED_INT, nullptr);
         }
         glUniform1f(car["uFast"], 0);
+        glUniform3f(car["uRim"], 0, 0, 0);
     }
     glUniform1f(car["uHue"], 0); // everything alive is drawn with the same program
 }
@@ -426,6 +433,33 @@ void Scene::lightBars(const Moment& now) {
             const V3 col = (s < 0 ? V3{.10f, .22f, 1} : V3{1, .10f, .16f}) * (.25f + 1.9f * on);
             const float a = s < 0 ? -.47f : .09f;
             put.block(f, {a, .02f, -.085f}, {a + .38f, .12f, .085f}, col, kind::Lit);
+        }
+    }
+}
+void Scene::strings(const Moment& now) {
+    Builder put{living};
+    for (const Moment::Arch& a : now.arches) {
+        if (!now.view.sees((a.a + a.b) * .5f, 12))
+            continue;
+        const V3 up{0, 1, 0}, wood{.10f, .065f, .045f};
+        V3 top[2] = {a.a, a.b};
+        for (V3& p : top) {
+            p.y = w.height(p.x, p.z);
+            put.tube(p - up * .3f, p + up * 6.4f, .075f, .05f, wood, 6);
+            p.y += 6.3f;
+        }
+        constexpr int N = 14;
+        V3 was = top[0];
+        for (int i = 1; i <= N; ++i) {
+            const float t = float(i) / N, sag = 1.1f * 4 * t * (1 - t);
+            const V3 p = top[0] + (top[1] - top[0]) * t - up * (sag + .05f * std::sin(now.time * 1.3f + t * 9) * sag);
+            put.tube(was, p, .012f, .012f, {.02f, .02f, .025f}, 3);
+            if (i < N) {
+                const float beat = .65f + .35f * std::sin(now.time * 3 - float(i) * .9f);
+                put.block({p, {1, 0, 0}, up, {0, 0, 1}}, {-.15f, -.38f, -.15f}, {.15f, -.04f, .15f},
+                          a.colour * (.5f + beat), kind::Lit);
+            }
+            was = p;
         }
     }
 }
@@ -548,9 +582,10 @@ void Scene::lightsInTheAir(const Moment& now) {
             for (int i = 0; i < 4; ++i) {
                 const float k = float(i);
                 glow(v, o - me.f * (.10f + .13f * k * f), (.17f - .028f * k) * (1 + f),
-                     V3{.9f, .50f - .10f * k, .30f - .09f * k} * f, i ? 0.f : 1.f);
+                     (now.blue ? V3{.16f, .38f - .06f * k, 1.1f} : V3{.9f, .50f - .10f * k, .30f - .09f * k}) * f,
+                     i ? 0.f : 1.f);
             }
-            glow(v, o, .9f, V3{.32f, .15f, .05f} * f, 0);
+            glow(v, o, .9f, (now.blue ? V3{.05f, .14f, .42f} : V3{.32f, .15f, .05f}) * f, 0);
         }
     for (const Effects::Spark& q : effects.sparks)
         if (q.age < .6f)
@@ -572,6 +607,12 @@ void Scene::lightsInTheAir(const Moment& now) {
                 glow(v, p, 1.5f, col, .5f);
                 streak(v, p, c.p.y - .48f, .6f, col * .8f);
             }
+    for (const Moment::Arch& a : now.arches)
+        for (int i = 1; i < 14; i += 2) {
+            const float s = float(i) / 14;
+            const V3 p = a.a + (a.b - a.a) * s;
+            glow(v, {p.x, w.height(p.x, p.z) + 6.15f - 4.4f * s * (1 - s), p.z}, 1.1f, a.colour * .45f, .6f);
+        }
     for (const Beacon& b : now.beacons) {
         glow(v, b.p, b.size, b.colour, 1);
         streak(v, b.p, b.p.y - 1, .5f, b.colour * .8f);

@@ -1,5 +1,5 @@
 #include "game/game.hpp"
-Game::Game(const World& w) : world(w), spots(places(w)), guide(w), foot(w), work(w, spots), tapes(w) {
+Game::Game(const World& w) : world(w), spots(places(w)), guide(w), foot(w), work(w, spots), tapes(w), dares(w) {
     for (const Event& e : events()) {
         const Route r = raceRoute(w, e);
         starts.push_back(r.p.empty() ? V3{} : r.at(kStartLine).p);
@@ -189,11 +189,13 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         law();
     if (mode == Mode::Drive) {
         tapes.step(at(), foot.out(), me, dt);
+        dares.seen(at(), me);
         guide.update(at(), facing(), dt);
         // A job keeps its light on until the thing is done
         if (guide.on() && !work.now && std::hypot(at().x - guide.goal.x, at().z - guide.goal.z) < 22)
             guide.clear();
     }
+    dares.step(car, mode == Mode::Drive && !foot.out() && !asleep, traffic.all, traffic.hit, me, dt);
     finish.since += dt;
     if (past && finish.since > 5) { // each goes home once nobody is looking
         for (size_t i = past->rivals.size(); i-- > 0;) {
