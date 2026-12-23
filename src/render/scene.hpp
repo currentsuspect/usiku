@@ -4,6 +4,7 @@
 #include "render/effects.hpp"
 #include "render/tiles.hpp"
 #include "sim/traffic.hpp"
+#include "world/weather.hpp"
 
 #include <memory>
 /// How much the graphics card is asked to do. See `quality()`.
@@ -19,8 +20,9 @@ struct Beacon {             // a light the game puts in the world: race gates, r
 /// One moment of the game, ready to be drawn.
 struct Moment {
     View view;
-    float time = 0, night = 0; // night: 0 just after sunset, 1 the middle of it
-    std::vector<Pose> cars;    // the player first
+    float time = 0;
+    const Weather* sky = nullptr;
+    std::vector<Pose> cars; // the player first
     std::vector<float> hues, brakes;
     const Traffic* traffic = nullptr;
     std::vector<Beacon> beacons;
@@ -62,7 +64,8 @@ private:
     Stream<FxV> stream;
     Shape living;
     std::vector<Lamp> flames;
-    float flashIn = 14, flashAge = 9, flashSize = 0, last = 0, wet = 0, city = 0;
+    float last = 0, wet = 0, city = 0, lampsOn = 1; // lampsOn: how much lamps matter beside the daylight
+    V3 lastEye;
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
     void drawTraffic(const Moment& now);

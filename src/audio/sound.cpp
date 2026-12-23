@@ -51,6 +51,14 @@ CarSound::CarSound(float rate) : R(rate) {
     tick.set(5200, 0.8f, R);
     roadLr[0].set(250, 0.6f, R);
     roadLr[1].set(290, 0.6f, R);
+    for (size_t i = 0; i < 2; ++i) {
+        hiss[i].set(i ? 5200 : 4600, 0.35f, R);
+        wash[i].set(i ? 760 : 690, 0.5f, R);
+    }
+    pat.set(1500, 1.6f, R);
+    patLow.set(420, 1.1f, R);
+    pour.time(0.8f, R);
+    dark.time(2, R);
     leaf[0].set(2100, 0.5f, R);
     leaf[1].set(2500, 0.5f, R);
     low[0].set(210, 0.6f, R);
@@ -98,8 +106,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tSpeed = get(h.speed), tF = get(h.slideF), tR = get(h.slideR), tSide = get(h.side),
                 tRough = get(h.rough), tCut = get(h.cut), tIn = get(h.inside), tVol = get(h.volume),
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
-                tScr = get(h.scrape), tTh = get(h.thump), tNear = get(h.nearGap), tPan = get(h.nearPan),
-                tRush = get(h.nearRush), tKind = get(h.nearKind), tHorn = get(h.horn), tOn = get(h.running);
+                tRain = get(h.rain), tDark = get(h.dark), tScr = get(h.scrape), tTh = get(h.thump),
+                tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
+                tHorn = get(h.horn), tOn = get(h.running);
     if (tTh > wasThump + 0.08f) {
         thumpAge = 0;
         thumpSize = tTh;
@@ -278,6 +287,25 @@ void CarSound::render(Hear& h, float* out, int frames) {
                     nR += v * (0.55f + 0.45f * c.pan);
                 }
             }
+        }
+        // --- rain: a wide hiss off the road, a deeper wash off everything else, and drops on the roof overhead
+        const float po = pour(tRain), hush = (1 - 0.85f * po) * (0.25f + 0.75f * dark(tDark)); // crickets wait it out
+        nL *= hush;
+        nR *= hush;
+        if (po > 0.003f) {
+            const float r1 = n1(), r2 = n6(), lift = std::sqrt(po);
+            if (n4() > 1 - 0.0045f * po)
+                drop = 0.5f + 0.5f * n5.unit();
+            if (n3() > 1 - 0.0016f * po)
+                dropLow = 0.5f + 0.5f * n5.unit();
+            const float roof = pat.bp(n2() * drop) * 0.55f + patLow.bp(n4() * dropLow) * 0.9f;
+            drop *= 0.9965f;
+            dropLow *= 0.998f;
+            const float cover = 0.45f + 0.55f * on.y; // under a roof, or out in it
+            nL += (hiss[0].bp(r1) * 0.085f * (1 - 0.45f * in) + wash[0].bp(r2) * 0.085f) * lift +
+                  roof * po * cover * 0.30f;
+            nR += (hiss[1].bp(r2) * 0.085f * (1 - 0.45f * in) + wash[1].bp(r1) * 0.085f) * lift +
+                  roof * po * cover * 0.26f;
         }
         gustWait -= dt;
         if (gustWait <= 0) {

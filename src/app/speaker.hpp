@@ -59,6 +59,8 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
         right = std::max(r.rail[i] & (with ? 2 : 1) ? 1.f : 0.f, town * .6f);
     }
     h.village = town;
+    h.rain = g.sky.rain;
+    h.dark = g.sky.night();
     h.wallL = left;
     h.wallR = right;
     h.scrape = car.scrape * clamp01(car.speed() / 12);

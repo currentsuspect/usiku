@@ -81,7 +81,8 @@ void Car::step(const World& world, const Controls& c, float dt) {
         if (!w[i].touching)
             w[i].comp = 0;
         w[i].road = gr[i].road;
-        w[i].ground = gr[i].grip;
+        const bool hardRoad = gr[i].surface == Surface::Tarmac || gr[i].surface == Surface::Paving;
+        w[i].ground = gr[i].grip * (hardRoad ? rainGrip : 1);
         w[i].surface = gr[i].surface;
     }
     // Roll control: with one side in the air the car tips far more easily than it did on four wheels, and good tyres

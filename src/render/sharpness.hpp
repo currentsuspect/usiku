@@ -14,11 +14,12 @@ public:
             return false;
         const float s = between * .001f;
         const bool missed = between > kFrame * 1.2f && card > kFrame * .75f; // late, and the card is the reason
-        late += ((missed ? 1.f : 0.f) - late) * (1 - std::exp(-s / .35f));
+        late +=
+            ((missed ? 1.f : 0.f) - late) * (1 - std::exp(-s / 1.1f)); // the share of late ones, over a second or so
         work += (card - work) * (1 - std::exp(-s / .35f));
         since += s;
         wait = std::max(0.f, wait - s);
-        if (late > .6f && since > .5f && scale > kLeast) {
+        if (late > .11f && since > .5f && scale > kLeast) {
             if (tried) // the last step up was one too many: leave it longer before the next
                 patience = std::min(patience * 2, 120.f);
             wait = patience;
@@ -26,7 +27,7 @@ public:
         }
         if (since > 4) // it held
             tried = false;
-        return late < .05f && since > 1.5f && wait <= 0 && scale < 1 && to(scale * 1.07f, true);
+        return late < .03f && since > 1.5f && wait <= 0 && scale < 1 && to(scale * 1.07f, true);
     }
 
 private:

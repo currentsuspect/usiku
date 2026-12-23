@@ -53,8 +53,10 @@ your own ghost on every route, new events, weather and rivals each night.
   into shapes on a worker thread. `Tiles` keeps full squares near the car, simpler ones to 700 m, and the whole horizon.
 - Building fronts are painted in code into one texture with layers. Window glass is marked in the paint, so any window can
   be lit.
-- `Canvas` draws the picture smaller than the screen when the graphics card needs it, by its own timing. Text and map are
+- `Canvas` draws the picture smaller than the screen when frames come late and the card is the reason. Text and map are
   drawn after, at full sharpness.
+- `Weather` turns the day (48 minutes: 26 of night, 10 of full light) and brings the rain. One set of numbers feeds the
+  tyres, the sound, the sky, the lamps and whoever opens an umbrella. `--hour 11 --rain 1` starts anywhere in it.
 - `Game` runs an evening without graphics. `race_check` puts a computer driver in the player's seat for every event, so a
   race that cannot be finished never ships.
 

@@ -1,6 +1,7 @@
 // Runs every event the way a player would meet it, with a computer driver in the player's seat, and checks that saves
 // survive.
 #include "game/race.hpp"
+#include "world/weather.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <future>
 namespace {
 constexpr float dt = 1 / 400.f;
+float hold = 1; // less in the rain
 int failures = 0;
 void expect(bool ok, const std::string& what) {
     if (!ok) {
@@ -55,6 +57,9 @@ Report run(const World& w, const Event& e) {
         Keys k;
         if (r.stage != Race::Stage::Grid)
             k = bot(r.route, me, dt);
+        me.rainGrip = hold;
+        for (auto& rival : r.rivals)
+            rival->car.rainGrip = hold;
         me.step(w, h(k, me, dt), dt);
         r.step(w, me, dt);
         if (r.all[0].still > 8 && r.all[0].time <= 0) { // what a player does with R
@@ -98,6 +103,7 @@ void saves(const std::string& file) {
     expect(a.buy(Part::Tyres) && a.money == before - cost, "buying a part takes its price");
     a.rep = 5000;
     a.hue = 1.25f;
+    a.sky = 1234;
     a.finish("uhuru-loop", {2, 91.5f, 0});
     expect(!a.finish("uhuru-loop", {3, 99, 0}), "a worse finish is not a new best");
     expect(a.finish("uhuru-loop", {1, 95, 0}) && a.results["uhuru-loop"].place == 1 &&
@@ -105,7 +111,7 @@ void saves(const std::string& file) {
            "best place and best time are kept apart");
     Career b;
     expect(a.save(file) && b.load(file), "a save can be written and read");
-    expect(b.money == a.money && b.rep == 5000 && b.parts == a.parts && b.hue == a.hue &&
+    expect(b.money == a.money && b.rep == 5000 && b.parts == a.parts && b.hue == a.hue && b.sky == a.sky &&
                b.results["uhuru-loop"].place == 1,
            "a save gives everything back");
     FILE* f = fopen(file.c_str(), "w");
@@ -133,8 +139,14 @@ void saves(const std::string& file) {
 int main(int argc, char** argv) {
     static World w;
     const char* only = argc > 1 ? argv[1] : nullptr;
+    if (only && !strcmp(only, "--wet")) { // every race again on a soaked road
+        Weather soaked;
+        soaked.wet = 1;
+        hold = soaked.grip();
+        only = nullptr;
+    }
     if (!only)
-        saves("race_check_save.txt");
+        saves(hold < 1 ? "race_check_save_wet.txt" : "race_check_save.txt");
     // Two at a time: this machine has two real cores
     const auto& all = events();
     std::atomic<size_t> next{0};

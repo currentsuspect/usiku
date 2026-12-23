@@ -22,7 +22,7 @@ public:
     long money = 15000;
     long rep = 0;
     std::array<int, kParts> parts{};
-    float hue = 0, km = 0;
+    float hue = 0, km = 0, sky = 0; // sky: the time of day it was, see Weather
     std::map<std::string, Result> results;
     std::map<std::string, int> jobs; // how often each was done
     int pistol = 0, shotgun = 0;     // rounds owned; a weapon with none left stays at home

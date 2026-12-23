@@ -8,13 +8,14 @@
 
 #include <cstring>
 #include <future>
+#include <utility>
 namespace {
 const std::string kAssets = USIKU_ROOT "/assets";
 struct Options {
     bool demo = false, windowed = false, empty = false;
     bool paced = false;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
-    float bench = 0, shotAt = 0, scale = 0, night = -1;
+    float bench = 0, shotAt = 0, scale = 0, hour = -1, rain = -1;
     const char* scene = nullptr; // a staged moment on foot: street, fight, guns, talk, carry
     const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr, *guide = nullptr;
     bool offline() const { return shot || bench > 0; }
@@ -55,8 +56,10 @@ Options read(int argc, char** argv) {
             o.width = std::max(160, int(number())); // with --bench or --shot, always 16 by 9
         else if (a == "--scale")
             o.scale = std::clamp(number(), .3f, 1.f); // hold the picture at one sharpness
-        else if (a == "--night")
-            o.night = clamp01(number());
+        else if (a == "--hour")
+            o.hour = number(); // start at this time of day
+        else if (a == "--rain")
+            o.rain = clamp01(number()); // hold the weather there
         else if (a == "--window")
             o.windowed = true;
         else if (a == "--empty")
@@ -153,8 +156,18 @@ int main(int argc, char** argv) {
         scene.canvas.scale = o.scale, scene.canvas.fixed = true;
     else
         scene.canvas.fixed = o.shot != nullptr;
+    for (const char* name : {o.race, o.route})
+        if (name && !eventCalled(name)) {
+            fprintf(stderr, "there is no event called \"%s\". There are:\n", name);
+            for (const Event& e : events())
+                fprintf(stderr, "  %s\n", e.id);
+            return 2;
+        }
     Game game(*world);
     game.me = past;
+    game.sky.time = past.sky;
+    if (o.hour >= 0)
+        game.sky.until(o.hour);
     game.home();
     if (o.empty)
         game.traffic.density = 0;
@@ -408,7 +421,10 @@ int main(int argc, char** argv) {
         Moment now;
         const float ahead = game.leftover();
         now.time = t;
-        now.night = o.night >= 0 ? o.night : game.night();
+        if (o.rain >= 0)
+            game.sky.rain = o.rain, game.sky.cloud = std::max(.3f, o.rain),
+            game.sky.wet = mix(game.sky.wet, 1.f, o.rain);
+        now.sky = &game.sky;
         for (Car* c : game.cars())
             now.cars.push_back(Pose(*c, ahead));
         now.hues.push_back(game.me.hue);
@@ -464,8 +480,12 @@ int main(int argc, char** argv) {
                         now.beacons.push_back(
                             {p.p + p.right * (s * (r.width(kStartLine) + .6f)) + V3{0, h, 0}, {.9f, .36f, .12f}, 1.5f});
         }
+        const bool rolls = std::exchange(game.sky.thunder, false);
         if (speaker) {
             speaker->loud = float(game.me.volume) / 10;
+            if (rolls)
+                speaker->foley.play(Sfx::Thunder,
+                                    (.35f + .65f * std::exp(-game.sky.bolt.far / 900)) * game.sky.bolt.size);
             listen(speaker->hear, game, now.hideOwnCar,
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
