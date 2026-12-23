@@ -65,6 +65,22 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     h.wallR = right;
     h.scrape = car.scrape * clamp01(car.speed() / 12);
     h.thump = std::max(g.traffic.hit, car.crash);
+    float cry = 0, pan = 0, rush = 0;
+    if (g.police.state != Police::State::Quiet)
+        for (auto& c : g.police.cops) {
+            if (c->wreck)
+                continue;
+            const V3 d = c->car.pos - g.at(), r = g.foot.out() ? V3{-g.facing().z, 0, g.facing().x} : car.right();
+            const float l = std::max(1.f, len(d)), much = 1 / (1 + l * l / 1600);
+            if (much > cry) {
+                cry = much;
+                pan = std::clamp(dot(d, r) / l, -1.f, 1.f);
+                rush = -dot(c->car.vel - (g.foot.out() ? V3{} : car.vel), d) / l;
+            }
+        }
+    h.siren = cry;
+    h.sirenPan = pan;
+    h.sirenRush = rush;
     const Mover* near = nullptr;
     float closest = 1e9f;
     for (const Mover& m : g.traffic.all) {

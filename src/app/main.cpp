@@ -15,7 +15,8 @@ struct Options {
     bool demo = false, windowed = false, empty = false;
     bool paced = false;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
-    float bench = 0, shotAt = 0, scale = 0, hour = -1, rain = -1;
+    float bench = 0, shotAt = 0, scale = 0, hour = -1, rain = -1, wanted = 0;
+    bool behind = false, patrol = false;
     const char* scene = nullptr; // a staged moment on foot: street, fight, guns, talk, carry
     const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr, *guide = nullptr;
     bool offline() const { return shot || bench > 0; }
@@ -58,6 +59,12 @@ Options read(int argc, char** argv) {
             o.scale = std::clamp(number(), .3f, 1.f); // hold the picture at one sharpness
         else if (a == "--hour")
             o.hour = number(); // start at this time of day
+        else if (a == "--patrol")
+            o.patrol = true; // watch the last police car instead
+        else if (a == "--behind")
+            o.behind = true; // look back
+        else if (a == "--wanted")
+            o.wanted = number(); // start with the police after you, 0..5
         else if (a == "--rain")
             o.rain = clamp01(number()); // hold the weather there
         else if (a == "--window")
@@ -225,7 +232,7 @@ int main(int argc, char** argv) {
         atlas.open(game);
     }
     std::vector<float> frames, handed; // whole frames, and the processor's share of them
-    float t = 0, shown = 0, sinceSave = 0, fade = 1, over = 0;
+    float wanted = o.wanted, t = 0, shown = 0, sinceSave = 0, fade = 1, over = 0;
     unsigned bangs = 0;
     Game::Mode was = game.mode;
     Uint64 prev = SDL_GetTicksNS();
@@ -404,6 +411,8 @@ int main(int argc, char** argv) {
             fade = 1;
             scene.figures.forget();
         }
+        if (std::exchange(game.nicked, false))
+            fade = 1;
         if (o.empty)
             game.traffic.clear();
         if (game.mode == Game::Mode::Over && was != Game::Mode::Over)
@@ -421,6 +430,8 @@ int main(int argc, char** argv) {
         Moment now;
         const float ahead = game.leftover();
         now.time = t;
+        if (wanted > 0 && t > 3)
+            game.police.crime(game.at(), std::exchange(wanted, 0.f), 260);
         if (o.rain >= 0)
             game.sky.rain = o.rain, game.sky.cloud = std::max(.3f, o.rain),
             game.sky.wet = mix(game.sky.wet, 1.f, o.rain);
@@ -434,6 +445,12 @@ int main(int argc, char** argv) {
                 now.hues.push_back(r->hue);
                 now.brakes.push_back(r->hands.brk);
             }
+        for (auto& p : game.police.cops) {
+            now.hues.push_back(kPolice);
+            now.brakes.push_back(p->hands.brk);
+        }
+        now.police = game.police.cops.size();
+        now.alight = game.police.state != Police::State::Quiet;
         now.traffic = &game.traffic;
         const Pose& me = now.cars[0];
         const float aspect = float(W) / float(H);
@@ -444,12 +461,16 @@ int main(int argc, char** argv) {
                                      menu.page == Menu::Page::Result ? 0 : 1.5f, aspect);
         else if (grid)
             now.view = Camera::round(*world, me, 2.5f + (3.6f - game.race->countdown) * .5f, 5.6f, 1.1f, 0, aspect);
-        else
+        else {
+            camera.behind = o.behind || k[SDL_SCANCODE_B];
             now.view = camera.chase(*world, me, dt, t, aspect);
+        }
         if (game.foot.out() && !showing) {
             const View over = camera.walk(game, real, t, aspect, street.shake, street.kick);
             now.view = game.foot.swing < 1 ? Camera::between(now.view, over, game.foot.swing, aspect) : over;
         }
+        if (o.patrol && now.police)
+            now.view = Camera::round(*world, now.cars.back(), .9f + t * .3f, 5.2f, 1.3f, 0, aspect);
         if (o.scene)
             stage::frame(game, o.scene, now.view, aspect);
         street.show(game, now, dt);

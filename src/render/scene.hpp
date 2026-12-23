@@ -17,13 +17,16 @@ struct Beacon {             // a light the game puts in the world: race gates, r
     V3 p, colour;
     float size = 3;
 };
+constexpr float kPolice = -99;
 /// One moment of the game, ready to be drawn.
 struct Moment {
     View view;
     float time = 0;
     const Weather* sky = nullptr;
-    std::vector<Pose> cars; // the player first
-    std::vector<float> hues, brakes;
+    std::vector<Pose> cars;          // the player first
+    std::vector<float> hues, brakes; // a hue of kPolice is their paint, not a colour
+    size_t police = 0;               // the last this many cars are theirs
+    bool alight = false;             // with the blue lights going
     const Traffic* traffic = nullptr;
     std::vector<Beacon> beacons;
     bool hideOwnCar = false;
@@ -69,6 +72,7 @@ private:
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
     void drawTraffic(const Moment& now);
+    void lightBars(const Moment& now);
     void lightsInTheAir(const Moment& now);
     void glow(const View& v, V3 p, float size, V3 colour, float heart);
     void streak(const View& v, V3 p, float ground, float width, V3 colour);

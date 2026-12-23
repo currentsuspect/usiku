@@ -30,7 +30,7 @@ public:
     float gap(const Car& car) const;                  // metres to the car
     void stand(V3 at, float face);                    // put down somewhere, out of the car
     void reset();                                     // back in the seat, everyone else gone
-    void step(FootKeys& keys, const Car& car, const Traffic& traffic, float dt);
+    void step(FootKeys& keys, const Car& car, const Traffic& traffic, float dt, const std::vector<Car*>& others = {});
     V3 facing() const { return {-std::sin(yaw), 0, -std::cos(yaw)}; }
     V3 gaze() const { return {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)}; }
 

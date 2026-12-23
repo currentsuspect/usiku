@@ -86,6 +86,11 @@ CarSound::CarSound(float rate) : R(rate) {
     rush[1].set(690, 0.5f, R);
     radio.set(950, 0.45f, R);
     horns.set(2400, 0.7f, R);
+    wail.set(1150, 0.8f, R);
+    wailTop.set(2600, 0.6f, R);
+    sir.time(0.12f, R);
+    sirPan.time(0.08f, R);
+    sirRush.time(0.10f, R);
     for (size_t i = 0; i < cr.size(); ++i)
         cr[i].wait = 0.3f * float(i);
     grav.set(1500, 0.7f, R);
@@ -108,7 +113,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
                 tRain = get(h.rain), tDark = get(h.dark), tScr = get(h.scrape), tTh = get(h.thump),
                 tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
-                tHorn = get(h.horn), tOn = get(h.running);
+                tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
+                tSirRush = get(h.sirenRush);
     if (tTh > wasThump + 0.08f) {
         thumpAge = 0;
         thumpSize = tTh;
@@ -404,6 +410,24 @@ void CarSound::render(Hear& h, float* out, int frames) {
                                      : 0;
         const float oL = dz * (1 - 0.7f * np) + aA * (1 - 0.9f * np) + hn * (1 - 0.6f * np),
                     oR = dz * (1 + 0.7f * np) + aB * (1 + 0.9f * np) + hn * (1 + 0.6f * np);
+        // --- a siren: one horn that climbs and falls, a second a little behind it, softened by the air between
+        const float si = sir(tSir), spn = sirPan(tSirPan), srs = sirRush(tSirRush);
+        float sirL = 0, sirR = 0;
+        if (si > 0.001f) {
+            sirT += dt * 0.42f;
+            sirT -= std::floor(sirT);
+            const float up = sirT < 0.38f ? sirT / 0.38f : 1 - (sirT - 0.38f) / 0.62f,
+                        sHz = (520 + 560 * up * (2 - up)) * (1 + srs * 0.0029f);
+            sirP += sHz * dt;
+            sirP -= std::floor(sirP);
+            sirP2 += sHz * 1.007f * dt;
+            sirP2 -= std::floor(sirP2);
+            const float tri = std::fabs(sirP * 4 - 2) - 1 + 0.6f * (std::fabs(sirP2 * 4 - 2) - 1),
+                        s = wailTop.lp(wail.bp(drive(tri * 1.6f)) * 1.1f + tri * 0.25f * si) * si * 0.20f *
+                            (1 - 0.45f * in);
+            sirL = s * (1 - 0.6f * spn);
+            sirR = s * (1 + 0.6f * spn);
+        }
         thumpAge += dt;
         const float hitS = thumpAge < 0.5f ? (std::sin(2 * kPi * 58 * thumpAge) * std::exp(-thumpAge * 16) * 1.1f +
                                               metal2.bp(n2()) * std::exp(-thumpAge * 26) * 1.6f +
@@ -412,10 +436,10 @@ void CarSound::render(Hear& h, float* out, int frames) {
                                            : 0;
         const float g = vol(tVol) * 0.46f, wide = 0.20f + 0.10f * vi;
         out[f * 2] = drive((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL +
-                            hL * wide + nL * still * 2.6f + oL + hitS) *
+                            hL * wide + nL * still * 2.6f + oL + sirL + hitS) *
                            g);
         out[f * 2 + 1] = drive((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f +
-                                wR + hR * wide + nR * still * 2.6f + oR + hitS) *
+                                wR + hR * wide + nR * still * 2.6f + oR + sirR + hitS) *
                                g);
     }
 }

@@ -2,6 +2,7 @@
 #include "game/guide.hpp"
 #include "game/jobs.hpp"
 #include "game/places.hpp"
+#include "game/police.hpp"
 #include "game/race.hpp"
 #include "sim/traffic.hpp"
 #include "world/weather.hpp"
@@ -21,6 +22,7 @@ public:
     std::unique_ptr<Race> race;
     Foot foot;
     Work work;
+    Police police;
     Mode mode = Mode::Menu;
     /// Moves everything on by `dt`; call it often with whatever time has passed.
     void run(const Keys& keys, float dt) {
@@ -45,6 +47,7 @@ public:
     float down = 0;        // seconds since the player was knocked out, 0 while standing
     bool woke = false;     // just came to at the clinic; whoever draws clears it
     long lost = 0;         // what that cost
+    bool nicked = false;   // just let go by the police, with `lost` paid; whoever draws clears it
     bool open(const Event& e) const { return me.level() >= e.level; }
     float slide = 0, slideAge = 9, slideShown = 0; // the slide going on, seconds since it ended, and the points to show
     long won = 0, wonRep = 0;                      // from the race just finished
@@ -56,13 +59,15 @@ public:
     static constexpr float kStep = 1 / 400.f;
 
 private:
-    float owed = 0, trafficOwed = 0, lookWait = 0;
+    float owed = 0, trafficOwed = 0, lookWait = 0, wasHit = 0;
+    size_t heard = 0; // how much of what happened on foot the police have been told
     const Event* near = nullptr;
     std::vector<V3> starts;
     Autopilot after{.push = .45f};
     void step(const Keys& keys, FootKeys& walk);
     void afoot(FootKeys& walk, float dt);
     void pockets(bool save);
+    void law();
     void score();
     void close();
 };

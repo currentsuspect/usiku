@@ -55,6 +55,9 @@ your own ghost on every route, new events, weather and rivals each night.
   be lit.
 - `Canvas` draws the picture smaller than the screen when frames come late and the card is the reason. Text and map are
   drawn after, at full sharpness.
+- `Police` know only what they have seen. A patrol needs you in sight, buildings and hills hide you, backup drives to
+  where you were last seen, and a chase ends when nobody has seen you for long enough. Their cars use the same `Car`.
+  `--wanted 3` starts with them after you, `--patrol` watches one of them.
 - `Weather` turns the day (48 minutes: 26 of night, 10 of full light) and brings the rain. One set of numbers feeds the
   tyres, the sound, the sky, the lamps and whoever opens an umbrella. `--hour 11 --rain 1` starts anywhere in it.
 - `Game` runs an evening without graphics. `race_check` puts a computer driver in the player's seat for every event, so a

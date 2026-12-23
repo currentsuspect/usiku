@@ -161,6 +161,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
             t.text(t.small, X / 2, 120 * k, std::to_string(int(std::fabs(g.car.drift()) * 57.3f + .5f)) + " degrees",
                    ink::Dim, .5f);
     }
+    if (g.mode == Game::Mode::Drive)
+        law(g, dt);
     if (g.mode == Game::Mode::Drive && g.guide.on())
         turning(g);
     if (g.mode == Game::Mode::Drive) {
@@ -184,8 +186,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
             shade(X / 2, Y * .17f + 7 * k, 420 * k, 34 * k, .8f * std::min(1.f, message));
             t.text(t.small, X / 2, Y * .17f,
                    "Arrows or WASD to drive. Space for the handbrake. R puts you back on the road.", c, .5f);
-            t.text(t.small, X / 2, Y * .17f + 24 * k, "F to get out. M for the map. C camera. Esc for the menu.", c,
-                   .5f);
+            t.text(t.small, X / 2, Y * .17f + 24 * k,
+                   "F to get out. M for the map. C camera. B looks back. Esc for the menu.", c, .5f);
         }
     }
 }
@@ -217,13 +219,19 @@ void Hud::shade(float x, float y, float w, float h, float dark) {
     auto put = [&](float a, float b, float d) {
         t.s.v.push_back({x + a * w, y + b * h, -1, -1, {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], d}});
     };
-    const float in = .62f;
-    for (float a : {-1.f, 1.f})
-        for (float b : {-1.f, 1.f}) {
-            put(0, 0, dark), put(a * in, 0, dark * .85f), put(a * in, b, 0);
-            put(0, 0, dark), put(a * in, b, 0), put(0, b, 0);
-            put(a * in, 0, dark * .85f), put(a, 0, 0), put(a * in, b, 0);
+    // An oval that thins out in rings, so it has no edge and no corners even on a bright sky
+    constexpr float ring[] = {0, .30f, .55f, .78f, 1}, thin[] = {1, .82f, .45f, .14f, 0};
+    constexpr int N = 24;
+    for (int n = 0; n < N; ++n) {
+        const float a = 6.2831853f * float(n) / N, b = 6.2831853f * float(n + 1) / N, ax = std::cos(a),
+                    ay = std::sin(a), bx = std::cos(b), by = std::sin(b);
+        for (int r = 0; r < 4; ++r) {
+            const float in = ring[r], out = ring[r + 1], di = dark * thin[r], d = dark * thin[r + 1];
+            put(ax * in, ay * in, di), put(ax * out, ay * out, d), put(bx * out, by * out, d);
+            if (r)
+                put(ax * in, ay * in, di), put(bx * out, by * out, d), put(bx * in, by * in, di);
         }
+    }
 }
 void Hud::dial(const Game& g) {
     const float rx = X - 48 * k, by = Y - 46 * k, w = 252 * k, x0 = rx - w, y0 = by + 14 * k,
@@ -334,6 +342,20 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
     };
     for (const Mover& m : g.traffic.all)
         spot(m.pos, m.ride == Ride::Boda ? 1.8f : 2.6f, ink::Paper.fade(.5f));
+    if (g.police.state == Police::State::Search) { // where they will be looking
+        const V3 q = on(g.police.last);
+        for (int i = 0; i < 28; i += 2) {
+            const float a = .2243995f * float(i), b = a + .2243995f, r = 90 * zoom;
+            ribbon(q + V3{std::cos(a) * r, std::sin(a) * r, 0}, q + V3{std::cos(b) * r, std::sin(b) * r, 0}, 1.8f,
+                   ink::Red.fade(.8f));
+        }
+    }
+    for (auto& c : g.police.cops)
+        if (!c->wreck)
+            spot(c->car.pos, 4.2f,
+                 g.police.state == Police::State::Quiet ? ink::Dim
+                 : std::fmod(throb, .5f) < .25f         ? ink::Red
+                                                        : Ink{{.35f, .52f, 1, 1}});
     if (g.race)
         for (auto& v : g.race->rivals)
             spot(v->car.pos, 4, ink::Hot);

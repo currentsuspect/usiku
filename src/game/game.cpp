@@ -52,6 +52,7 @@ bool Game::enter(const Event& e) {
         return false;
     refit();
     traffic.clear();
+    police.clear();
     work.drop(Work::End::Dropped, foot, guide);
     foot.reset();
     pockets(false);
@@ -91,6 +92,8 @@ std::vector<Car*> Game::cars() {
     if (race)
         for (auto& r : race->rivals)
             c.push_back(&r->car);
+    for (auto& p : police.cops)
+        c.push_back(&p->car);
     return c;
 }
 void Game::accept(bool yes) {
@@ -109,7 +112,7 @@ void Game::afoot(FootKeys& walk, float dt) {
     Body& b = foot.folk.me();
     if (work.offer) // nobody walks off in the middle of a sentence
         walk = {};
-    foot.step(walk, car, traffic, dt);
+    foot.step(walk, car, traffic, dt, cars());
     work.run(foot, car, me, guide, dt);
     me.money += foot.cash;
     foot.cash = 0;
@@ -120,6 +123,7 @@ void Game::afoot(FootKeys& walk, float dt) {
     if (down < 3.2f)
         return;
     // Dr. Achieng does not ask, and does not work for nothing
+    police.clear();
     work.drop(Work::End::Beaten, foot, guide);
     lost = std::min(2000L, me.money / 10);
     me.money -= lost;
@@ -150,6 +154,8 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     }
     if (!std::isfinite(car.pos.x + car.rpm) || (car.up().y < .2f && car.speed() < 1.5f && !foot.out()))
         putBack();
+    if (mode == Mode::Drive)
+        law();
     if (mode == Mode::Drive) {
         guide.update(at(), facing(), dt);
         // A job keeps its light on until the thing is done
@@ -161,7 +167,7 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         return;
     lookWait = .25f;
     near = nullptr;
-    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now)
+    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now && police.state == Police::State::Quiet)
         for (const Event& e : events())
             if (len(startOf(e) - car.pos) < 16)
                 near = &e;
@@ -180,6 +186,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
     car.step(world, c, kStep);
     if (race)
         race->step(world, car, kStep);
+    else if (mode == Mode::Drive)
+        police.step(world, car, at(), foot.out(), me.level(), kStep);
     trafficOwed += kStep;
     if (trafficOwed >= .01f) { // the others are simpler and need only a hundred steps a second
         auto all = cars();
@@ -192,6 +200,35 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         close();
     if (mode != Mode::Menu)
         score();
+}
+/// What the player did that somebody may have seen or heard, and how a chase ends.
+void Game::law() {
+    if (traffic.hit > .45f && wasHit <= .45f && !foot.out())
+        police.crime(at(), .4f);
+    wasHit = traffic.hit;
+    const auto& news = foot.folk.news;
+    for (heard = std::min(heard, news.size()); heard < news.size(); ++heard) {
+        const News& n = news[heard];
+        if (n.what == News::Shot && n.who == 0 && n.size > .5f) // in town somebody always calls about shooting
+            police.crime(at(), .7f, world.biome(n.at.x, n.at.z).x > .25f ? 260.f : 120.f);
+        else if (n.what == News::Hit && n.who > 0)
+            police.crime(at(), .2f);
+    }
+    if (police.won) {
+        me.rep += police.won;
+        police.won = 0;
+    }
+    if (police.fine) { // the fine, and a long talk by the side of the road
+        lost = std::min(police.fine, me.money);
+        me.money -= lost;
+        police.fine = 0;
+        work.drop(Work::End::Dropped, foot, guide);
+        foot.reset();
+        pockets(false);
+        slide = 0;
+        nicked = true;
+        putBack();
+    }
 }
 void Game::score() {
     me.km += kStep * car.speed() / 1000;

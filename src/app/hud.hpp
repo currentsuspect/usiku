@@ -45,4 +45,8 @@ private:
     void dial(const Game& g);
     void turning(const Game& g);
     void racing(const Game& g);
+    void law(const Game& g, float dt); // hud_law.cpp
+    Police::News told{};
+    float toldAge = 9, throb = 0;
+    std::string word, under;
 };
