@@ -21,7 +21,7 @@ jobs:
     container: archlinux:latest
     timeout-minutes: 15
     steps:
-      - run: pacman -Syu --noconfirm git cmake ninja gcc pkgconf sdl3 freetype2 mesa
+      - run: pacman -Syu --noconfirm git cmake ninja gcc pkgconf sdl3 freetype2 libsndfile mesa
       - uses: actions/checkout@v4
       - run: cmake -S . -B build -G Ninja -DUSIKU_WERROR=ON && cmake --build build
-      - run: ctest --test-dir build --output-on-failure -R '^menu$'
+      - run: ctest --test-dir build --output-on-failure -R '^(menu|player)$'

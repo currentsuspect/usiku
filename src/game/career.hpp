@@ -33,6 +33,8 @@ public:
     // Settings live here too: one file to keep
     int quality = 1, volume = 8;
     bool automatic = true, fullscreen = true;
+    int radio = 7;       // the knob on the radio, 0..10
+    std::string station; // what it was tuned to: "off", or whatever the station calls itself
 
     int level() const; // from reputation, starting at 1
     static long repFor(int level);

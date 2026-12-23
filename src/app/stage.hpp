@@ -1,5 +1,6 @@
 #pragma once
 #include "game/game.hpp"
+#include "game/songs.hpp"
 #include "render/view.hpp"
 
 #include <string>
@@ -96,6 +97,24 @@ inline void dare(Game& g, const std::string& what) {
         }
     }
     g.me.neon = have >= Dares::kNeon ? 1 + have % 4 : 0;
+}
+/// Something on the radio, for a picture of it. None of these songs exist.
+inline void songs(Songs& to) {
+    const char* stations[] = {"For You", "Late drives", "R&B", "Trap", "Soul", "House", "West Coast", "Cloud Rap"};
+    for (const char* s : stations)
+        to.hear(std::string("station\t") + s + '\t' + s + '\t' + std::to_string(30 + 97 * strlen(s) % 400));
+    const char* act[] = {"Taa za Mji", "Ukungu", "Kona Kali", "Zuhura & the Salt", "Mvua ya Aprili"};
+    const char* title[] = {"Night Bus",
+                           "Déjà Vu",
+                           "Kilele",
+                           "Slow Rain on Tin",
+                           "Wapi",
+                           "Heads or Tails",
+                           "A very long song about the road that goes all the way down to the coast",
+                           "Nazi Mbili"};
+    for (int i = 0; i < 40; ++i)
+        to.hear("song\t" + std::to_string(i) + '\t' + title[i % 8] + '\t' + act[i % 5] + "\tVol. " +
+                std::to_string(1 + i % 3) + '\t' + std::to_string(131000 + i * 4700));
 }
 /// Something to show on a page: a life half lived, or a race just run.
 inline void page(Game& g, const std::string& what) {

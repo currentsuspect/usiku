@@ -1,9 +1,11 @@
 #include "app/atlas.hpp"
 #include "app/camera.hpp"
 #include "app/menu.hpp"
+#include "app/radio.hpp"
 #include "app/speaker.hpp"
 #include "app/stage.hpp"
 #include "app/street.hpp"
+#include "app/tuner.hpp"
 #include "render/scene.hpp"
 
 #include <cstring>
@@ -249,6 +251,28 @@ int main(int argc, char** argv) {
         stage::set(game, o.scene);
     }
     std::unique_ptr<Speaker> speaker = offline || (unseen && !silent) ? nullptr : std::make_unique<Speaker>();
+    // Only somebody playing gets a radio: tests and pictures never ask anybody for songs
+    std::unique_ptr<Radio> radio;
+    if (speaker && !o.demo && !o.shot && !unseen) {
+        const std::string own = save.substr(0, save.size() - strlen("save.txt")) + "radio";
+        SDL_CreateDirectory(own.c_str());
+        radio = std::make_unique<Radio>(speaker->cabin, own, Radio::findHelper());
+        radio->tune(game.me.station);
+    }
+    Tuner tuner;
+    std::unique_ptr<Cabin> spare; // for a picture of the radio, which nobody hears
+    if (o.page && (!strcmp(o.page, "radio") || !strcmp(o.page, "air"))) {
+        spare = std::make_unique<Cabin>(48000.f);
+        radio = std::make_unique<Radio>(*spare, "", "");
+        stage::songs(radio->songs);
+        radio->station = 1, radio->song = 7, radio->since = 1;
+        game.drive();
+        menu.show(Menu::Page::None);
+        if (!strcmp(o.page, "radio"))
+            tuner.open(*radio), tuner.type(o.guide ? o.guide : "", *radio);
+    }
+    float knob = 99;       // seconds since the volume was touched
+    bool ignition = false; // whether you have sat in the car yet
     Atlas atlas(*world, mapComing.get());
     Camera camera;
     Street street;
@@ -266,6 +290,8 @@ int main(int argc, char** argv) {
     bool duel = false; // racing somebody across town
     Uint64 prev = SDL_GetTicksNS();
     auto keep = [&] {
+        if (radio)
+            game.me.station = radio->tuned();
         if (!save.empty() && !game.me.save(save))
             fprintf(stderr, "could not save to %s\n", save.c_str());
         sinceSave = 0;
@@ -319,13 +345,31 @@ int main(int argc, char** argv) {
                 walk.dx += e.motion.xrel * .0026f, walk.dy += e.motion.yrel * .0022f;
             if (mouseHeld && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
                 walk.strike |= e.button.button == SDL_BUTTON_LEFT, walk.kick |= e.button.button == SDL_BUTTON_MIDDLE;
-            if (e.type != SDL_EVENT_KEY_DOWN || (e.key.repeat && !inMenu))
+            if (e.type == SDL_EVENT_TEXT_INPUT && tuner.showing() && radio)
+                tuner.type(e.text.text, *radio);
+            if (e.type != SDL_EVENT_KEY_DOWN || (e.key.repeat && !inMenu && !tuner.showing()))
                 continue;
             using K = Menu::Key;
             const SDL_Scancode c = e.key.scancode;
             if (c == SDL_SCANCODE_F11) {
                 game.me.fullscreen = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN);
                 SDL_SetWindowFullscreen(win, game.me.fullscreen);
+            } else if (tuner.showing()) {
+                using T = Tuner::Key;
+                const std::pair<SDL_Scancode, T> does[] = {
+                    {SDL_SCANCODE_UP, T::Up},         {SDL_SCANCODE_DOWN, T::Down},
+                    {SDL_SCANCODE_PAGEUP, T::PageUp}, {SDL_SCANCODE_PAGEDOWN, T::PageDown},
+                    {SDL_SCANCODE_LEFT, T::Left},     {SDL_SCANCODE_RIGHT, T::Right},
+                    {SDL_SCANCODE_RETURN, T::Enter},  {SDL_SCANCODE_KP_ENTER, T::Enter},
+                    {SDL_SCANCODE_BACKSPACE, T::Rub}, {SDL_SCANCODE_ESCAPE, T::Escape}};
+                for (auto& [code, what] : does)
+                    if (c == code && radio) {
+                        tuner.key(what, *radio);
+                        if (what != T::Rub && !e.key.repeat)
+                            speaker->foley.play(what == T::Enter ? Sfx::Accept : Sfx::Move);
+                    }
+                if (!tuner.showing())
+                    SDL_StopTextInput(win);
             } else if (atlas.showing()) {
                 if (c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER || c == SDL_SCANCODE_SPACE) {
                     atlas.choose(game);
@@ -374,6 +418,19 @@ int main(int argc, char** argv) {
                 walk.reload |= c == SDL_SCANCODE_R;
                 if (c >= SDL_SCANCODE_1 && c <= SDL_SCANCODE_3)
                     walk.arm = int(c - SDL_SCANCODE_1) + 1;
+            } else if (radio && c == SDL_SCANCODE_T) {
+                tuner.open(*radio);
+                SDL_StartTextInput(win);
+                speaker->foley.play(Sfx::Accept);
+            } else if (radio && c == SDL_SCANCODE_PERIOD)
+                radio->skip();
+            else if (radio && c == SDL_SCANCODE_COMMA)
+                radio->back();
+            else if (radio && (c == SDL_SCANCODE_LEFTBRACKET || c == SDL_SCANCODE_RIGHTBRACKET))
+                radio->turn(c == SDL_SCANCODE_LEFTBRACKET ? -1 : 1);
+            else if (radio && (c == SDL_SCANCODE_MINUS || c == SDL_SCANCODE_EQUALS)) {
+                game.me.radio = std::clamp(game.me.radio + (c == SDL_SCANCODE_MINUS ? -1 : 1), 0, 10);
+                knob = 0;
             } else if (c == SDL_SCANCODE_R) {
                 game.putBack();
                 moved();
@@ -400,7 +457,8 @@ int main(int argc, char** argv) {
                      k[SDL_SCANCODE_SPACE],
                      k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_E],
                      k[SDL_SCANCODE_LCTRL] || k[SDL_SCANCODE_RCTRL] || k[SDL_SCANCODE_Q]};
-        const bool still = (menu.page != Menu::Page::None && game.mode != Game::Mode::Menu) || atlas.showing();
+        const bool still =
+            (menu.page != Menu::Page::None && game.mode != Game::Mode::Menu) || atlas.showing() || tuner.showing();
         const float real = offline ? 1 / 60.f : std::clamp(float(double(frameStart - prev) * 1e-9), .0005f, .05f),
                     dt = still ? 0 : real * (game.foot.out() ? street.pace() : 1);
         street.slow = std::max(0.f, street.slow - real);
@@ -415,10 +473,10 @@ int main(int argc, char** argv) {
         if (atlas.showing())
             push = {float(keys.right) - float(keys.left), float(keys.brake) - float(keys.gas),
                     float(k[SDL_SCANCODE_E]) - float(k[SDL_SCANCODE_Q])};
-        if (menu.page != Menu::Page::None || atlas.showing())
+        if (menu.page != Menu::Page::None || atlas.showing() || tuner.showing())
             keys = {};
-        const bool afoot = game.foot.out() && menu.page == Menu::Page::None && !atlas.showing();
-        const bool about = menu.page == Menu::Page::None && !atlas.showing();
+        const bool about = menu.page == Menu::Page::None && !atlas.showing() && !tuner.showing(),
+                   afoot = game.foot.out() && about;
         if (!offline && mouseHeld != about) { // a mouse looks about, and hits when on foot, when there is one
             mouseHeld = about;
             SDL_SetWindowRelativeMouseMode(win, about);
@@ -570,6 +628,26 @@ int main(int argc, char** argv) {
                         now.beacons.push_back(
                             {p.p + p.right * (s * (r.width(kStartLine) + .6f)) + V3{0, h, 0}, {.9f, .36f, .12f}, 1.5f});
         }
+        knob += real;
+        if (radio) {
+            radio->tape = game.tapes.near && game.mode == Game::Mode::Drive ? game.tapes.signal : 0;
+            ignition |= !game.foot.out() && game.mode != Game::Mode::Menu; // it comes on with the car, the first time
+            if (ignition && !spare)
+                radio->step(real);
+            OnAir& air = hud->onAir;
+            const bool lit = radio->song >= 0;
+            const Song* s = lit ? &radio->songs.all[size_t(radio->song)] : nullptr;
+            air.station = radio->on() ? radio->songs.stations[size_t(radio->station)].name : "Radio off";
+            air.title = s ? s->title : "", air.artist = s ? s->artist : "";
+            air.note = !radio->on()              ? ""
+                       : !radio->trouble.empty() ? radio->trouble
+                       : radio->awaited() >= 0   ? "Fetching " + radio->songs.all[size_t(radio->awaited())].title
+                                                 : "Finding the station...";
+            air.level = spare ? .2f : speaker->cabin.level.load();
+            air.volume = knob < 1.6f ? game.me.radio : -1;
+            air.age = std::min({lit ? radio->since : radio->touched, radio->touched, knob + OnAir::kShown - 2.2f}) +
+                      (game.foot.out() ? 99.f : 0.f); // it is a thing in the car
+        }
         const bool rolls = std::exchange(game.sky.thunder, false);
         if (speaker) {
             speaker->loud = float(game.me.volume) / 10;
@@ -580,6 +658,17 @@ int main(int argc, char** argv) {
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
             listen(speaker->woods, game, now.view.eye, now.view.right, now.hideOwnCar);
             listen(speaker->streets, game, now.view.eye, now.view.right, now.hideOwnCar);
+            // The radio goes on while the game waits, only further back; the page of the radio is there to be listened
+            // to
+            const float set = std::pow(float(game.me.radio) / 10, 1.6f);
+            listen(speaker->cabin, game, now.view.eye, now.view.right,
+                   set * float(game.me.volume) / 10 *
+                       (tuner.showing()                 ? 1.f
+                        : still                         ? .5f
+                        : game.mode == Game::Mode::Menu ? 0.f
+                                                        : 1.f));
+            if (game.mode == Game::Mode::Menu)
+                speaker->cabin.play = false;
             if (still || game.mode == Game::Mode::Menu)
                 speaker->woods.deep = 0, speaker->streets.busy = 0;
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
@@ -601,7 +690,7 @@ int main(int argc, char** argv) {
             scene.draw(now, W, H);
         hud->begin(dt);
         atlas.draw(*hud, game, push, real);
-        if (!showing && menu.page == Menu::Page::None && !atlas.showing()) {
+        if (!showing && about) {
             if (!game.work.offer)
                 hud->driving(game, game.foot.out() ? game.foot.facing() : camera.aim, now.middle,
                              game.foot.out() ? game.foot.folk.me().forward() : me.f);
@@ -615,6 +704,8 @@ int main(int argc, char** argv) {
         if (fade > 0)
             hud->t.rect(0, 0, float(W), float(H), ink::Night.fade(smooth(0, 1, fade)));
         menu.draw(*hud, game, real);
+        if (radio)
+            tuner.draw(*hud, *radio, real);
         hud->end();
         if (o.shot && shown >= o.shotAt) {
             run = false;
@@ -670,6 +761,7 @@ int main(int argc, char** argv) {
                double(frames.back()), double(sum / float(frames.size())));
     }
     keep();
+    radio.reset(); // before the loudspeaker it plays through
     speaker.reset();
     SDL_Quit();
     return 0;

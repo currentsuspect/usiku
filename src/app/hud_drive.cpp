@@ -13,6 +13,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing) {
         dial(g);
     if (g.race)
         racing(g);
+    playing();
     if (g.slideShown > 40 && g.slideAge < 1.6f) {
         const float on = g.slideAge < .7f ? 1.f : 1 - (g.slideAge - .7f) / .9f;
         const std::string points = std::to_string(int(g.slideShown)),
@@ -40,7 +41,12 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing) {
                        ink::Teal, a);
             else
                 advice("keys",
-                       {{"M", "map"}, {"C", "camera"}, {"J L", "look round"}, {"B", "look back"}, {"Esc", "menu"}},
+                       {{"M", "map"},
+                        {"T", "radio"},
+                        {"C", "camera"},
+                        {"J L", "look round"},
+                        {"B", "look back"},
+                        {"Esc", "menu"}},
                        ink::Teal, a);
         }
     }

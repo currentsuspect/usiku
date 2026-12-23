@@ -190,6 +190,10 @@ void keeps(const std::string& file) {
     a.mine().write({Line::What::Crash, 3, 74, "something steel in Downtown Jiji"});
     Career b;
     need(a.save(file) && b.load(file) && b.cars.size() == 2 && b.driving == 1, "both cars come back", 2);
+    need(b.station.empty() && b.radio == a.radio, "a radio never tuned loses nothing", b.radio);
+    a.radio = 3, a.station = "my own songs";
+    need(a.save(file) && b.load(file) && b.radio == 3 && b.station == a.station && b.cars.size() == 2,
+         "the radio stays where it was", b.radio);
     const Owned &x = a.cars[1], &y = b.cars[1];
     need(y.model == x.model && y.parts == x.parts && y.hue == x.hue && y.km == x.km && y.wear.dent == x.wear.dent &&
              y.wear.tyre == x.wear.tyre && y.wear.bend == x.wear.bend && y.wear.door == x.wear.door &&

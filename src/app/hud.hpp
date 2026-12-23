@@ -34,6 +34,13 @@ struct Notice {
         : head(std::move(h)), line(std::move(l)), prize(std::move(p)), board(b), lasts(s), sign(int(int8_t(i))),
           extra(std::move(e)), pips(n) {}
 };
+/// What the radio would like shown. Whoever owns it fills this in before each picture.
+struct OnAir {
+    static constexpr float kShown = 6;
+    std::string station, title, artist, note; // note: instead of a song
+    float level = 0, age = 99;                // seconds since there was a reason to show it
+    int volume = -1;                          // while the knob is being turned
+};
 /// Everything drawn flat over the picture while driving.
 enum class Side : uint8_t { Left, Right, Top, Foot, Low }; // Low: up from the corner at the right
 class Hud {
@@ -51,6 +58,8 @@ public:
     void advice(const char* id, const std::string& words, const Ink& accent, float solid = 1);
     void slats(float x, float y, float w, float h, int n, float share, const Ink& c, float solid);
     std::vector<std::string> wrapped(const Font& f, const std::string& s, float width) const;
+    std::string fit(const Font& f, const std::string& s, float width) const; // cut short with dots when too long
+    OnAir onAir;
     void tell(Notice n);
     void stars(float x, float y, float size, int have, int of, const Ink& c, float solid);
     struct Used { // what stands where this frame, for the test
@@ -106,7 +115,7 @@ private:
     int known = 0;
     bool raced = false;
     float step = 0, message = 12, seenHealth = 1, taught = 0, said = 0, throb = 0, reel = 0, mapAge = 0;
-    float purseShown = -1, purseWas = 0, gainAge = 9, nameShown = 0;
+    float needle = 0, purseShown = -1, purseWas = 0, gainAge = 9, nameShown = 0;
     Police::News told{};
     void listen(const Game& g);
     void notice();
@@ -122,6 +131,7 @@ private:
     void rival(const Game& g); // hud_rival.cpp
     void law(const Game& g);   // hud_law.cpp
     void tapes(const Game& g); // hud_tapes.cpp
+    void playing();            // hud_radio.cpp
     void dares(const Game& g); // hud_dares.cpp, with the next
     void dared(const Game& g);
 };

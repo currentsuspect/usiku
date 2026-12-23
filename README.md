@@ -15,7 +15,7 @@ cars too, money, a garage, and a night that goes on around you. See [DESIGN.md](
 - Rivers you can drive through, and tracks that go up a volcano
 
 ## Build
-Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
+Linux, a C++20 compiler, CMake, Ninja, SDL3, FreeType and libsndfile.
 
     cmake -S . -B build -G Ninja -DUSIKU_NATIVE=ON
     cmake --build build
@@ -23,6 +23,10 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
 
 Arrow keys or WASD to drive, space for the handbrake, M for the map, C for the camera, B to look back, R to be put back on the road, Enter at a pair of
 violet flares to race or beside a rival who is out tonight, Esc for the menu.
+
+T opens the car's radio: Left and Right turn the dial, Up and Down flick through the songs, and typing looks for one.
+While driving, . is the next song, , the one before, [ and ] the stations, - and = the volume. The game comes without
+songs for now: put your own in `~/.local/share/Usiku/Usiku/radio`, where each folder is a station. See [docs/RADIO.md](docs/RADIO.md).
 
 F gets out of the car, talks, picks things up and gets back in. On foot: WASD to walk, a tap of Shift to run, arrows or the mouse to
 look, Space to jump. J strikes or fires, L kicks, K guards or aims, K with Space dodges, Shift with J charges, R reloads,

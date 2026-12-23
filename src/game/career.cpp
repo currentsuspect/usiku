@@ -65,7 +65,8 @@ bool Career::save(const std::string& file) const {
     {
         std::ofstream f(fresh, std::ios::trunc);
         f << "usiku 1\nmoney " << money << "\nrep " << rep << "\nkm " << km << "\nsky " << sky << "\nquality "
-          << quality << "\nvolume " << volume << "\nautomatic " << automatic << "\nfullscreen " << fullscreen << '\n';
+          << quality << "\nvolume " << volume << "\nautomatic " << automatic << "\nfullscreen " << fullscreen
+          << "\nradio " << radio << ' ' << station << '\n';
         for (const Owned& c : cars) { // what follows a car belongs to it
             const Wear& w = c.wear;
             f << "car " << info(c.model).key << "\nhue " << c.hue << "\nran " << c.km << '\n';
@@ -140,7 +141,10 @@ bool Career::load(const std::string& file) {
             in >> c.automatic;
         else if (word == "fullscreen")
             in >> c.fullscreen;
-        else if (word == "neon")
+        else if (word == "radio") {
+            in >> c.radio >> std::ws;
+            std::getline(in, c.station);
+        } else if (word == "neon")
             in >> c.neon;
         else if (word == "pistol")
             in >> c.pistol;
@@ -221,6 +225,7 @@ bool Career::load(const std::string& file) {
     c.shotgun = std::clamp(c.shotgun, 0, 999);
     c.quality = std::clamp(c.quality, 0, 2);
     c.volume = std::clamp(c.volume, 0, 10);
+    c.radio = std::clamp(c.radio, 0, 10);
     *this = c;
     return true;
 }

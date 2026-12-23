@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/cabin.hpp"
 #include "audio/foley.hpp"
 #include "audio/impact.hpp"
 #include "audio/sound.hpp"
@@ -10,7 +11,7 @@
 /// The loudspeaker side: SDL asks for sound on its own thread, and the car answers from the last numbers it was given.
 class Speaker {
 public:
-    Speaker() : foley(48000), impacts(48000), car(48000), wild(48000), town(48000) {
+    Speaker() : foley(48000), impacts(48000), car(48000), wild(48000), town(48000), cabin(48000) {
         const SDL_AudioSpec want{SDL_AUDIO_F32, 2, 48000};
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
         out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, feed, this);
@@ -44,6 +45,9 @@ private:
             me.town.render(me.streets, block, f, loud);
             me.foley.render(block, f, loud);
             me.impacts.render(block, f, loud);
+            me.cabin.render(block, f);
+            for (int i = 0; i < f * 2; ++i)
+                block[i] = ceiling(block[i]);
             SDL_PutAudioStreamData(s, block, f * 8);
             need -= f * 8;
         }
@@ -51,6 +55,11 @@ private:
     CarSound car;
     Wild wild;
     Town town;
+
+public:
+    Cabin cabin; // the radio puts its music here
+
+private:
     SDL_AudioStream* out = nullptr;
 };
 /// What the trees would notice about whoever is among them.
@@ -64,6 +73,17 @@ inline void listen(Woods& w, const Game& g, V3 ear, V3 right, bool inside) {
     const float car = std::max(clamp01(g.car.speed() / 14), clamp01((g.car.rpm - 2600) / 2500)) *
                       clamp01(1.4f - len(g.car.pos - ear) / 60);
     w.noise = g.foot.out() ? std::max(car * (g.car.speed() > 1 ? 1.f : 0.f), g.foot.folk.awake() ? 1.f : 0.f) : car;
+}
+/// And the car's radio: all round you in the seat, a thud in the panels from beside it.
+inline void listen(Cabin& c, const Game& g, V3 ear, V3 right, float volume) {
+    const V3 d = g.car.pos - ear;
+    const float l = std::max(.5f, len(d)), out = g.foot.out() ? g.foot.swing : 0;
+    c.volume = volume;
+    c.inside = 1 - out * (1 - .7f * g.foot.leaf);
+    c.far = g.foot.out() ? l : 0;
+    c.pan = out * std::clamp(dot(d, right) / l, -1.f, 1.f);
+    c.worn = smooth(.40f, .85f, g.me.mine().wear.all());
+    c.play = !(g.foot.out() && l > 60); // nobody there to hear it: the song waits
 }
 /// And what a town would sound like from there.
 inline void listen(Streets& w, const Game& g, V3 ear, V3 right, bool inside) {
