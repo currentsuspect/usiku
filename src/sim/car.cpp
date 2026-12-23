@@ -261,11 +261,14 @@ void Car::struck(float speed, Stuff on, V3 at) {
 /// One knock at a point on the body: stops it going further in, and spins the car by how far off centre it was.
 void Car::knock(V3 arm, V3 n, float depth, float bounce, Stuff on) {
     pos += n * depth;
-    arm.y *= .25f;
+    // Head on, the weight goes on over the bumper: the nose goes down and the tail comes up. From the side it would
+    // only roll the car over, so there it counts for less.
+    arm.y *= mix(.25f, .45f, std::fabs(dot(n, fwd())));
     const V3 cv = vel + cross(om, arm);
     const float vn = dot(cv, n);
     if (vn >= 0)
         return;
+    bounce /= 1 - vn / 5; // a tap springs back; at speed the metal folds, and folded metal gives nothing back
     const V3 turn = cross(arm, n);
     const V3 local = q.inv(turn);
     const float give = 1 / s.mass + local.x * local.x / s.ix + local.y * local.y / s.iy + local.z * local.z / s.iz;

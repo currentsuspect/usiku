@@ -627,16 +627,25 @@ void Figures::draw(Shape& out, const Folk& folk, V3 eye, float time, float dt, f
             const bool sharp = b.striking() || b.act == Act::Fall;
             const float k = 1 - std::exp(-dt * 24);
             Stance q = sharp ? mix(w.from, s, smooth(0, .085f, b.t)) : mix(w.s, s, k);
+            if (!sharp && b.busy()) // a leg caught in mid-stride has its own weight to stop
+                for (int n = 0; n < 2; ++n)
+                    q.foot[n] = mix(w.s.foot[n], s.foot[n], 1 - std::exp(-dt * 15));
             if (!b.busy()) // feet are never eased: they would slide
                 for (int n = 0; n < 2; ++n)
-                    q.foot[n] = mix(w.s.foot[n], s.foot[n], w.act == b.act && b.t > .15f ? 1.f : k),
+                    q.foot[n] =
+                        mix(w.s.foot[n], s.foot[n], w.act == b.act && b.t > .15f ? 1.f : 1 - std::exp(-dt * 15)),
                     q.toe[n] = s.toe[n];
             s = q;
         }
         // Nobody faces another way from one picture to the next
         const float turn = std::remainder(b.face - w.face, 6.2831853f);
         const float face = w.known ? w.face + std::clamp(turn, -11 * dt, 11 * dt) : b.face;
-        w.s = s, w.pos = b.pos, w.face = face, w.t = b.t, w.act = b.act, w.known = true;
+        w.pos = b.pos, w.face = face, w.t = b.t, w.act = b.act, w.known = true;
+        if (door)
+            w.feet.known = false;
+        else
+            w.feet.hold(b, at, face, s, dt);
+        w.s = s; // with the feet where they really are
         Look l = lookOf(b.look);
         if (b.hurt > 0) { // a flash of light, the way a drawing would say it
             const float k = b.hurt * b.hurt * .35f;

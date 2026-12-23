@@ -139,6 +139,39 @@ float thrown(float t, const Blow& k) {
     return smooth(k.ends, b + .05f, t);
 }
 } // namespace
+void Steps::hold(const Body& b, V3 where, float face, Stance& s, float dt) {
+    const float moving = smooth(.1f, .9f, b.pace);
+    const bool stands = b.grounded && b.standing() && !b.busy();
+    for (int i = 0; i < 2; ++i) {
+        const float e = i ? -1.f : 1.f;
+        const V3 home = where + swung(s.foot[i], face);
+        const float toe = face + e * s.out[i];
+        if (!known || !stands || moving > .97f || len(home - at[i]) > .9f) { // walking sees to its own feet
+            at[i] = home, toes[i] = toe, t[i] = 1;
+            continue;
+        }
+        const float off = std::hypot(home.x - at[i].x, home.z - at[i].z),
+                    askew = std::fabs(std::remainder(toe - toes[i], 2 * kPi));
+        if (t[i] >= 1 && t[1 - i] >= 1 && (off > .13f || askew > .45f)) {
+            const V3 other = where + swung(s.foot[1 - i], face);
+            if (i == 1 ||
+                off >= std::hypot(other.x - at[1].x, other.z - at[1].z)) // the one that is further out goes first
+                t[i] = 0, from[i] = at[i], was[i] = toes[i];
+        }
+        float up = 0;
+        if (t[i] < 1) {
+            t[i] = std::min(1.f, t[i] + dt * (4.6f + 5 * off));
+            const float k = smooth(.08f, .92f, t[i]);
+            at[i] = mix(from[i], home, k);
+            toes[i] = was[i] + std::remainder(toe - was[i], 2 * kPi) * k;
+            up = .075f * std::sin(t[i] * kPi);
+        }
+        const V3 held = swung(at[i] - where, -face);
+        s.foot[i] = mix(V3{held.x, s.foot[i].y + up, held.z}, s.foot[i], moving);
+        s.out[i] = mix(std::clamp(std::remainder(toes[i] - face, 2 * kPi) * e, -.9f, 1.2f), s.out[i], moving);
+    }
+    known = true;
+}
 /// The things hands and feet find to do. `s`: standing about, as a start.
 Stance idling(Habit h, Stance s, float time) {
     const float slow = std::sin(time * .7f), breath = std::sin(time * 1.9f) * .006f;

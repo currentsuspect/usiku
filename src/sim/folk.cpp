@@ -117,14 +117,14 @@ void Folk::move(Body& b, float dt) {
         const float going = len(flat);
         if (!ready && b.grounded && going > 1.5f && dot(want, flat) > 0) { // bring the way round first, then the pace
             const float side = std::remainder(yawOf(want) - yawOf(flat), 6.2831853f),
-                        by = std::clamp(side, -17 / going * dt, 17 / going * dt), c = std::cos(by), n = std::sin(by);
+                        by = std::clamp(side, -13 / going * dt, 13 / going * dt), c = std::cos(by), n = std::sin(by);
             flat = {flat.x * c + flat.z * n, 0, flat.z * c - flat.x * n};
         }
         const V3 dv = want - flat;
         const bool faster = dot(want, want) > dot(flat, flat);
         const float most = (!b.grounded ? 3.5f
                             : faster    ? mix(16.f, 7.f, smooth(1.5f, 5.5f, going))
-                                        : 20.f) *
+                                        : mix(15.f, 10.5f, smooth(2.2f, 5.0f, going))) * // weight takes room to stop
                            dt,
                     l = len(dv);
         flat = l > most ? flat + dv * (most / l) : want;
@@ -179,6 +179,7 @@ void Folk::move(Body& b, float dt) {
     } else
         b.grounded = false;
     // Steps are counted by the ground that goes past, so feet never slide
+    flat = {b.vel.x, 0, b.vel.z}; // what is left of it, after whatever was in the way
     const float v = len(flat);
     b.pace += (v - b.pace) * (1 - std::exp(-dt * 14));
     if (b.grounded && b.standing() && v > .15f && b.act != Act::Dodge) {

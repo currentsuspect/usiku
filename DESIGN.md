@@ -88,3 +88,28 @@ Usiku is built like a commercial open-world game with an identity of its own: Ea
   it belong here, and is it a reason to keep playing?
 - **All of it at 60** on the machine described below.
 
+
+## The city has a life of its own
+
+The city does not exist to hand out missions. It goes on without you, and what you do changes your place in it. You start as nobody with one tired car. You end as somebody the streets have an opinion about.
+
+The loop: look around, find a chance, earn money or a name, draw attention, look after what you have.
+
+Four rules hold it together:
+
+- **Three names, kept apart.** What racers think of you, how hard the police look for you, and which crews want you gone. Gaining one never quietly pays off another.
+- **Every car is something you own.** It has a condition, wear, damage and a history, and people can recognise it. It can be bought, won, stolen or lost.
+- **Failing opens a door.** There is always a way back: a lift, a loan, a favour owed. Losing a car starts a story and never ends the game.
+- **One record of what happened.** A race won, a car wrecked, a policeman lost: each is written down once, and everybody who cares reads the same record. Nothing talks to anything else directly.
+
+### In this order
+
+Each step is a whole game before the next one starts.
+
+1. **Cars you own.** Condition, damage you can see and feel, wear, repairs, money, and the record of events.
+2. **Street names.** Races found in the city, rivals who remember.
+3. **Police heat.** It builds from what was seen, and sticks to a car as well as to you. Lie low, change cars, change plates.
+4. **People and crews.** Leaders, members, ground of their own, opinions of each other and of you.
+5. **Work and trouble.** Jobs and chance meetings that come out of all of the above, by day and by night.
+6. **A crew of your own.** Ground to win and to hold.
+7. **Other players.** Last, and only once the city stands up without them.

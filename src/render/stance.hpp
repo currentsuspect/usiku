@@ -17,6 +17,13 @@ constexpr float kAnkle = .085f, kThigh = .45f, kShin = .43f, kUpper = .285f, kFo
 Stance mix(const Stance& a, const Stance& b, float k);
 /// How this body stands right now. `tense`: there is trouble about; `bent`: getting in or out of a car.
 Stance stanceOf(const Body& b, float time, float tense, float bent);
+/// Standing still, a foot stays on its own bit of street. Turn, and the feet come round after you one at a time.
+struct Steps {
+    V3 at[2], from[2]; // in the world, the ankles
+    float toes[2] = {}, was[2] = {}, t[2] = {1, 1};
+    bool known = false;
+    void hold(const Body& b, V3 where, float face, Stance& s, float dt);
+};
 /// Turned left by `a`, seen from above.
 inline V3 swung(V3 v, float a) {
     const float c = std::cos(a), s = std::sin(a);
