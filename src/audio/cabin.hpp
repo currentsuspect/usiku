@@ -47,8 +47,22 @@ private:
     asnd::Sine tune;
     float meter = 0, drift = 0, wait = 0, to = 0;
 };
-/// Everything together must stay under full scale. Below .8 nothing changes at all.
-inline float ceiling(float x) {
-    const float a = std::fabs(x);
-    return a <= .8f ? x : std::copysign(.8f + .2f * std::tanh((a - .8f) / .2f), x);
+/// How far the knob on the radio, 0..1, turns the music up. Seven of ten is meant for listening, engine and all.
+inline float turned(float at) {
+    return 1.9f * std::pow(at, 1.2f);
 }
+/// Everything together must stay under full scale. It looks a moment ahead and turns the whole down in time, so that
+/// a loud song is not bent out of shape. Below kTop nothing changes at all.
+class Limiter {
+public:
+    static constexpr float kTop = .9f;
+    static constexpr int kAhead = 96; // 2 ms at 48 kHz
+    void render(float* stereo, int frames);
+
+private:
+    std::array<float, kAhead * 2> late{};
+    std::array<float, kAhead> want{}, mean{};
+    int at = 0;
+    float held = 1, sum = kAhead;
+    bool fresh = true;
+};

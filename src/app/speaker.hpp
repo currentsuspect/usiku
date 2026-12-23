@@ -46,8 +46,7 @@ private:
             me.foley.render(block, f, loud);
             me.impacts.render(block, f, loud);
             me.cabin.render(block, f);
-            for (int i = 0; i < f * 2; ++i)
-                block[i] = ceiling(block[i]);
+            me.limiter.render(block, f);
             SDL_PutAudioStreamData(s, block, f * 8);
             need -= f * 8;
         }
@@ -55,6 +54,7 @@ private:
     CarSound car;
     Wild wild;
     Town town;
+    Limiter limiter;
 
 public:
     Cabin cabin; // the radio puts its music here

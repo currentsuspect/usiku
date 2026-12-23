@@ -660,13 +660,17 @@ int main(int argc, char** argv) {
             listen(speaker->streets, game, now.view.eye, now.view.right, now.hideOwnCar);
             // The radio goes on while the game waits, only further back; the page of the radio is there to be listened
             // to
-            const float set = std::pow(float(game.me.radio) / 10, 1.6f);
+            const float set = turned(float(game.me.radio) / 10);
             listen(speaker->cabin, game, now.view.eye, now.view.right,
                    set * float(game.me.volume) / 10 *
                        (tuner.showing()                 ? 1.f
                         : still                         ? .5f
                         : game.mode == Game::Mode::Menu ? 0.f
                                                         : 1.f));
+            speaker->hear.music =
+                radio && radio->on() && radio->trouble.empty() && game.me.radio && game.mode != Game::Mode::Menu
+                    ? smooth(16, 6, speaker->cabin.far)
+                    : 0.f;
             if (game.mode == Game::Mode::Menu)
                 speaker->cabin.play = false;
             if (still || game.mode == Game::Mode::Menu)
