@@ -11,7 +11,7 @@ void Menu::show(Page p) {
 std::vector<std::string> Menu::lines(const Game& g) const {
     switch (page) {
     case Page::Main:
-        return {"Drive", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
+        return {"Drive", "First night", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
     case Page::Pause:
         return g.race ? std::vector<std::string>{"Keep going", "Start again", "Drop out", "Settings", "Main menu"}
                       : std::vector<std::string>{"Keep driving", "Races",    "Dares",    "Tapes",
@@ -147,6 +147,10 @@ Menu::Ask Menu::key(Key k, Game& g) {
         if (at == "Main menu") {
             show(Page::Main);
             return Ask::Home;
+        }
+        if (at == "First night") {
+            show(Page::None);
+            return Ask::First;
         }
         const bool pause = page == Page::Pause;
         show(Page::None);

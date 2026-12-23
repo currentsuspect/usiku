@@ -70,7 +70,23 @@ void Game::pockets(bool save) {
     if (!save)
         b.arm = Arm::Fists;
 }
+Career Game::lasting() const {
+    if (!kept)
+        return me;
+    Career c = *kept;
+    c.quality = me.quality, c.volume = me.volume, c.automatic = me.automatic;
+    c.fullscreen = me.fullscreen, c.radio = me.radio, c.station = me.station;
+    return c;
+}
 void Game::home() {
+    if (kept) { // back in your own life
+        me = lasting();
+        kept.reset();
+        sky.time = me.sky;
+    }
+    first = {};
+    talk = {};
+    sky.held = -1;
     race.reset();
     past.reset();
     finish = {};
@@ -166,9 +182,11 @@ void Game::accept(bool yes) {
     if (yes && work.offer)
         work.take(guide, at(), facing());
     work.offer = nullptr;
+    if (talk.on()) // answered some other way
+        talk.stop(Talk::End::None);
 }
 bool Game::use() {
-    if (mode != Mode::Drive || down > 0)
+    if (mode != Mode::Drive || down > 0 || held())
         return false;
     if (!foot.out())
         return foot.leave(car);
@@ -185,7 +203,7 @@ void Game::afoot(FootKeys& walk, float dt) {
     if (mode == Mode::Menu)
         walk = {};
     Body& b = foot.folk.me();
-    if (work.offer) // nobody walks off in the middle of a sentence
+    if (work.offer || held()) // nobody walks off in the middle of a sentence
         walk = {};
     foot.step(walk, car, traffic, dt, cars(), &loose.parked);
     work.run(foot, car, me, guide, dt);
@@ -232,9 +250,10 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
     if (!std::isfinite(car.pos.x + car.rpm) || (car.up().y < .2f && car.speed() < 1.5f && !foot.out()))
         putBack();
     if (mode == Mode::Drive)
-        law();
+        law(), tonight(dt);
     if (mode == Mode::Drive) {
-        tapes.step(at(), foot.out(), me, dt);
+        if (!first.on()) // one thing at a time
+            tapes.step(at(), foot.out(), me, dt);
         dares.seen(at(), me);
         guide.update(at(), facing(), dt);
         // A job keeps its light on until the thing is done
@@ -289,7 +308,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
     else if (mode == Mode::Drive) {
         police.step(world, car, at(), foot.out(), me.level(), kStep);
         const bool was = rivalry.on();
-        rivalry.step(world, car, foot.out(), !work.now && police.state == Police::State::Quiet, traffic.all, me, kStep);
+        rivalry.step(world, car, foot.out(), !first.on() && !work.now && police.state == Police::State::Quiet,
+                     traffic.all, me, kStep);
         if (was && !rivalry.on()) {
             guide.clear();
             write(rivalry.news == Rivalry::News::Lost ? Line::What::Lost : Line::What::Won,

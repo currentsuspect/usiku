@@ -12,6 +12,7 @@ public:
     struct Bolt { // the latest lightning: seconds ago, how strong, and how far off in metres
         float age = 99, size = 0, far = 4000;
     } bolt;
+    float held = -1;      // rain that was asked for and stays, or -1 for whatever the sky has in mind
     bool thunder = false; // the sound of it arrives now; whoever plays it clears it
     /// `desert`: 0 .. 1, how much of one the player is in.
     void step(float desert, float dt);

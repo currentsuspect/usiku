@@ -37,8 +37,8 @@ struct Font {
 struct Text {
     Stream<HudV> s;
     GLuint tex = 0;
-    float unit = 1; // pixels to a design unit
-    Font big, title, mid, small;
+    float unit = 1;                     // pixels to a design unit
+    Font big, title, mid, small, words; // words: what people say
     /// No sign painter makes the same letter with a ruler: every corner lands a little beside where it was meant to.
     static void cut(FT_Outline& o, float size, int which) {
         const float much = size * 64 * (size > 24 * .6f ? .016f : .010f), wide = size * 64 * .42f;
@@ -102,6 +102,7 @@ struct Text {
         add(mid, "Archivo-Bold.ttf", 30 * k, song);
         add(title, "Archivo-Bold.ttf", 58 * k, all);
         add(small, "Archivo-Medium.ttf", 16 * k, song);
+        add(words, "Archivo-Medium.ttf", 21 * k, all);
         FT_Done_FreeType(ft);
         if (!screen)
             return;

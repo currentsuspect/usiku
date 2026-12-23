@@ -31,7 +31,8 @@ float Weather::front(float time) {
 }
 void Weather::step(float desert, float dt) {
     time += dt;
-    const float want = front(time) * (1 - smooth(.15f, .6f, desert)), soon = front(time + 50);
+    const float want = held >= 0 ? held : front(time) * (1 - smooth(.15f, .6f, desert)),
+                soon = held >= 0 ? held : front(time + 50);
     rain += (want - rain) * (1 - std::exp(-dt / 7));
     cloud += (std::max(.25f, std::max(want, soon)) - cloud) * (1 - std::exp(-dt / 12));
     wind += (.25f + .6f * rain + .15f * std::sin(time * .13f) - wind) * (1 - std::exp(-dt / 5));

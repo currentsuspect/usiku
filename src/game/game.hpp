@@ -2,6 +2,7 @@
 #include "game/dares.hpp"
 #include "game/guide.hpp"
 #include "game/jobs.hpp"
+#include "game/night.hpp"
 #include "game/places.hpp"
 #include "game/police.hpp"
 #include "game/race.hpp"
@@ -10,6 +11,8 @@
 #include "sim/loose.hpp"
 #include "sim/traffic.hpp"
 #include "world/weather.hpp"
+
+#include <optional>
 /// A whole evening: the land, the car, everyone on the road, and the race if there is one. No graphics in here.
 class Game {
 public:
@@ -37,6 +40,14 @@ public:
     std::unique_ptr<Race> race, past; // past: the one just run, while the others are still about
     Foot foot;
     Work work;
+    Talk talk;
+    Night first;
+    std::optional<Career> kept; // your own life, put aside while the first night is told again
+    void firstNight();          // night.cpp
+    /// What belongs in the save: never what happens in a night that is only being told.
+    Career lasting() const;
+    /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
+    bool held() const { return talk.on() || first.watching(); }
     Police police;
     Tapes tapes;
     Dares dares;
@@ -100,6 +111,7 @@ private:
     void law();
     void score();
     void close();
+    void tonight(float dt);            // night.cpp
     CarSpec asBuilt;                   // the car outside before wear
     float crashed = 99, crashedAt = 0; // seconds since the last crash in the book, and how fast that was
     void wear(float dt);

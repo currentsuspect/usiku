@@ -58,7 +58,7 @@ struct Moment {
         V3 at;
         float face;
         int look;
-        bool talks;
+        const Body* host = nullptr; // when they are talking to you: what they do about it
     };
     std::vector<Waiting> waiting;
     V3 middle;                 // where the player is

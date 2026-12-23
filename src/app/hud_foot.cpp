@@ -107,7 +107,7 @@ void Hud::afoot(const Game& g, const View& view, float time) {
     if (const char* what = g.prompt())
         advice("prompt", {{"F", what}}, ink::Hot);
     // The first minute on foot says what the hands can do, and only then
-    if (taught < 14 && f.steady() && !g.work.offer) {
+    if (taught < 14 && f.steady()) {
         const bool fight = folk.awake() > 0, gun = me.arm != Arm::Fists;
         taught += dt * (fight ? 1.f : me.pace > 1 ? 1.f : .25f);
         const float a = smooth(14, 13, taught);
@@ -153,41 +153,4 @@ void Hud::working(const Game& g, float time) {
         t.text(t.mid, b.x, y + 34 * k, c,
                (soon ? ink::Red.fade(.65f + .35f * std::sin(time * 8)) : ink::Paper).fade(b.a), 0, true);
     }
-}
-/// Somebody is talking to you: who, what, how much, and the two answers.
-void Hud::talking(const Game& g, float dt) {
-    const Job* j = g.work.offer;
-    if (!j) {
-        said = 0;
-        return;
-    }
-    said += dt;
-    const float in = smooth(0, .22f, said), x = X * .5f - 330 * k, wide = 660 * k, y = Y - 196 * k + (1 - in) * 18 * k;
-    const float top = y - 46 * k, tall = Y - 24 * k - top;
-    slab(x - 52 * k, top, wide + 72 * k, tall, ink::Night.fade(.84f * in));
-    slab(x - 62 * k, top, 5 * k, tall, ink::Hot.fade(in));
-    slab(x - 67.5f * k, top, 2 * k, tall, ink::Hot.fade(in));
-    t.text(t.mid, x, y, j->who, ink::Paper.fade(in));
-    t.text(t.small, x + wide, y, std::string(j->title), ink::Dim.fade(in), 1);
-    // Words come as they are said, not all at once
-    float ly = y + 32 * k;
-    size_t left = size_t(said * 62);
-    for (const std::string& s : wrapped(t.small, j->brief, wide)) {
-        const size_t n = std::min(left, s.size());
-        left -= n;
-        t.text(t.small, x, ly, s.substr(0, n), ink::Paper.fade(in));
-        ly += 23 * k;
-    }
-    const float low = Y - 52 * k;
-    icon(*this, Icon::Coin, x + 10 * k, low - 6 * k, 20 * k, ink::Hot.fade(in));
-    std::string pay = money(j->pay);
-    if (j->pace > 0)
-        pay += "    Against the clock";
-    if (j->fragile)
-        pay += "    Fragile";
-    t.text(t.small, x + 28 * k, low, pay, ink::Hot.fade(in));
-    const float w1 = 24 * k + 14 * k + t.width(t.small, "Take it"),
-                w2 = t.width(t.small, "Esc") + 28 * k + t.width(t.small, "Not now");
-    key(x + wide - w1 - w2 - 28 * k, low, "F", "Take it", in);
-    key(x + wide - w2, low, "Esc", "Not now", in);
 }

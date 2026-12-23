@@ -266,7 +266,14 @@ void Street::show(const Game& g, Moment& now, float dt) {
     }
     // Whoever has work, or is waiting for what you carry
     std::vector<const Place*> taken;
-    auto wait = [&](const Place* p, int look, bool talks) {
+    if (g.talk.on() || g.talk.over < .6f || g.first.watching()) { // the one you are with, whoever they are
+        const V3 at = g.talk.them, to = now.middle - at;
+        now.waiting.push_back({at, std::atan2(-to.x, -to.z), g.first.watching() ? 1 : g.talk.chat.look, &g.talk.host});
+        for (const Place& p : g.spots)
+            if (len(p.door - at) < .5f)
+                taken.push_back(&p);
+    }
+    auto wait = [&](const Place* p, int look) {
         if (!p || len(p->door - now.middle) > 160)
             return;
         for (const Place* q : taken)
@@ -275,23 +282,21 @@ void Street::show(const Game& g, Moment& now, float dt) {
         taken.push_back(p);
         const V3 to = now.middle - p->door;
         const float face = len(to) < 7 && g.foot.out() ? std::atan2(-to.x, -to.z) : p->face;
-        now.waiting.push_back({p->door, face, look, talks});
+        now.waiting.push_back({p->door, face, look});
     };
     const Task* t = g.work.task();
-    if (g.work.offer)
-        wait(g.work.place(g.work.offer->from), g.work.offer->look, true);
     if (t && t->what == Task::Bring) {
         int look = 60 + int(strlen(t->place));
         for (const Job& j : jobs())
             if (!strcmp(j.from, t->place))
                 look = j.look;
-        wait(g.work.goal(), look, false);
+        wait(g.work.goal(), look);
     }
     if (g.work.last && g.work.end == Work::End::Done && g.work.since < 5) // the one who has just been handed it
-        wait(g.work.place(g.work.last->tasks.back().place), g.work.last->look, true);
+        wait(g.work.place(g.work.last->tasks.back().place), g.work.last->look);
     for (const Job& j : jobs())
         if (g.work.open(j, g.me))
-            wait(g.work.place(j.from), j.look, false);
+            wait(g.work.place(j.from), j.look);
     // A light over whoever or whatever comes next
     auto mark = [&](V3 p, V3 colour) {
         const float far = len(p - now.middle);

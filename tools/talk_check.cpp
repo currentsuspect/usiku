@@ -1,0 +1,170 @@
+// Every conversation can be read, answered and walked out of, whichever way it is taken; and a first night that is told
+// again leaves your own life exactly as it was.
+#include "game/game.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+int bad = 0;
+void want(bool ok, const std::string& what) {
+    if (!ok)
+        ++bad, printf("FAILED  %s\n", what.c_str());
+}
+std::string read(const std::string& f) {
+    std::ifstream in(f);
+    std::stringstream s;
+    s << in.rdbuf();
+    return s.str();
+}
+/// Takes every road through a chat, and says how many ends it has.
+int walk(const Chat& c, size_t at, std::vector<int>& seen, int depth) {
+    want(at < c.all.size(), c.id + ": it goes on somewhere that exists");
+    want(depth < 40, c.id + ": it comes to an end");
+    if (at >= c.all.size() || depth >= 40)
+        return 0;
+    ++seen[at];
+    const Words& w = c.all[at];
+    if (w.replies.empty()) {
+        const int to = w.to < 0 ? -1 : int(at) + std::max(1, w.to);
+        return to < 0 || size_t(to) == c.all.size() ? 1 : walk(c, size_t(to), seen, depth + 1);
+    }
+    int ends = 0;
+    for (const Reply& r : w.replies)
+        ends += r.to < 0 ? 1 : walk(c, size_t(r.to), seen, depth + 1);
+    return ends;
+}
+void tidy(const Chat& c) {
+    std::vector<int> seen(c.all.size());
+    const int ends = walk(c, 0, seen, 0);
+    want(ends > 0, c.id + ": it can be finished");
+    for (size_t i = 0; i < seen.size(); ++i)
+        want(seen[i] > 0, c.id + ": somebody can hear number " + std::to_string(i));
+    for (const Words& w : c.all) {
+        want(w.words.size() < 150, c.id + ": short enough to read: " + w.words);
+        want(w.replies.size() != 1 && w.replies.size() < 4, c.id + ": a choice is a choice");
+        for (const Reply& r : w.replies)
+            want(r.words.size() < 48, c.id + ": an answer fits on its line");
+        want(w.words.find("\xE2\x80\x94") == std::string::npos, c.id + ": no long dashes");
+    }
+    printf("%-14s %2zu things said, %d ways through it\n", c.id.c_str(), c.all.size(), ends);
+}
+int main() {
+    tidy(keys());
+    for (const Job& j : jobs())
+        tidy(asking(j));
+
+    // Words come at the speed of speech, whole letters at a time
+    const std::string s = "Déjà vu. Yes, again.";
+    size_t last = 0;
+    for (float t = 0; t < Talk::lasts(s) + 1; t += .01f) {
+        const size_t n = Talk::heard(s, t);
+        want(n >= last && (n == s.size() || (static_cast<unsigned char>(s[n]) & 0xC0) != 0x80), "no half letters");
+        last = n;
+    }
+    want(last == s.size() && Talk::lasts(s) > .8f && Talk::lasts(s) < 3, "it is all said, in good time");
+
+    static World w;
+    auto run = [](Game& g, float seconds) {
+        FootKeys none;
+        for (int i = 0; i < int(seconds * 60); ++i)
+            g.run({}, none, 1 / 60.f);
+    };
+    const std::string before = std::filesystem::temp_directory_path() / "usiku-talk-a.txt", after = before + "b";
+    for (int way = 0; way < 4; ++way) { // 0: wait for everything, 1 and 2: other answers, 3: walk off at once
+        Game g(w);
+        g.me.money = 4321, g.me.rep = 900, g.me.tapes["mwema"] = 2, g.me.jobs["spare-parts"] = 3;
+        g.me.said["old"] = 2, g.me.volume = 6;
+        g.me.save(before);
+        g.firstNight();
+        const std::string tag = "way " + std::to_string(way) + ": ";
+        want(g.me.money == 15000 && g.me.jobs.empty() && g.me.tapes.empty(), tag + "it starts with nothing done");
+        want(g.held() && g.first.watching() && g.foot.out(), tag + "first there is something to see");
+        const V3 stood = g.foot.folk.me().pos;
+        want(len(stood - g.car.pos) < 14, tag + "the car is there");
+        const float gap = len(stood - g.work.place("garage")->door);
+        want(gap > .9f && gap < 1.4f, tag + "close enough to hand something over");
+        FootKeys go;
+        go.ahead = true;
+        for (int i = 0; i < 60; ++i)
+            g.run({.gas = true}, go, 1 / 60.f);
+        want(len(g.foot.folk.me().pos - stood) < .05f, tag + "nobody walks out of the picture");
+        want(!g.use(), tag + "and F does nothing to the world meanwhile");
+        run(g, Night::kArrive);
+        want(g.talk.on() && g.talk.chat.id == "keys", tag + "then she speaks");
+        if (way == 3) {
+            run(g, .5f);
+            g.talk.key(Talk::Key::Leave);
+        }
+        for (int i = 0; i < 60 * 150 && g.talk.on(); ++i) {
+            g.run({}, 1 / 60.f);
+            if (g.talk.asks()) {
+                want(g.talk.mine() == false, tag + "you are asked, not told");
+                for (int n = 0; n < way; ++n)
+                    g.talk.key(Talk::Key::Down);
+                g.talk.key(Talk::Key::Go);
+            }
+        }
+        want(!g.talk.on(), tag + "it is over in time");
+        run(g, .1f);
+        want(g.work.now && std::string(g.work.now->id) == "spare-parts" && g.guide.on(),
+             tag + "and there is an errand");
+        want(g.me.said.contains("keys") && !g.held(), tag + "it is remembered, and you are free");
+        if (way < 3)
+            want(g.me.said.size() > 1, tag + "what you answered is remembered");
+        want(g.talk.left == (way == 3) && !g.talk.chat.parting.empty(), tag + "she calls after you if you left");
+        const V3 stay = g.foot.folk.me().pos;
+        g.foot.stand(g.tapes.all[0].at + V3{20, 0, 0}, 0); // a few steps from a tape
+        run(g, .2f);
+        want(!g.tapes.near, tag + "one thing at a time: no tape crackles during the errand");
+        g.foot.stand(stay, 0);
+        const V3 from = g.foot.folk.me().pos;
+        go = {};
+        go.back = true;
+        for (int i = 0; i < 60; ++i)
+            g.run({}, go, 1 / 60.f);
+        want(len(g.foot.folk.me().pos - from) > .5f, tag + "your feet are yours again");
+        g.work.drop(Work::End::Dropped, g.foot, g.guide);
+        g.foot.stand(g.tapes.all[0].at + V3{20, 0, 0}, 0);
+        run(g, .2f);
+        want(!g.first.on() && g.tapes.near, tag + "after it the town is open");
+        g.me.save(after); // a night like this one keeps its own memory too
+        Career again;
+        want(again.load(after) && again.said == g.me.said, tag + "what was said survives the save");
+        g.me.money = 1;
+        g.lasting().save(after);
+        want(read(before) == read(after), tag + "your own life is saved as it was");
+        g.me.volume = 3;
+        want(g.lasting().volume == 3 && g.lasting().money == 4321, tag + "only the settings go with you");
+        g.wake(5);
+        want(!g.kept && g.me.money == 4321 && g.me.volume == 3 && g.me.jobs["spare-parts"] == 3,
+             tag + "and you get it back");
+        want(g.sky.held < 0 && !g.first.on(), tag + "with its own weather");
+    }
+
+    Game g(w); // work is asked for in the same way
+    g.drive();
+    const Job& j = jobs()[0];
+    for (bool yes : {false, true}) {
+        g.foot.stand(g.work.stands(j) + V3{1, 0, 0}, 0);
+        run(g, .2f);
+        want(g.use() && g.work.offer == &j, "somebody with work talks to you");
+        run(g, .1f);
+        want(g.talk.on(), "in words");
+        for (int i = 0; i < 60 * 40 && g.talk.on(); ++i) {
+            g.run({}, 1 / 60.f);
+            if (g.talk.asks()) {
+                if (!yes)
+                    g.talk.key(Talk::Key::Down);
+                g.talk.key(Talk::Key::Go);
+            }
+        }
+        run(g, .1f);
+        want((g.work.now == &j) == yes && !g.work.offer && !g.talk.on(), yes ? "yes is yes" : "no is no");
+    }
+    std::filesystem::remove(before);
+    std::filesystem::remove(after);
+    puts(bad ? "" : "ok");
+    return bad != 0;
+}

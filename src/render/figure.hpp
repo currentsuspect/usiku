@@ -3,10 +3,11 @@
 #include "render/stance.hpp"
 /// How somebody looks: what they wear, their hair, how they are built.
 struct Look {
-    enum Hair : uint8_t { Fade, Cap, Beanie, Braids, Wrap, Afro, Grey, Bald } hair = Fade;
-    enum Top : uint8_t { Jacket, Shirt, Hood, Coat, Dress, Vest } top = Shirt;
+    enum Hair : uint8_t { Fade, Cap, Beanie, Braids, Wrap, Afro, Grey, Bald, Bun } hair = Fade;
+    enum Top : uint8_t { Jacket, Shirt, Hood, Coat, Dress, Vest, Cardigan } top = Shirt;
     V3 skin{.085f, .045f, .028f}, main, trim, legs, shoes, hairs;
     float tall = 1, wide = 1;
+    bool woman = false, glasses = false;
 };
 Look lookOf(int n);      // 0 the player, 1-7 those with a name, more: anybody, always the same for a number
 Look passer(float seed); // somebody in the street
@@ -15,6 +16,7 @@ enum class Close : uint8_t { Near, Mid, Far };
 void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& look, Close detail, Arm arm = Arm::Fists,
                 float armUp = 0, bool carrying = false);
 void drawCrate(Shape& out, const Frame& at);
+void drawKeys(Shape& out, V3 at, float time); // hanging from somebody's fingers
 /// Remembers how everybody stood a moment ago, so no change of mind makes a limb jump.
 class Figures {
 public:

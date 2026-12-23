@@ -20,6 +20,11 @@ Stance mix(const Stance& a, const Stance& b, float k) {
     s.tip = mix(a.tip, b.tip, k);
     s.over = b.tip > .01f ? b.over : a.over;
     s.drop = mix(a.drop, b.drop, k);
+    s.fore = mix(a.fore, b.fore, k);
+    s.palm = mix(a.palm, b.palm, k);
+    s.jaw = mix(a.jaw, b.jaw, k);
+    s.lids = mix(a.lids, b.lids, k);
+    s.brows = mix(a.brows, b.brows, k);
     return s;
 }
 V3 bend(V3 a, V3& b, float la, float lb, V3 pole) {
@@ -225,6 +230,68 @@ Stance idling(Habit h, Stance s, float time) {
     }
     return s;
 }
+/// Hands that belong to what is being said. `s`: standing about; `v`: how far the mouth is open, which the hands
+/// follow.
+Stance speaking(Say how, Stance s, float time, float age, float v) {
+    if (how == Say::None)
+        return s;
+    const float slow = std::sin(time * .9f), beat = std::sin(age * 5.2f) * smooth(0, .4f, v),
+                breath = std::sin(time * 1.9f) * .005f;
+    s.gaze *= .25f; // the eyes are on whoever it is
+    s.fist = .15f;
+    s.pelvis.x += .022f * slow;
+    s.nod += .035f * beat;
+    s.brows = .25f * v;
+    auto hands = [&](V3 l, V3 r) { s.hand[0] = l + V3{0, breath, 0}, s.hand[1] = r + V3{0, breath, 0}; };
+    if (how == Say::Tell) { // one hand does the explaining
+        hands({-.235f, .88f, -.10f}, {.21f + .03f * slow, 1.12f + .055f * beat, -.33f - .02f * beat});
+    } else if (how == Say::Point) { // there. No, there
+        hands({-.235f, .86f, -.08f}, {.46f, 1.30f + .02f * beat, -.36f});
+        s.gaze = -.55f * hump(clamp01(age / 1.5f));
+        s.shoulders -= .14f;
+        s.fist = .55f;
+    } else if (how == Say::Shrug) {
+        const float up = .5f + .5f * smooth(1.3f, .5f, age);
+        hands({-.36f, 1.02f + .10f * up, -.28f}, {.36f, 1.02f + .10f * up, -.28f});
+        s.head.y -= .018f * up;
+        s.roll = .13f * up;
+        s.brows = .8f * up;
+    } else if (how == Say::Give) {
+        hands({-.235f, .86f, -.06f}, {.035f, 1.21f, -.49f});
+        s.chest.z -= .03f;
+        s.fist = .5f;
+        s.nod += .10f;
+    } else if (how == Say::Take) {
+        const float out = smooth(.55f, 1.2f, age);
+        hands({-.235f, .84f, -.05f}, mix(V3{.235f, .84f, -.05f}, V3{.02f, 1.05f, -.43f}, out));
+        s.palm = out;
+        s.nod += .26f * out;
+    } else if (how == Say::Fold) { // arms crossed: this has been waiting to be said
+        hands({.135f, 1.20f, -.205f}, {-.125f, 1.13f, -.235f});
+        s.elbows = .9f;
+        s.fore = 1.25f;
+        s.chest.z += .02f;
+        s.fist = .3f;
+    } else if (how == Say::Hips) {
+        hands({-.205f, .985f, -.03f}, {.205f, .985f, -.03f});
+        s.elbows = 1.1f;
+        s.fist = .8f;
+        s.roll = .05f * slow;
+    } else if (how == Say::Laugh) {
+        const float ha = std::fabs(std::sin(age * 9)) * smooth(1.6f, .2f, age);
+        hands({-.10f, 1.10f, -.24f}, {.25f, .95f, -.16f});
+        s.nod -= .20f * smooth(1.9f, .3f, age);
+        s.chest.y += .014f * ha, s.head.y += .018f * ha;
+        s.brows = .7f;
+        v = std::max(v, .8f * ha);
+    } else if (how == Say::Listen) { // now and then: yes, go on
+        const float yes = hump(std::fmod(age, 3.1f) / .7f);
+        s.nod += .11f * yes;
+        s.roll = .07f * std::sin(time * .35f);
+    }
+    s.jaw = v;
+    return s;
+}
 Stance stanceOf(const Body& b, float time, float tense, float bent) {
     Stance s = going(b, time);
     const float up = std::asin(std::clamp(b.wish.look.y, -.9f, .9f)), moving = smooth(.1f, .9f, b.pace);
@@ -290,6 +357,11 @@ Stance stanceOf(const Body& b, float time, float tense, float bent) {
     }
     if (b.settled > 0)
         s = mix(s, idling(b.habit, s, time), smooth(0, 1, b.settled));
+    if (b.sayAge < .5f || b.say != Say::None)
+        s = mix(speaking(b.sayWas, s, time, 9, 0), speaking(b.say, s, time, b.sayAge, b.voice),
+                smooth(0, .42f, b.sayAge));
+    const float blink = std::fmod(time + float(b.look) * .77f, 3.9f);
+    s.lids = blink < .15f ? hump(blink / .15f) : 0;
     if (bent > 0) { // folded up to fit through a door
         Stance q = s;
         q.elbows = .45f;

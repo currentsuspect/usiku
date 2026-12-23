@@ -12,6 +12,8 @@ struct Stance {
     float tip = 0;                                                // how far the whole body has gone over
     V3 over{0, 0, 1};                                             // and which way, in the world
     float drop = 0;                                               // how much lower it is, once it has
+    float fore = 0, palm = 0;           // elbows brought in front of the body; the right palm turned up
+    float jaw = 0, lids = 0, brows = 0; // the mouth open, the eyes shut, the brows up: 0..1
 };
 constexpr float kAnkle = .085f, kThigh = .45f, kShin = .43f, kUpper = .285f, kFore = .265f;
 Stance mix(const Stance& a, const Stance& b, float k);
