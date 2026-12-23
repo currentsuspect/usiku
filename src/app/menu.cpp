@@ -1,6 +1,6 @@
 #include "app/menu.hpp"
 void Menu::show(Page p) {
-    if (p == Page::Races || p == Page::Garage || p == Page::Settings || p == Page::Tapes)
+    if (p == Page::Races || p == Page::Garage || p == Page::Settings || p == Page::Tapes || p == Page::Dares)
         before = page;
     page = p;
     pick = 0;
@@ -10,10 +10,11 @@ void Menu::show(Page p) {
 std::vector<std::string> Menu::lines(const Game& g) const {
     switch (page) {
     case Page::Main:
-        return {"Drive", "Races", "Tapes", "Garage", "Settings", "Leave"};
+        return {"Drive", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
     case Page::Pause:
         return g.race ? std::vector<std::string>{"Keep going", "Start again", "Drop out", "Settings", "Main menu"}
-                      : std::vector<std::string>{"Keep driving", "Races", "Tapes", "Garage", "Settings", "Main menu"};
+                      : std::vector<std::string>{"Keep driving", "Races",    "Dares",    "Tapes",
+                                                 "Garage",       "Settings", "Main menu"};
     default:
         return {};
     }
@@ -27,8 +28,9 @@ std::vector<const char*> Menu::regions(const Game& g) {
 }
 int Menu::count(const Game& g) const {
     return page == Page::Races      ? int(events().size())
-           : page == Page::Garage   ? kParts + 1
+           : page == Page::Garage   ? kParts + 2
            : page == Page::Settings ? 4
+           : page == Page::Dares    ? 3
            : page == Page::Tapes    ? int(regions(g).size())
                                     : int(lines(g).size());
 }
@@ -65,6 +67,14 @@ Menu::Ask Menu::key(Key k, Game& g) {
             g.me.hue = std::fmod(g.me.hue + float(way) * .2617994f + 6.2831853f, 6.2831853f);
             return Ask::Changed;
         }
+        if (pick == kParts + 1) {
+            if (g.dares.stars(g.me) < Dares::kNeon) {
+                tell("Six stars from the dares, and it is yours.");
+                return Ask::Nothing;
+            }
+            g.me.neon = (g.me.neon + way + 5) % 5;
+            return Ask::Changed;
+        }
         if (k != Key::Enter)
             return Ask::Nothing;
         const Part p = Part(pick);
@@ -94,6 +104,7 @@ Menu::Ask Menu::key(Key k, Game& g) {
     if (page == Page::Main || page == Page::Pause) { // by what the line says, so lines can come and go
         const std::string at = lines(g)[size_t(p)];
         for (auto& [name, to] : {std::pair{"Races", Page::Races},
+                                 {"Dares", Page::Dares},
                                  {"Tapes", Page::Tapes},
                                  {"Garage", Page::Garage},
                                  {"Settings", Page::Settings}})

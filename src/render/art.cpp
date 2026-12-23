@@ -28,10 +28,10 @@ void sun(Paint& p, float x, float y, float r, float reach, int n, float from, fl
             const float f = float(k) / 10, rr = mix(r * 1.14f, R, f), aa = a + hw * (1 - f * .9f) + .10f * f * f;
             q.push_back({x + std::cos(aa) * rr, y + std::sin(aa) * rr, 0});
         }
-        p.poly(q, i & 1 ? kGold : kCream);
+        p.poly(q, i & 1 ? kWheels : kCream);
     }
     p.disc(x, y, r * 1.06f, kInk);
-    p.disc(x, y, r, kGold);
+    p.disc(x, y, r, kWheels);
     p.disc(x, y, r * .80f, kFlame);
     p.disc(x - r * .05f, y + r * .05f, r * .58f, kRed);
 }
@@ -92,7 +92,7 @@ void crane(Paint& p, float x, float y, float s, float dir, Col body, Col wing) {
                   {.72f - f * .06f + f * .10f, -.40f - .03f * std::sin(f * 3), 0},
                   {.735f - f * .06f + f * .10f, -.40f - .03f * std::sin(f * 3), 0},
                   {.87f, -.23f, 0}}),
-               kGold);
+               kWheels);
     }
     p.disc(x + .90f * s * dir, y - .212f * s, s * .042f, kRed);
 }
@@ -105,8 +105,8 @@ void kanga(Paint& p, float y, float hh, float from, float to) { // a printed bor
                                                                              : i % 3 == 2 ? kTeal
                                                                                           : kCream);
         p.disc(x, m, a * .30f, kInk);
-        p.disc(x + st / 2, y + hh * .18f, hh * .055f, kGold);
-        p.disc(x + st / 2, y + hh * .82f, hh * .055f, kGold);
+        p.disc(x + st / 2, y + hh * .18f, hh * .055f, kWheels);
+        p.disc(x + st / 2, y + hh * .82f, hh * .055f, kWheels);
     }
 }
 void side(Paint& p, int row, bool flip) {
@@ -165,7 +165,7 @@ void side(Paint& p, int row, bool flip) {
         p.text("USIKU", at + float(k), Y(.492f) + float(k), 122, kInk, .22f, 2);
     p.text("USIKU", at, Y(.492f), 122, kCream, .22f, 2);
     p.text("07", flip ? X(1.98f) - 40 : X(1.90f), Y(.70f), 64, kInk, .15f, 0);
-    p.text("NURU YA NJIANI", flip ? X(-.88f) : X(-1.62f) - 90 + 40, Y(.318f), 26, kGold, .12f, 3);
+    p.text("NURU YA NJIANI", flip ? X(-.88f) : X(-1.62f) - 90 + 40, Y(.318f), 26, kWheels, .12f, 3);
 }
 void top(Paint& p) {
     p.window(0, 1024, 2048, 896);
@@ -212,11 +212,11 @@ void top(Paint& p) {
                 {X(-.1f), c + s * 140, 0}},
                kCream);
     }
-    crane(p, X(.50f), c + 14, 100, -1, kCream, kGold);
+    crane(p, X(.50f), c + 14, 100, -1, kCream, kWheels);
 }
 void signs(Paint& p) {
     const char* word[8] = {"DUKA", "CHAI", "HOTELI", "TYRES", "KINYOZI", "NYAMA", "SPARES", "MAZIWA"};
-    const Col bg[8] = {kRed, kTeal, kGold, kInk, kFlame, kCream, kDeep, kPlum};
+    const Col bg[8] = {kRed, kTeal, kWheels, kInk, kFlame, kCream, kDeep, kPlum};
     for (int i = 0; i < 8; ++i) {
         p.window(i * 256, 1920, 256, 128);
         p.box(0, 0, 256, 128, bg[i]);

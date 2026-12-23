@@ -84,6 +84,27 @@ void Atlas::gather(const Game& g) {
                 q.note = std::string(j.title) + "    KES " + Hud::money(j.pay);
             }
     }
+    for (const Dare& d : g.dares.all) {
+        const int have = g.dares.stars(d, g.me);
+        if (d.kind == Dare::Sight) { // not told what it is until you have been
+            bool there = false;
+            for (const Place& p : g.spots)
+                there |= std::hypot(p.door.x - d.at.x, p.door.z - d.at.z) < 90;
+            if (!there || !have)
+                pins.push_back({d.at, Icon::Find, have ? ink::Dim : ink::Teal, have ? d.name : "Something worth seeing",
+                                have ? d.about : "You will know it when you are there.", have ? "Seen" : "One star",
+                                true});
+            continue;
+        }
+        const auto had = g.me.dares.find(d.id);
+        const char* unit = d.kind == Dare::Fast ? " km/h" : " points";
+        pins.push_back({d.at, d.kind == Dare::Fast ? Icon::Clock : Icon::Slide, have == 3 ? ink::Dim : ink::Teal,
+                        d.name, d.about,
+                        std::to_string(have) + " of 3 stars" +
+                            (had == g.me.dares.end() ? "" : "    Best " + std::to_string(had->second)) +
+                            (have < 3 ? "    Next at " + std::to_string(d.need[size_t(have)]) + unit : ""),
+                        true});
+    }
     for (const Tape& t : g.tapes.all) { // circles round those heard of, the cassette itself once it is yours
         const auto k = g.me.tapes.find(t.id);
         if (k == g.me.tapes.end())

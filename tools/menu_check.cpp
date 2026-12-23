@@ -29,11 +29,12 @@ int main() {
         Ask ask;
     };
     const Line idle[] = {{Page::Main, 0, Page::None, Ask::Drive},        {Page::Main, 1, Page::Races, Ask::Nothing},
-                         {Page::Main, 2, Page::Tapes, Ask::Nothing},     {Page::Main, 3, Page::Garage, Ask::Nothing},
-                         {Page::Main, 4, Page::Settings, Ask::Nothing},  {Page::Main, 5, Page::Main, Ask::Quit},
-                         {Page::Pause, 0, Page::None, Ask::Nothing},     {Page::Pause, 1, Page::Races, Ask::Nothing},
-                         {Page::Pause, 2, Page::Tapes, Ask::Nothing},    {Page::Pause, 3, Page::Garage, Ask::Nothing},
-                         {Page::Pause, 4, Page::Settings, Ask::Nothing}, {Page::Pause, 5, Page::Main, Ask::Home}};
+                         {Page::Main, 2, Page::Dares, Ask::Nothing},     {Page::Main, 3, Page::Tapes, Ask::Nothing},
+                         {Page::Main, 4, Page::Garage, Ask::Nothing},    {Page::Main, 5, Page::Settings, Ask::Nothing},
+                         {Page::Main, 6, Page::Main, Ask::Quit},         {Page::Pause, 0, Page::None, Ask::Nothing},
+                         {Page::Pause, 1, Page::Races, Ask::Nothing},    {Page::Pause, 2, Page::Dares, Ask::Nothing},
+                         {Page::Pause, 3, Page::Tapes, Ask::Nothing},    {Page::Pause, 4, Page::Garage, Ask::Nothing},
+                         {Page::Pause, 5, Page::Settings, Ask::Nothing}, {Page::Pause, 6, Page::Main, Ask::Home}};
     const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing},
                            {Page::Pause, 1, Page::None, Ask::Again},
                            {Page::Pause, 2, Page::None, Ask::Leave},
@@ -59,12 +60,17 @@ int main() {
     want(choose(m, g, Page::Garage, 0) == Ask::Changed && g.me.money == 0 && g.me.parts[0] == 1,
          "a part can be bought");
     want(m.key(Key::Enter, g) == Ask::Nothing && g.me.parts[0] == 1 && g.me.money == 0, "nothing is sold on credit");
+    // Neon is earned, not bought
+    want(choose(m, g, Page::Garage, kParts + 1) == Ask::Nothing && !g.me.neon, "no neon without the stars");
+    for (int i = 0; i < 2; ++i)
+        g.me.dares[g.dares.all[size_t(i)].id] = 999;
+    want(choose(m, g, Page::Garage, kParts + 1) == Ask::Changed && g.me.neon == 1, "with them it lights up");
     // A closed race stays closed, an open one starts
     want(choose(m, g, Page::Races, 0) == Ask::Race && m.chosen == &events()[0], "an open race starts");
     want(choose(m, g, Page::Races, int(events().size()) - 1) == Ask::Nothing && m.page == Page::Races,
          "a closed race does not");
     // Every page can be run through in both directions without falling off
-    for (Page p : {Page::Main, Page::Races, Page::Garage, Page::Settings, Page::Pause, Page::Tapes}) {
+    for (Page p : {Page::Main, Page::Races, Page::Garage, Page::Settings, Page::Pause, Page::Tapes, Page::Dares}) {
         m.show(p);
         for (int i = 0; i < 40; ++i)
             m.key(i % 3 ? Key::Down : Key::Up, g);

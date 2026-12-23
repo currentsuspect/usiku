@@ -1,6 +1,7 @@
 #include "app/street.hpp"
 
 #include <cstring>
+#include <utility>
 void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, float dt) {
     alarm.age += dt;
     shake = std::max(0.f, shake - dt * 5);
@@ -142,6 +143,10 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         speaker->foley.play(Sfx::Done);
     }
     heldFor = g.tapes.since;
+    if (std::exchange(dared, g.dares.last.since) > g.dares.last.since && speaker)
+        speaker->foley.play(g.dares.last.now > g.dares.last.had ? Sfx::Done : Sfx::Accept);
+    if (std::exchange(glimpsed, g.dares.closeSince) > g.dares.closeSince && speaker)
+        speaker->foley.play(Sfx::Pass, .8f);
 }
 /// Cars running into things: each new blow once, and two cars in one crash as one.
 void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt) {
@@ -213,6 +218,15 @@ void Street::show(const Game& g, Moment& now, float dt) {
             const float k = 1 - f.age / .06f;
             now.flashes.push_back({f.p, {1.6f * k, .95f * k, .42f * k}, 2.6f * f.size, f.p.y - 1.4f});
         }
+    dares(g, now);
+    const int stars = g.dares.stars(g.me);
+    if (stars >= Dares::kWheels)
+        now.rim = kGlows[g.me.neon] * .32f;
+    now.blue = stars >= Dares::kFire;
+    if (g.me.neon && stars >= Dares::kNeon && !g.foot.out()) {
+        const V3 c = kGlows[g.me.neon] * 1.5f, at = g.car.pos - g.car.up() * .30f;
+        now.flashes.push_back({at, {c.x, c.y, c.z}, 1.5f, at.y - .15f});
+    }
     if (g.mode != Game::Mode::Drive)
         return;
     if (const Tape* t = g.tapes.near; t && len(t->at - now.middle) < 110) {

@@ -96,9 +96,11 @@ bool Career::save(const std::string& file) const {
             f << "job " << id << ' ' << n << '\n';
         for (auto& [id, n] : tapes)
             f << "tape " << id << ' ' << n << '\n';
+        for (auto& [id, n] : dares)
+            f << "dare " << id << ' ' << n << '\n';
         for (auto& [id, n] : rivals)
             f << "rival " << id << ' ' << n << '\n';
-        f << "pistol " << pistol << "\nshotgun " << shotgun << '\n';
+        f << "neon " << neon << "\npistol " << pistol << "\nshotgun " << shotgun << '\n';
         f.flush();
         if (!f)
             return false;
@@ -134,6 +136,8 @@ bool Career::load(const std::string& file) {
             in >> c.automatic;
         else if (word == "fullscreen")
             in >> c.fullscreen;
+        else if (word == "neon")
+            in >> c.neon;
         else if (word == "pistol")
             in >> c.pistol;
         else if (word == "shotgun")
@@ -148,6 +152,11 @@ bool Career::load(const std::string& file) {
             int n = 0;
             if (in >> id >> n && n > 0)
                 c.tapes[id] = std::min(n, 2);
+        } else if (word == "dare") {
+            std::string id;
+            int n = 0;
+            if (in >> id >> n && n > 0)
+                c.dares[id] = std::min(n, 9999);
         } else if (word == "rival") {
             std::string id;
             int n = 0;
@@ -170,6 +179,7 @@ bool Career::load(const std::string& file) {
     c.money = std::max(0L, c.money);
     c.rep = std::max(0L, c.rep);
     c.sky = std::isfinite(c.sky) && c.sky > 0 ? std::fmod(c.sky, 1e6f) : 0;
+    c.neon = std::clamp(c.neon, 0, 4);
     c.pistol = std::clamp(c.pistol, 0, 999);
     c.shotgun = std::clamp(c.shotgun, 0, 999);
     c.quality = std::clamp(c.quality, 0, 2);

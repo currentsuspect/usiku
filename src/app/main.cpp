@@ -229,6 +229,7 @@ int main(int argc, char** argv) {
                   : p == "pause"    ? Menu::Page::Pause
                   : p == "result"   ? Menu::Page::None
                   : p == "tapes"    ? Menu::Page::Tapes
+                  : p == "dares"    ? Menu::Page::Dares
                                     : Menu::Page::Main);
     }
     if (o.guide)
@@ -438,7 +439,7 @@ int main(int argc, char** argv) {
         game.run(keys, walk, dt);
         if (foes > 0 && game.foot.folk.standing() == 0 && game.foot.folk.all.size() > 2)
             street.slow = .55f; // the last one falls slowly
-        if (std::exchange(game.tapes.fresh, false))
+        if (std::exchange(game.tapes.fresh, false) | std::exchange(game.dares.fresh, false))
             keep();
         if (const bool racing = game.rivalry.on(); std::exchange(duel, racing) && !racing) {
             if (speaker)

@@ -52,6 +52,7 @@ public:
     void slats(float x, float y, float w, float h, int n, float share, const Ink& c, float solid);
     std::vector<std::string> wrapped(const Font& f, const std::string& s, float width) const;
     void tell(Notice n);
+    void stars(float x, float y, float size, int have, int of, const Ink& c, float solid);
     struct Used { // what stands where this frame, for the test
         std::string id;
         float x, y, w, h;
@@ -100,7 +101,7 @@ private:
     std::map<std::string, Seen> seen;
     std::array<float, 5> taken{}; // where each column has got to
     std::vector<Notice> news;
-    std::array<float, 5> heard{99, 99, 99, 99, 99};
+    std::array<float, 6> heard{99, 99, 99, 99, 99, 99};
     long frame = 0, gained = 0;
     int known = 0;
     bool raced = false;
@@ -121,4 +122,6 @@ private:
     void rival(const Game& g); // hud_rival.cpp
     void law(const Game& g);   // hud_law.cpp
     void tapes(const Game& g); // hud_tapes.cpp
+    void dares(const Game& g); // hud_dares.cpp, with the next
+    void dared(const Game& g);
 };
