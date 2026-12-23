@@ -4,9 +4,9 @@
 #include <numeric>
 #include <utility>
 
-int Deck::put(const float* s, int frames) {
+int Deck::put(const float* s, int frames, bool all) {
     const unsigned w = in.load(std::memory_order_relaxed), r = out.load(std::memory_order_acquire);
-    const int n = std::min(frames, int(kFrames - (w - r)));
+    const int n = std::clamp(int((all ? kFrames : kFrames - kSpare) - (w - r)), 0, frames);
     for (int i = 0; i < n; ++i) {
         const size_t at = size_t((w + unsigned(i)) % kFrames) * 2;
         b[at] = s[i * 2], b[at + 1] = s[i * 2 + 1];
@@ -16,7 +16,8 @@ int Deck::put(const float* s, int frames) {
 }
 int Deck::take(float* s, int frames) {
     unsigned r = out.load(std::memory_order_relaxed);
-    if (const unsigned f = from.load(std::memory_order_acquire); int(f - r) > 0)
+    const unsigned f = from.load(std::memory_order_acquire);
+    if (jumped = int(f - r) > 0; jumped)
         r = f;
     const int n = std::min(frames, int(in.load(std::memory_order_acquire) - r));
     for (int i = 0; i < n; ++i) {
@@ -46,6 +47,14 @@ void Cabin::render(float* out, int frames) {
         const int n_ = std::min(frames, 256);
         // Let go of the music only once it is quiet, so that holding it never clicks
         const int have = on || hold.y > .002f ? deck.take(block, n_) : 0;
+        if (have > 0 && deck.jumped) // two songs meet in the middle of a wave: no click
+            for (size_t c = 0; c < 2; ++c)
+                step[c] = was[c] - block[c];
+        for (int i = 0; i < have; ++i)
+            for (size_t c = 0; c < 2; ++c) {
+                was[c] = block[size_t(i) * 2 + c] += step[c];
+                step[c] *= .99f;
+            }
         // How much of the top gets out: nothing much through a shut door, less from far off
         const float open = in.y, cut = 260 * std::pow(60.f, open) / (1 + away.y * .03f * (1 - open));
         for (auto& d : door)

@@ -25,6 +25,10 @@ public:
     void skip();
     void back();         // to the start of the song, or to the one before
     void play(int song); // one you asked for by name; the station goes on after it
+    /// Something is about to happen, in so many seconds: let the music hit just then. It stays with the song that plays
+    /// if that has it in it, and otherwise takes one kept for this. `gently`: only if it is not about to hit anyway.
+    /// False when it leaves everything as it is.
+    bool hit(float seconds, bool gently);
     bool on() const { return station >= 0; }
     std::string tuned() const { return station < 0 ? off ? "off" : hoped : songs.stations[size_t(station)].id; }
     bool empty() const { return songs.stations.empty(); }
@@ -44,6 +48,8 @@ private:
         int song = -1;
         std::string file;
         unsigned number = 0;
+        int drop = 0;   // where it should hit, ms, and
+        Uint64 due = 0; // when, on SDL's clock; 0: play it from the start, when its turn comes
     };
     struct News {
         enum What : uint8_t { Began, Ran, Cut, Broke } what; // Ran: it is unpacked to its end
@@ -63,6 +69,11 @@ private:
     std::map<std::string, Job> kept; // songs that came for a station nobody was listening to any more
     std::set<std::string> asked;     // the stations a song was asked of, until it comes
     std::vector<int> before;
+    std::map<std::string, int> spare; // for each station, a song that hits, waiting for its moment
+    std::set<std::string> begged;     // the stations one of those was asked of
+    unsigned cued = 0;                // the number of the last song put on for its drop
+    bool cueing = false;              // which is not playing yet: the one before goes on until then
+    float beg = 0;
     int fetching = -1;                // a song asked for by name
     bool coming = false, ran = false; // the next one is lined up; this one is unpacked to its end
     unsigned began = 0, number = 0, live = 0;

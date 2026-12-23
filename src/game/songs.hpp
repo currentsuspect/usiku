@@ -19,7 +19,7 @@ struct Station {
 };
 class Songs {
 public:
-    enum class Said : uint8_t { Nothing, Ready, Next, Play, Sorry };
+    enum class Said : uint8_t { Nothing, Ready, Next, Play, Hit, Sorry, NoHit };
     struct Heard { // one line from the other side, understood
         Said what = Said::Nothing;
         std::string about, file; // the station or the song it is about, and where the song is
@@ -37,6 +37,9 @@ public:
     /// Songs in the order you flick through them: by artist, then title. With words, only those that have every one of
     /// them somewhere, the closest first. Capitals and accents make no difference.
     std::vector<int> search(const std::string& words) const;
+    /// Where `song` hits, in ms, for a moment that comes in `lead` ms: the first place after `at` that leaves room for
+    /// the wait, and for some music after it. -1 when there is none.
+    int drop(int song, int at, int lead) const;
     static std::string plain(const std::string& s); // small letters without accents, for comparing
 
 private:

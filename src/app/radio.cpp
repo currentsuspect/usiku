@@ -93,7 +93,7 @@ void Radio::hear() {
             if (SDL_GetIOStatus(from) == SDL_IO_STATUS_EOF && SDL_WaitProcess(helper, false, nullptr)) {
                 SDL_DestroyProcess(helper); // it went away: the folder is still there
                 helper = nullptr;
-                asked.clear(), fetching = -1;
+                asked.clear(), begged.clear(), fetching = -1;
             }
             return;
         }
@@ -117,6 +117,11 @@ void Radio::hear() {
                         kept[h.about] = {h.song, h.file, 0};
                 } else if (h.song == fetching)
                     fetching = -1, give({h.song, h.file, 0});
+            } else if (h.what == Said::Hit && h.song >= 0) {
+                songs.all[size_t(h.song)].file = h.file;
+                begged.erase(h.about), spare[h.about] = h.song;
+            } else if (h.what == Said::NoHit) {
+                begged.erase(h.about), beg = 180;
             } else if (h.what == Said::Sorry) {
                 if (asked.erase(h.about)) // it said no: wait before asking again, never in a hurry
                     retry = 6, trouble = "Nothing comes through.";
@@ -139,6 +144,7 @@ void Radio::give(Job j) {
     wake.notify_all();
 }
 void Radio::silence() {
+    cueing = false;
     coming = false;
     fetching = -1;
     live = 0;
@@ -149,6 +155,37 @@ void Radio::silence() {
         hurry = true;
     }
     wake.notify_all();
+}
+bool Radio::hit(float seconds, bool gently) {
+    if (!on())
+        return false;
+    const int lead = int(seconds * 1000), now = int(at() * 1000);
+    const std::string& id = songs.stations[size_t(station)].id;
+    int which = song, d = song < 0 || cueing ? -1 : songs.drop(song, now, lead);
+    if (d >= 0 && d - now - lead < (gently ? 10000 : 60))
+        return false; // it does so by itself
+    if (d < 0)
+        if (const auto s = spare.find(id); s != spare.end()) {
+            which = s->second, d = songs.drop(which, 0, lead);
+            spare.erase(s);
+        }
+    if (d < 0 && !gently && song >= 0 && !cueing) // been and gone, but good enough to hear again
+        which = song, d = songs.drop(song, 0, lead);
+    if (d < 0 || songs.all[size_t(which)].file.empty())
+        return false;
+    fetching = -1;
+    coming = cueing = true;
+    live = 0; // what plays goes on, but nothing waits for its end any more
+    {
+        const std::lock_guard l(m);
+        if (next && !next->due) // the one lined up keeps its place
+            kept[id] = *next;
+        next = Job{which, songs.all[size_t(which)].file, cued = ++number, d,
+                   SDL_GetTicksNS() + Uint64(double(seconds) * 1e9)};
+        hurry = true;
+    }
+    wake.notify_all();
+    return true;
 }
 void Radio::ask() {
     Station& s = songs.stations[size_t(station)];
@@ -252,9 +289,14 @@ void Radio::step(float dt) {
     }
     for (const News& n : all) {
         if (n.what == News::Began && n.number == number) {
-            leave(true); // the one before ran out by itself
-            song = n.song, live = n.number, began = n.frame, since = 0;
-            coming = ran = false;
+            if (n.number != cued)
+                leave(true); // the one before ran out by itself
+            else if (n.song != song)
+                leave(false); // it had to make way, which says nothing against it
+            if (n.song != song)
+                since = 0;
+            song = n.song, live = n.number, began = n.frame;
+            coming = ran = cueing = false;
             if (Song& now = songs.all[size_t(song)]; !now.ms)
                 now.ms = n.ms;
         } else if (n.what == News::Ran && n.number == live)
@@ -264,6 +306,8 @@ void Radio::step(float dt) {
         else if (n.what == News::Broke && n.number == number) {
             if (Song& s = songs.all[size_t(n.song)]; s.id.rfind("file:", 0) != 0)
                 s.file.clear(); // it can be fetched again
+            if (std::exchange(cueing, false))
+                song = -1;
             coming = false, retry = std::max(retry, .5f), trouble = "That one does not play.";
         }
     }
@@ -273,10 +317,15 @@ void Radio::step(float dt) {
         if (song < 0 || ran || (ms && float(ms) / 1000 - at() < 25)) // lined up while the last one ends
             ask();
     }
+    beg = std::max(0.f, beg - dt);
+    if (on() && helper && told && song >= 0 && since > 8 && beg <= 0)
+        if (const Station& s = songs.stations[size_t(station)];
+            s.own.empty() && !spare.contains(s.id) && begged.insert(s.id).second)
+            say("hit\t" + s.id);
     // Near a hidden tape the music comes and goes, more so the closer it is
     flicker += dt;
     const float torn = tape * swell(.1f, .8f, std::sin(flicker * 7.3f) * std::sin(flicker * 2.1f + 1));
-    cabin.hunting.store(!on() || empty() ? 0 : song < 0 ? 1 : .75f * torn, std::memory_order_relaxed);
+    cabin.hunting.store(!on() || empty() ? 0 : song < 0 && !cueing ? 1 : .75f * torn, std::memory_order_relaxed);
 }
 void Radio::unpack() {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
@@ -287,7 +336,7 @@ void Radio::unpack() {
             wake.wait(l, [&] { return quit || next || hurry; });
             if (quit)
                 return;
-            if (hurry.exchange(false))
+            if (hurry.exchange(false) && !(next && next->due)) // one with a moment to meet cuts in when it is ready
                 cabin.deck.cut();
             if (!next)
                 continue;
@@ -299,10 +348,11 @@ void Radio::unpack() {
 }
 void Radio::one(const Job& j) {
     SF_INFO is{};
+    unsigned skipped = 0; // how far in it starts, in frames of the deck
     auto report = [&](News::What w) {
         const std::lock_guard l(m);
-        news.push_back(
-            {w, j.song, cabin.deck.written(), j.number, is.samplerate ? int(is.frames * 1000 / is.samplerate) : 0});
+        news.push_back({w, j.song, cabin.deck.written() - skipped, j.number,
+                        is.samplerate ? int(is.frames * 1000 / is.samplerate) : 0});
     };
     SNDFILE* f = sf_open(j.file.c_str(), SFM_READ, &is);
     if (!f || is.channels < 1 || is.channels > 8 || is.samplerate < 8000 || is.frames < 1) {
@@ -317,7 +367,18 @@ void Radio::one(const Job& j) {
     SDL_AudioStream* s = SDL_CreateAudioStream(&from, &to);
     SDL_SetAudioStreamGain(s, gain);
     std::vector<float> in(size_t(4096 * is.channels)), out(8192);
-    report(News::Began);
+    if (j.due && is.seekable) {
+        double from_ = 0;
+        for (int tries = 0; tries < 2; ++tries) { // the first look for a place may take a while, the second does not
+            from_ = std::max(0., j.drop / 1000. - (double(j.due) - double(SDL_GetTicksNS())) * 1e-9);
+            sf_seek(f, sf_count_t(from_ * is.samplerate), SEEK_SET);
+        }
+        skipped = unsigned(from_ * kRate);
+    }
+    int soon = j.due ? 30 : 0;
+    bool cut_in = j.due; // the first of it goes in behind what plays, and only then is that let go: no hole
+    if (!cut_in)
+        report(News::Began);
     for (bool more = true; !hurry && !quit;) {
         const int got = SDL_GetAudioStreamData(s, out.data(), int(out.size() * sizeof(float)));
         if (got <= 0) {
@@ -331,14 +392,24 @@ void Radio::one(const Job& j) {
             continue;
         }
         const int frames = got / int(2 * sizeof(float));
-        for (int done_ = 0; done_ < frames && !hurry && !quit;) {
+        int done_ = 0;
+        if (std::exchange(cut_in, false)) {
+            report(News::Began);
+            const unsigned at = cabin.deck.written();
+            done_ = cabin.deck.put(out.data(), frames, true);
+            cabin.deck.cut(at);
+        }
+        for (; done_ < frames && !hurry && !quit;) {
             done_ += cabin.deck.put(out.data() + done_ * 2, frames - done_);
-            if (done_ < frames) { // full: more than a second lies ready, so there is time to sleep
+            if (done_ <
+                frames) { // full: more than a second lies ready, so there is time to sleep, unless it just cut in
                 std::unique_lock l(m);
-                wake.wait_for(l, std::chrono::milliseconds(120), [&] { return quit || hurry; });
+                wake.wait_for(l, std::chrono::milliseconds(soon-- > 0 ? 8 : 120), [&] { return quit || hurry; });
             }
         }
     }
+    if (cut_in) // stopped before it was heard: it began, and it was cut
+        report(News::Began);
     SDL_DestroyAudioStream(s);
     sf_close(f);
     if (!quit)

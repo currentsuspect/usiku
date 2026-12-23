@@ -1,5 +1,6 @@
 // The radio itself, with music: a pretend link on the other side, real files, and an impatient listener. The
 // loudspeaker is this program, which listens faster than time passes. Nothing is played aloud.
+#include "app/moments.hpp"
 #include "app/radio.hpp"
 
 #include <cmath>
@@ -30,10 +31,25 @@ void tone(const fs::path& p, int format, int rate, int channels, float seconds, 
     sf_write_float(f, b.data(), sf_count_t(b.size()));
     sf_close(f);
 }
+/// Half a minute that is soft until `drop` and loud from there.
+void build(const fs::path& p, int format, int rate, float drop) {
+    SF_INFO is{};
+    is.samplerate = rate, is.channels = 2, is.format = format;
+    SNDFILE* f = sf_open(p.c_str(), SFM_WRITE, &is);
+    std::vector<float> b(size_t(rate) * 60);
+    for (size_t i = 0; i < b.size(); ++i) {
+        const float t = float(i / 2) / float(rate);
+        b[i] = (t < drop ? .03f : .5f) * std::sin(t * 6.2831853f * 330);
+    }
+    sf_write_float(f, b.data(), sf_count_t(b.size()));
+    sf_close(f);
+}
 /// The other side of the wire, in the words of docs/RADIO.md. $FAKE is where its songs are.
 int link() {
     const std::string dir = getenv("FAKE");
-    std::cout << "hello\t1\tPretend\nstation\ta\tFirst\t4\nstation\tb\tSecond\t4\nstation\tno\tNever\t1\n";
+    std::cout << "hello\t1\tPretend\n"
+                 "station\tc\tThird\t2\nstation\ta\tFirst\t4\nstation\tb\tSecond\t4\nstation\tno\tNever\t1\n"
+                 "song\td0\tNow\tAct\tAlbum\t30000\t900,9000\nsong\td1\tKept\tAct\tAlbum\t30000\t12000\n";
     for (int i = 0; i < 8; ++i)
         std::cout << "song\ts" << i << "\tSong " << i << "\tAct\tAlbum\t3000\t\n";
     std::cout << "song\tbad\tBroken\tAct\tAlbum\t3000\t\nsong\tlost\tLost\tAct\tAlbum\t3000\t\n"
@@ -50,7 +66,11 @@ int link() {
             const int s = l.back() - 'a', n = s * 4 + at[s]++ % 4;
             std::cout << "next\t" << l.back() << "\ts" << n << '\t' << dir << "/s" << n << (n % 2 ? ".flac" : ".wav")
                       << '\n';
-        } else if (l == "play\tbad")
+        } else if (l == "next\tc")
+            std::cout << "next\tc\td0\t" << dir << "/d0.flac\n";
+        else if (l == "hit\tc")
+            std::cout << "hit\tc\td1\t" << dir << "/d1.wav\n";
+        else if (l == "play\tbad")
             std::cout << "play\tbad\t" << dir << "/said\n"; // a file, but no music
         else if (l == "play\tfall")
             exit(0); // and here it falls over
@@ -62,6 +82,7 @@ int link() {
     }
     return 0;
 }
+int count(const fs::path& file, const std::string& what);
 struct Listener {
     Cabin cabin{48000};
     Radio radio;
@@ -100,6 +121,110 @@ struct Listener {
         return l;
     }
 };
+/// The same at the pace of a real loudspeaker, for what has to happen on time.
+struct Clocked : Listener {
+    using Listener::Listener;
+    float before = 0, click = 0;
+    int silent = 0;
+    /// Listens until it gets loud, and says how long that took; -1 when it did not within `most` seconds.
+    double drop(double most) {
+        const Uint64 start = SDL_GetTicksNS();
+        std::vector<float> out(480);
+        for (int n = 0;; ++n) {
+            const double due = n * .005, now = double(SDL_GetTicksNS() - start) * 1e-9;
+            if (due > most)
+                return -1;
+            if (due > now)
+                SDL_DelayNS(Uint64((due - now) * 1e9));
+            if (n % 3 == 0)
+                radio.step(.015f);
+            std::fill(out.begin(), out.end(), 0.f);
+            cabin.render(out.data(), 240);
+            float top = 0;
+            for (size_t i = 0; i < 240; ++i) {
+                top = std::max(top, std::fabs(out[i * 2]));
+                if (out[i * 2] != 0 && before != 0 && top < .1f)
+                    click = std::max(click, std::fabs(out[i * 2] - before));
+                before = out[i * 2];
+            }
+            silent += top < .002f;
+            if (top > .1f)
+                return due;
+        }
+    }
+};
+void moments() {
+    Moments m;
+    using Now = Moments::Now;
+    const float dt = 1 / 60.f;
+    auto run = [&](Now n, float seconds) { // how often it said something
+        int said = 0;
+        for (float t = 0; t < seconds; t += dt)
+            said += m.step(n, dt).in > 0;
+        return said;
+    };
+    int said = 0;
+    float in = 0;
+    for (float c = 3.6f; c > 0; c -= dt)
+        if (const auto b = m.step({c, false, true, true}, dt); b.in > 0)
+            ++said, in = b.in;
+    check(said == 1 && in > 3.5f, "a race says once when it begins", said, double(in));
+    run({0, false, true, true}, 5);
+    check(m.step({3.6f, false, true, true}, dt).in > 0, "and again when it is run again");
+    run({0, false, true, false}, 1);
+    check(run({0, true, true, false}, 20) == 1, "so does a chase");
+    run({0, false, true, false}, 30);
+    check(run({0, true, true, false}, 20) == 0, "but not one after another");
+    run({0, false, true, false}, 250);
+    check(run({0, true, false, false}, 5) == 0, "nor on foot, where there is no radio");
+}
+/// Drops that land when they are wanted.
+void hits(const fs::path& dir, const std::string& self) {
+    build(dir / "d0.flac", SF_FORMAT_FLAC | SF_FORMAT_PCM_16, 44100, 9);
+    build(dir / "d1.wav", SF_FORMAT_WAV | SF_FORMAT_PCM_16, 48000, 12);
+    Clocked l("", self);
+    Radio& r = l.radio;
+    r.tune("c");
+    const int now = 0, kept = 1;
+    for (int i = 0; i < 40 && r.at() < .4f; ++i)
+        l.drop(.2);
+    check(r.song == now, "a song plays, still far from its drop", double(r.at()));
+    l.silent = 0, l.click = 0;
+    check(!r.hit(6, true), "a chase leaves a song alone that is about to hit by itself");
+    check(r.hit(3.6f, false), "a race does not wait");
+    double t = l.drop(5);
+    check(std::fabs(t - 3.6) < .06, "and it hits on go", t);
+    check(r.song == now && std::fabs(r.at() - 9) < .1, "in the song that was on", double(r.at()));
+    check(l.silent == 0, "without a hole", l.silent);
+    check(l.click < .012f, "or a click", double(l.click)); // the softest part moves by .003 from one to the next
+    l.drop(.05); // the drop is behind it: now the one that was kept has to do it
+    for (int i = 0; i < 1200 && count(dir / "said", "hit\tc") == 0; ++i)
+        r.step(.02f), SDL_Delay(1);
+    for (int i = 0; i < 50; ++i)
+        r.step(.001f), SDL_Delay(2);
+    check(r.hit(3.2f, true), "a chase takes the one that was kept");
+    std::vector<float> b(480);
+    float loud = 1;
+    t = 0;
+    for (const Uint64 s = SDL_GetTicksNS(); loud > .1f && t < 2; t = double(SDL_GetTicksNS() - s) * 1e-9) {
+        std::fill(b.begin(), b.end(), 0.f);
+        r.step(.005f), l.cabin.render(b.data(), 240), SDL_DelayNS(5000000);
+        loud = *std::max_element(b.begin(), b.end());
+    }
+    const double u = l.drop(5);
+    check(std::fabs(t + u - 3.2) < .08 && r.song == kept, "and that one hits on time too", t + u);
+    for (int i = 0; i < 12; ++i) { // skipped at any moment of the change, it goes on
+        r.hit(3, false), SDL_Delay(unsigned(i) * 2), r.step(.001f), r.skip();
+        const Uint64 from = SDL_GetTicks();
+        while (r.song < 0 && SDL_GetTicks() - from < 3000)
+            r.step(.01f), SDL_Delay(2);
+    }
+    check(l.until(8, [&] { return r.song >= 0; }), "skipping in the middle of it does no harm");
+    check(!r.hit(60, false), "what cannot be done is left alone");
+    r.turn(-1);
+    l.drop(.2);
+    check(r.song != kept, "and the dial still turns");
+}
 int count(const fs::path& file, const std::string& what) {
     FILE* f = fopen(file.c_str(), "r");
     char l[300];
@@ -204,6 +329,8 @@ int main(int, char** argv) {
         check(true, "the other program may leave at any time");
     }
     check(count(dir / "said", "bye") == 0, "nobody says goodbye to somebody who has left");
+    moments();
+    hits(dir, self);
     {
         Listener l(own.string(), "/nowhere/at/all");
         check(l.until(8, [&] { return l.radio.song >= 0; }) && l.radio.songs.all[size_t(l.radio.song)].title == "Mine",
@@ -217,7 +344,7 @@ int main(int, char** argv) {
         l.until(1, [] { return false; });
         check(!l.radio.on(), "off last time is off this time");
     }
-    check(count(dir / "said", "bye") == 1, "and it does say goodbye");
+    check(count(dir / "said", "bye") == 2, "and it does say goodbye");
     fs::remove_all(dir);
     puts(failed ? "the player is broken" : "ok");
     return failed;

@@ -92,9 +92,19 @@ Songs::Heard Songs::hear(const std::string& line) {
         return {Said::Next, w[1], w[3], find(w[2])};
     else if (w[0] == "play" && w.size() >= 3)
         return {Said::Play, w[1], w[2], find(w[1])};
+    else if (w[0] == "hit" && w.size() >= 4)
+        return {Said::Hit, w[1], w[3], find(w[2])};
     else if (w[0] == "sorry")
-        return {Said::Sorry, w.size() > 2 ? w[2] : "", "", w.size() > 2 ? find(w[2]) : -1};
+        return {w.size() > 1 && w[1] == "hit" ? Said::NoHit : Said::Sorry, w.size() > 2 ? w[2] : "", "",
+                w.size() > 2 ? find(w[2]) : -1};
     return {};
+}
+int Songs::drop(int song, int at, int lead) const {
+    const Song& s = all[size_t(song)];
+    for (int d : s.drops)
+        if (d >= at + lead && (!s.ms || d + 15000 < s.ms))
+            return d;
+    return -1;
 }
 void Songs::folder(const std::string& path, unsigned seed) {
     std::error_code no;
