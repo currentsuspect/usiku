@@ -269,11 +269,10 @@ void Atlas::draw(Hud& h, const Game& g, const Push& push, float dt) {
     t.text(t.small, x, h.Y - 46 * k,
            over >= 0 && !pins[size_t(over)].note.empty() ? pins[size_t(over)].note + "    " + far : far,
            ink::Hot.fade(in));
-    t.text(t.small, h.X - x, h.Y - 72 * k, "Arrows to move    Q and E to look closer or further",
-           ink::Dim.fade(.8f * in), 1);
-    t.text(t.small, h.X - x, h.Y - 46 * k,
-           g.guide.on() ? "Enter to show the way    X to forget it    M to close"
-                        : "Enter to show the way    M to close",
-           ink::Dim.fade(.8f * in), 1);
-    t.text(t.mid, x, 62 * k, "Map", ink::Paper.fade(in));
+    h.keys(h.X - 48 * k, h.Y - 78 * k, {{"Arrows", "move"}, {"Q", ""}, {"E", "closer or further"}}, 1, in);
+    if (g.guide.on())
+        h.keys(h.X - 48 * k, h.Y - 42 * k, {{"Enter", "show the way"}, {"X", "forget it"}, {"M", "close"}}, 1, in);
+    else
+        h.keys(h.X - 48 * k, h.Y - 42 * k, {{"Enter", "show the way"}, {"M", "close"}}, 1, in);
+    h.sign(x, 96 * k, "Map", ink::Hot, age);
 }

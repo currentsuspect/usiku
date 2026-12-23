@@ -23,6 +23,16 @@ public:
     void working(const Game& g, float time);
     void talking(const Game& g, float dt);
     float key(float x, float y, const char* cap, const std::string& does, float solid = 1);
+    // hud_sheet.cpp: what every page is built from. `age`: seconds since the page opened
+    void wall(float age, bool whole);
+    float sign(float x, float y, const std::string& what, const Ink& board, float age);
+    void paper(float x, float y, float w, float h, float age);
+    float arrive(int row, float age) const; // 0..1, each row a moment after the one above
+    void keys(float x, float y, std::initializer_list<std::pair<const char*, const char*>> all, float align = 0,
+              float solid = 1);
+    void stat(float x, float y, const char* name, const std::string& value, const Ink& c, float solid);
+    void purse(const Career& me, float age);
+    void cassette(float x, float y, float w, float turn, const Ink& body, float solid);
     void loading(float done, float time, const char* what);
     float X, Y, k; // size of the screen, and pixels per design unit (768 high)
     Text t;
@@ -35,7 +45,12 @@ public:
     /// The roads inside a rectangle of world, for the race page. `route` is drawn on top.
     void chart(const World& w, const Route& route, float x, float y, float width, float height);
     std::string clock(float seconds) const;
-    static std::string money(long shillings);
+    static std::string money(long shillings) {
+        std::string s = std::to_string(shillings);
+        for (int i = int(s.size()) - 3; i > 0; i -= 3)
+            s.insert(size_t(i), ",");
+        return s;
+    }
 
 private:
     Prog flat;
@@ -46,8 +61,7 @@ private:
     void turning(const Game& g);
     void racing(const Game& g);
     void law(const Game& g, float dt);   // hud_law.cpp
-    void tapes(const Game& g, float dt); // hud_tapes.cpp, with the next one
-    void cassette(float x, float y, float w, float turn, const Ink& body, float solid);
+    void tapes(const Game& g, float dt); // hud_tapes.cpp
     float reel = 0, lit = 0;
     std::string clue;
     Police::News told{};

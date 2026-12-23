@@ -1,0 +1,77 @@
+// Every line of the menu does what it says, and Esc always leads back to where you came from. No window needed.
+#include "app/menu.hpp"
+
+#include <cstdio>
+using Page = Menu::Page;
+using Ask = Menu::Ask;
+using Key = Menu::Key;
+int bad = 0;
+void want(bool ok, const char* what) {
+    if (!ok) {
+        ++bad;
+        printf("FAIL  %s\n", what);
+    }
+}
+Ask choose(Menu& m, Game& g, Page from, int line) {
+    m.show(from);
+    for (int i = 0; i < line; ++i)
+        m.key(Key::Down, g);
+    return m.key(Key::Enter, g);
+}
+int main() {
+    static World w;
+    Game g(w);
+    Menu m;
+    struct Line {
+        Page from;
+        int line;
+        Page to;
+        Ask ask;
+    };
+    const Line idle[] = {{Page::Main, 0, Page::None, Ask::Drive},        {Page::Main, 1, Page::Races, Ask::Nothing},
+                         {Page::Main, 2, Page::Tapes, Ask::Nothing},     {Page::Main, 3, Page::Garage, Ask::Nothing},
+                         {Page::Main, 4, Page::Settings, Ask::Nothing},  {Page::Main, 5, Page::Main, Ask::Quit},
+                         {Page::Pause, 0, Page::None, Ask::Nothing},     {Page::Pause, 1, Page::Races, Ask::Nothing},
+                         {Page::Pause, 2, Page::Tapes, Ask::Nothing},    {Page::Pause, 3, Page::Garage, Ask::Nothing},
+                         {Page::Pause, 4, Page::Settings, Ask::Nothing}, {Page::Pause, 5, Page::Main, Ask::Home}};
+    const Line racing[] = {{Page::Pause, 0, Page::None, Ask::Nothing}, {Page::Pause, 1, Page::None, Ask::Again},
+                           {Page::Pause, 2, Page::None, Ask::Leave},   {Page::Pause, 3, Page::Settings, Ask::Nothing},
+                           {Page::Pause, 4, Page::Main, Ask::Home},    {Page::Result, 0, Page::None, Ask::Leave},
+                           {Page::Result, 1, Page::None, Ask::Again},  {Page::Result, 2, Page::Garage, Ask::Home}};
+    auto walk = [&](const Line& l) {
+        const Ask a = choose(m, g, l.from, l.line);
+        const bool ok = a == l.ask && m.page == l.to;
+        if (!ok)
+            printf("  page %d line %d: went to %d asking %d, wanted %d asking %d\n", int(l.from), l.line, int(m.page),
+                   int(a), int(l.to), int(l.ask));
+        want(ok, "a line goes where it says");
+        const bool sub = m.page != Page::None && m.page != Page::Main && l.from != Page::Result;
+        if (sub) {
+            m.key(Key::Back, g);
+            want(m.page == l.from, "Esc leads back to where you were");
+        }
+    };
+    for (const Line& l : idle)
+        walk(l);
+    // Buying takes the money once, and never on credit
+    g.me.money = g.me.price(Part::Engine);
+    want(choose(m, g, Page::Garage, 0) == Ask::Changed && g.me.money == 0 && g.me.parts[0] == 1,
+         "a part can be bought");
+    want(m.key(Key::Enter, g) == Ask::Nothing && g.me.parts[0] == 1 && g.me.money == 0, "nothing is sold on credit");
+    // A closed race stays closed, an open one starts
+    want(choose(m, g, Page::Races, 0) == Ask::Race && m.chosen == &events()[0], "an open race starts");
+    want(choose(m, g, Page::Races, int(events().size()) - 1) == Ask::Nothing && m.page == Page::Races,
+         "a closed race does not");
+    // Every page can be run through in both directions without falling off
+    for (Page p : {Page::Main, Page::Races, Page::Garage, Page::Settings, Page::Pause, Page::Tapes}) {
+        m.show(p);
+        for (int i = 0; i < 40; ++i)
+            m.key(i % 3 ? Key::Down : Key::Up, g);
+        want(m.page == p, "moving about does not leave the page");
+    }
+    g.enter(events()[0]);
+    for (const Line& l : racing)
+        walk(l);
+    puts(bad ? "the menu is lost" : "the menu knows its way");
+    return bad != 0;
+}
