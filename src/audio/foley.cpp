@@ -94,13 +94,20 @@ const Recipe& recipe(Sfx s) {
                          {Rumble, .052f, .55f, 420, 220, .7f, .002f, .016f},
                          {Tone, .094f, .045f, 5120, 5100, 1, .0004f, .024f},
                          {Grit, .070f, .30f, 5200, 4200, 1.2f, .010f, .040f, 420}}});
-        set(Sfx::Pickup, {{{Tone, 0, .10f, 587, 587, 1, .004f, .070f},
-                           {Tone, .06f, .12f, 880, 880, 1, .004f, .130f},
-                           {Rumble, 0, .22f, 700, 400, .7f, .002f, .025f}}});
-        set(Sfx::Cash, {{{Tone, 0, .07f, 1175, 1175, 1, .002f, .09f},
-                         {Tone, .07f, .08f, 1568, 1568, 1, .002f, .16f},
-                         {Air, 0, .10f, 5200, 4200, .8f, .004f, .05f},
-                         {Air, .05f, .08f, 4300, 5200, .8f, .004f, .05f}}});
+        // A crate: the boards take the strain, something shifts inside, and it is off the ground
+        set(Sfx::Pickup, {{{Rumble, 0, 1.5f, 260, 130, .7f, .004f, .040f},
+                           {Tone, .002f, .10f, 243, 236, 1, .002f, .030f},
+                           {Tone, .004f, .06f, 411, 402, 1, .002f, .022f},
+                           {Grit, .010f, .9f, 1500, 1000, .8f, .030f, .060f, 420},
+                           {Rumble, .15f, .9f, 420, 210, .7f, .003f, .028f},
+                           {Air, .16f, .10f, 1300, 1700, 2, .040f, .050f}}});
+        // Notes counted off with a thumb, and two coins
+        set(Sfx::Cash, {{{Air, 0, .26f, 2400, 3900, .8f, .012f, .018f},
+                         {Air, .075f, .30f, 2600, 4200, .8f, .012f, .018f},
+                         {Air, .145f, .34f, 2300, 4500, .8f, .012f, .024f},
+                         {Grit, .010f, .50f, 4200, 3600, .8f, .050f, .070f, 900},
+                         {Tone, .20f, .050f, 3140, 3130, 1, .0006f, .050f},
+                         {Tone, .245f, .040f, 3730, 3720, 1, .0006f, .070f}}});
         // a kalimba-like phrase: open fifths, so it sits with any song on the radio
         set(Sfx::Done, {{{Tone, 0, .13f, 294, 294, 1, .003f, .30f},
                          {Tone, .11f, .13f, 440, 440, 1, .003f, .30f},
@@ -110,9 +117,14 @@ const Recipe& recipe(Sfx s) {
         set(Sfx::Failed, {{{Tone, 0, .15f, 294, 294, 1, .004f, .22f},
                            {Tone, .16f, .15f, 247, 247, 1, .004f, .25f},
                            {Tone, .32f, .18f, 196, 194, 1, .004f, .50f}}});
-        set(Sfx::Move, {{{Tone, 0, .030f, 720, 690, 1, .001f, .018f}, {Air, 0, .025f, 2600, 2400, 1, .001f, .008f}}});
-        set(Sfx::Accept,
-            {{{Tone, 0, .050f, 587, 587, 1, .002f, .05f}, {Tone, .045f, .055f, 880, 880, 1, .002f, .10f}}});
+        // A brush, dry, flicked once over rough paper
+        set(Sfx::Move, {{{Air, 0, .10f, 1500, 3400, .7f, .010f, .014f},
+                         {Grit, .003f, .22f, 3100, 2300, .8f, .008f, .018f, 1800}}});
+        // A stamp: the pad, the table under it, and the ink letting go
+        set(Sfx::Accept, {{{Rumble, 0, 1.3f, 300, 120, .7f, .0015f, .026f},
+                           {Air, 0, .16f, 1250, 800, .8f, .001f, .010f},
+                           {Tone, .001f, .07f, 147, 138, 1, .002f, .040f},
+                           {Air, .060f, .06f, 1900, 3300, 1.2f, .014f, .016f}}});
         set(Sfx::Splash,
             {{{Air, 0, .40f, 1100, 2400, .5f, .012f, .13f}, {Rumble, 0, .40f, 500, 260, .7f, .006f, .09f}}});
         set(Sfx::Pass,
@@ -134,8 +146,8 @@ const Recipe& recipe(Sfx s) {
     return all[size_t(s)];
 }
 /// Brings each to the loudness it should have beside the engine: its peak, close by, out of 1.
-const float kLoud[] = {1.9f,  1.6f,  4.00f,  6.24f, 2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f, 2.58f, 2.69f,
-                       1.40f, 1.57f, 25.02f, 3.60f, 3.75f, 3.0f,  1.00f,  2.40f, 1.6f,  1.0f,  1.1f,  1.5f,  1.6f};
+const float kLoud[] = {1.9f,  1.6f,  4.00f, 6.24f, 2.63f, 2.41f, 28.57f, 4.83f, 3.00f, 7.89f, 0.84f, 2.58f, 1.70f,
+                       1.40f, 1.57f, 5.0f,  7.5f,  3.75f, 3.0f,  1.00f,  2.40f, 1.6f,  1.0f,  1.1f,  1.5f,  1.6f};
 static_assert(std::size(kLoud) == size_t(Sfx::Count));
 } // namespace
 Foley::Foley(float rate) : R(rate) {
