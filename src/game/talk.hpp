@@ -38,6 +38,7 @@ public:
     float over = 99;         // seconds since the last talk ended
     int at = 0, pick = 0, cuts = 0;
     bool left = false;             // the last one ended with your back turned
+    bool no = false;               // you were asked, and said no: whatever happens after that, it was an answer
     End end = End::None;           // how it ended; whoever acts on it clears it
     std::vector<std::string> kept; // what to remember of it, cleared likewise
     bool on() const { return going; }

@@ -665,6 +665,7 @@ void World::solids(V3 at, float within, std::vector<Solid>& out) const {
                         s.w = p.w;
                         s.d = p.d;
                         s.round = p.round;
+                        s.top = t.o.y + (p.h > 0 ? p.h : t.h);
                         if (std::hypot(s.o.x - at.x, s.o.z - at.z) <= within + std::hypot(p.w, p.d))
                             out.push_back(s);
                     }

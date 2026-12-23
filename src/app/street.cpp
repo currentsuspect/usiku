@@ -283,7 +283,7 @@ void Street::show(const Game& g, Moment& now, float dt) {
                 taken.push_back(&p);
     }
     auto wait = [&](const Place* p, int look) {
-        if (!p || len(p->door - now.middle) > 160)
+        if (!p || len(p->door - now.middle) > 160 || (p->id == std::string("garage") && g.world.bay.on)) // see home
             return;
         for (const Place* q : taken)
             if (q == p)
@@ -306,6 +306,7 @@ void Street::show(const Game& g, Moment& now, float dt) {
     for (const Job& j : jobs())
         if (g.work.open(j, g.me))
             wait(g.work.place(j.from), j.look);
+    home(g, now);
     // A light over whoever or whatever comes next
     auto mark = [&](V3 p, V3 colour, bool sent = false) { // `sent`: this is where you were told to go
         const float far = len(p - now.middle);

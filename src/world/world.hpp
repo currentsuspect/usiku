@@ -94,6 +94,19 @@ struct Solid {
     bool round = false;
     Stuff stuff = Stuff::Stone;
 };
+/// The room under Mama Wanjiru's roof, open to the street. `r` is to the right of it as seen from inside looking out.
+struct Bay {
+    V3 o, x, z; // z out of its front
+    bool on = false;
+    static constexpr float kLeft = -3.3f, kRight = 10.6f, kBack = -7.65f, kFront = 8.9f, kHigh = 6;
+    V3 at(float r, float out) const { return o + x * r + z * out; }
+    float right(V3 p) const { return dot(p - o, x); }
+    float ahead(V3 p) const { return dot(p - o, z); }
+    bool in(V3 p) const {
+        const float r = right(p), a = ahead(p);
+        return on && r > kLeft && r < kRight && a > kBack && a < kFront && p.y < o.y + kHigh;
+    }
+};
 struct Spot {
     int road = -1, i = -1;
     float lateral = 1e9f;
@@ -104,6 +117,11 @@ public:
     static constexpr float kStep = 2, kCell = 5, kTile = 140, kReach = 6300, kSea = 0;
     Ground ground(float x, float z) const;
     float height(float x, float z) const;
+    Bay bay;
+    V3 floor(float r, float out) const { // in the bay, on the ground
+        const V3 p = bay.at(r, out);
+        return {p.x, height(p.x, p.z), p.z};
+    }
     void solids(V3 at, float within, std::vector<Solid>& out) const;
     float land(float x, float z) const; // land: the baked ground away from roads
     Spot nearest(float x, float z, float within = 60) const;

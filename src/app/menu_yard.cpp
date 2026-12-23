@@ -1,4 +1,4 @@
-// The yard: which car you take out, what it has been through, and what Zawadi can do about it.
+// The yard: which car you take out, what it has been through, and what Mama Wanjiru can do about it.
 #include "app/menu.hpp"
 namespace {
 const Ink kPaper{{.93f, .88f, .76f, 1}}, kWritten{{.10f, .09f, .16f, 1}}, kFaded{{.10f, .09f, .16f, .58f}},
@@ -7,16 +7,16 @@ const Ink kPaper{{.93f, .88f, .76f, 1}}, kWritten{{.10f, .09f, .16f, 1}}, kFaded
 const char* opinion(const Owned& car) {
     const Wear& w = car.wear;
     if (w.all() > .75f)
-        return "Zawadi: \"You drove it here? Like this?\"";
+        return "Mama Wanjiru: \"You drove it all the way here like this?\"";
     if (w.engine > .55f)
-        return "Zawadi: \"I heard you coming. So did everybody.\"";
+        return "Mama Wanjiru: \"I could hear that engine before you turned the corner.\"";
     if (std::fabs(w.bend) > .25f)
-        return "Zawadi: \"It walks like a crab. Let me see that axle.\"";
+        return "Mama Wanjiru: \"It's going sideways like a crab. Let me see that axle.\"";
     if (w.worst() > .45f)
-        return "Zawadi: \"I will not ask what it hit.\"";
+        return "Mama Wanjiru: \"Okay, so what did you hit this time?\"";
     if (repairs(car).empty())
-        return "Zawadi: \"Nothing to do here. Go and drive.\"";
-    return "Zawadi: \"You cannot do everything, so choose.\"";
+        return "Mama Wanjiru: \"There's nothing wrong with it. Go and drive.\"";
+    return "Mama Wanjiru: \"You don't have to do everything today. What should I start with?\"";
 }
 } // namespace
 void Menu::yard(Hud& h, const Game& g) {
@@ -25,7 +25,7 @@ void Menu::yard(Hud& h, const Game& g) {
     const Owned& mine = g.me.mine();
     const ModelInfo& what = info(mine.model);
     const std::vector<Repair> jobs = repairs(mine);
-    h.sign(x, 106 * k, "The yard", ink::Hot, age);
+    h.sign(x, 106 * k, "The garage", ink::Hot, age);
     t.text(t.small, x, 160 * k, opinion(mine), ink::Paper.fade(h.arrive(0, age)));
     h.paper(x, top - 32 * k + slide * row, 430 * k, 44 * k, age);
     line(h, 0, top, 392, -1, std::string(what.name) + ", " + what.animal,

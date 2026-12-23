@@ -33,6 +33,19 @@ struct Moment {
     };
     std::vector<Look> looks; // of `cars`; whoever has none is a Kifaru without a scratch
     Look look(size_t n) const { return n < looks.size() ? looks[n] : Look{}; }
+    struct Parked { // a car nobody is in, standing in the garage
+        Pose at;
+        float hue;
+        Look look;
+    };
+    std::vector<Parked> parked;
+    struct Hung { // a door of one of yours, on the wall
+        Model model;
+        float hue;
+        V3 at, out; // the middle of it, and away from the wall
+    };
+    std::vector<Hung> hung;
+    std::vector<Mover> visitors;  // somebody else's, in for repair
     float leaf = 0, leafSide = 1; // the door of the first car, how far open and on which side
     size_t police = 0;            // the last this many cars are theirs
     bool alight = false;          // with the blue lights going
@@ -100,7 +113,15 @@ private:
     V3 lastEye;
     void textures(const Pictures& p);
     void drawCars(const Moment& now);
-    void drawCar(const Moment& now, size_t n);
+    struct Shown {
+        const Pose& at;
+        Moment::Look look;
+        float hue, brake;
+        bool mine; // the one you drive: its door opens and its wheels are lit
+    };
+    void drawCar(const Moment& now, const Shown& s);
+    void drawDoor(const Moment::Hung& door);
+    Prog& paint(Model m) { return m == Model::Kifaru ? car : m == Model::Nyuki ? plain : finch; }
     void drawTraffic(const std::vector<Mover>& some, const Moment& now);
     void lightBars(const Moment& now);
     void lightsInTheAir(const Moment& now);

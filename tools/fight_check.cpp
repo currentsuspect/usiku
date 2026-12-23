@@ -1,6 +1,7 @@
 // Fights, with somebody ordinary at the keys: are they winnable, are they a fight, and does everything stay standing?
 #include "game/jobs.hpp"
 
+#include <algorithm>
 #include <cstdio>
 namespace {
 int bad = 0;
@@ -114,7 +115,13 @@ int main(int argc, char** argv) { // which fight, or all of them
     const int only = argc > 1 ? atoi(argv[1]) : -1;
     const World world;
     const std::vector<Place> spots = places(world);
-    V3 yard = spots[0].door;
+    // The pavement along from the garage, an ordinary street: its own door is under a roof, among benches and a lift
+    const Place& home = spots[0];
+    const Road& road = world.roads[size_t(home.road.road)];
+    const RoadPoint& here = road.at(home.road.i + 15);
+    const float side = dot(home.door - here.p, here.right) > 0 ? 1.f : -1.f;
+    V3 yard = here.p + here.right * (side * (road.half + 1.2f));
+    yard.y = world.height(yard.x, yard.z);
     struct Case {
         const char* what;
         int fists, pistols, shotguns;

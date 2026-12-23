@@ -41,6 +41,8 @@ public:
     const Task* task() const { return now ? &now->tasks[step] : nullptr; }
     V3 crate() const { return pile; } // where the thing to fetch stands
     V3 stands(const Job& j) const;    // where its giver waits
+    V3 keeper; // where Mama Wanjiru is: at the mouth of her garage when she wants something, or at her bench
+    const Job* giver(const Foot& foot, const Career& me) const; // whoever here has work
     void take(Guide& guide, V3 at, V3 facing);
     void drop(End why, Foot& foot, Guide& guide);
     /// The one word F would do right now, or null.
@@ -55,7 +57,6 @@ private:
     V3 pile;
     bool set = false; // the people and things of this step are out there
     float crash = 0;
-    const Job* giver(const Foot& foot, const Career& me) const;
     void next(Foot& foot, Guide& guide, V3 at, V3 facing);
     void stage(Foot& foot);
     V3 clear(V3 near, float from, float to, int n) const;

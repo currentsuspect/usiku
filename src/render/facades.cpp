@@ -493,6 +493,30 @@ void plaster(Paint& p, Dice& r, bool sprayed) {
     poster(150, 372, 44, 52, {.72f, .68f, .58f}, "FUNDI", "wa radio", kInk);
     poster(420, 376, 44, 50, {.06f, .30f, .32f}, "MBIO", "za usiku", kCream);
 }
+void hers(Paint& p, Dice& r) { // four boards, one under the other, painted by hand and not all on the same day
+    const Col ground{.045f, .16f, .17f}, yellow{.86f, .55f, .08f}, red{.55f, .07f, .04f};
+    fill(p, ground);
+    auto board = [&](const char* t, float y, float h, float size, Col c, Col under, float wide) {
+        const float w = p.text(t, 0, 0, size, c, .06f, 2, false), s = size * std::min(1.f, wide / w),
+                    x = (S - p.text(t, 0, 0, s, c, .06f, 2, false)) / 2, at = y + h * .5f + s * .36f;
+        for (int k = 6; k > 0; --k)
+            p.text(t, x + float(k), at + float(k), s, under, .06f, 2);
+        p.text(t, x, at, s, c, .06f, 2);
+    };
+    board("MAMA", 0, 150, 176, yellow, red, 400);
+    for (float side : {34.f, 478.f}) { // a wheel at each end of her name
+        p.disc(side, 76, 27, kInk);
+        p.disc(side, 76, 17, kCream);
+        p.disc(side, 76, 6, red);
+    }
+    board("WANJIRU", 150, 150, 190, yellow, red, 490);
+    p.box(0, 300, S, 90, red);
+    board("GARI LIKILALA, LETE HAPA", 300, 90, 64, kCream, kInk, 480);
+    p.box(0, 390, S, 122, kCream);
+    board("CHAI IPO", 390, 122, 92, red, times(kCream, .6f), 330);
+    weather(p, r, .9f);
+    p.shine(0, 0, S, S, 0);
+}
 } // namespace
 std::vector<unsigned char> paintFacades(const char* font) {
     Paint p(kSize, kSize * Count, font);
@@ -565,6 +589,9 @@ std::vector<unsigned char> paintFacades(const char* font) {
             break;
         case Sprayed:
             plaster(p, r, true);
+            break;
+        case Hers:
+            hers(p, r);
             break;
         case Count:
             break;

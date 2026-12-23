@@ -427,11 +427,9 @@ int main(int argc, char** argv) {
                 const bool was = game.foot.out(), did = game.use();
                 if (speaker && did && was && what != "Get in") // the car's door speaks for itself, when it moves
                     speaker->foley.play(what == "Hand over" ? Sfx::Done : what == "Pick up" ? Sfx::Pickup : Sfx::Move);
-            } else if (c == SDL_SCANCODE_RETURN && game.doorstep()) {
-                menu.show(Menu::Page::Yard);
-                if (speaker)
-                    speaker->foley.play(Sfx::Door);
-            } else if (game.foot.out() && c != SDL_SCANCODE_M) {
+            } else if (c == SDL_SCANCODE_RETURN && game.doorstep())
+                game.yard = true;
+            else if (game.foot.out() && c != SDL_SCANCODE_M) {
                 walk.jump |= c == SDL_SCANCODE_SPACE;
                 walk.strike |= c == SDL_SCANCODE_J;
                 walk.kick |= c == SDL_SCANCODE_L;
@@ -469,6 +467,8 @@ int main(int argc, char** argv) {
             } else if (c == SDL_SCANCODE_RETURN && !game.nearby() && game.challenge() && speaker)
                 speaker->foley.play(Sfx::Accept);
         }
+        if (std::exchange(game.yard, false))
+            menu.show(Menu::Page::Yard);
         const bool* k = SDL_GetKeyboardState(nullptr);
         Keys keys = {k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W],
                      k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S],
@@ -597,7 +597,8 @@ int main(int argc, char** argv) {
             return Camera::round(*world, who, turn * .8f, 3.3f, .45f, .75f, aspect);
         };
         if (menu.page == Menu::Page::Yard) // walk round it: what happened to it is on every side
-            now.view = Camera::round(*world, me, 1 + t * .16f, 8.4f, .75f, 1.1f, aspect);
+            now.view = world->bay.in(me.p) ? Camera::indoors(*world, me, shown, aspect)
+                                           : Camera::round(*world, me, 1 + t * .16f, 8.4f, .75f, 1.1f, aspect);
         else if (showing)
             now.view = scenery();
         else if (grid)

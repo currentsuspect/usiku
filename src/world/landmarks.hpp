@@ -4,10 +4,11 @@
 #include <cstdint>
 #include <vector>
 /// The one thing each named place is known by, big enough to steer by from far away.
-enum class Mark : uint8_t { Tower, Factory, Salt, Light, Engine, Gate, Deck, Boma, Windpump };
+enum class Mark : uint8_t { Tower, Factory, Salt, Light, Engine, Gate, Deck, Boma, Windpump, Garage };
 struct Footing {
     float x, z, w, d;
     bool round = false;
+    float h = 0; // how high, 0 for as high as the whole thing
 }; // something solid, in the landmark's own directions: x to its right, z out of its front
 struct Landmark {
     Mark mark;
@@ -33,6 +34,21 @@ inline const std::vector<Landmark>& landmarks() {
          8,
          {{-9, -9, 2.6f, 2.6f, true}, {0, -12, 2.6f, 2.6f, true}, {9, -9, 2.6f, 2.6f, true}}},
         {Mark::Windpump, -4240, 1500, 12, 7, 14, 6, {{-7, 0, 1.4f, 1.4f}, {0, -2, 1.8f, 1.8f, true}, {8, 0, 3.4f, 3}}},
+        // Mama Wanjiru's: the office is solid, the bay beside it is a room you can drive into
+        {Mark::Garage,
+         10,
+         60,
+         12.4f,
+         9.4f,
+         9,
+         1.2f,
+         {{-7.2f, 0, 3.9f, 8},
+          {10.85f, 0, .25f, 8},
+          {3.8f, -7.85f, 7, .2f},
+          {-.1f, -3.2f, 1.2f, 1.9f, false, 3.3f}, // the lift
+          {7.8f, -1.1f, .95f, 2.7f, false, .8f},  // the pit, and whatever stands over it
+          {6.15f, -7.2f, 3.8f, .4f, false, .95f}, // the bench
+          {10.0f, .4f, .6f, 1.8f, false, 1}}},
     };
     return all;
 }

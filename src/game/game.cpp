@@ -14,15 +14,6 @@ void Game::refit() {
     car.s = worn(asBuilt, me.mine().wear, smooth(.45f, 1, sky.wet));
     police.against = me.mine().model;
 }
-void Game::take(size_t which) {
-    if (which >= me.cars.size() || which == me.driving)
-        return;
-    me.driving = which;
-    refit();
-    const V3 at = car.pos, dir = car.fwd();
-    car.place(world, at, dir);
-    hands.reset();
-}
 bool Game::repair(const Repair& r) {
     if (me.money < r.cost)
         return false;
@@ -86,6 +77,8 @@ void Game::home() {
     }
     first = {};
     talk = {};
+    yard = false;
+    work.keeper = work.place("garage")->door;
     lead = nullptr, leadSince = 99;
     sky.held = -1;
     race.reset();
@@ -174,13 +167,6 @@ const Driver* Game::challenger() const {
                ? rivalry.asking(car, foot.out(), work.now || first.on() || police.state != Police::State::Quiet)
                : nullptr;
 }
-const Place* Game::doorstep() const {
-    const Place* p = work.place("garage");
-    const bool calm = mode == Mode::Drive && !busy() && !held() && down <= 0 && police.state == Police::State::Quiet;
-    return calm && !nearby() && !challenger() && car.speed() < 2 && len(p->door - at()) < (foot.out() ? 6 : 17)
-               ? p
-               : nullptr;
-}
 void Game::point() {
     lead = nullptr;
     for (const Job& j : jobs())
@@ -206,6 +192,12 @@ bool Game::use() {
         return false;
     if (!foot.out())
         return foot.leave(car);
+    if (withHer()) {
+        const V3 d = work.keeper - at();
+        foot.folk.me().face = std::atan2(-d.x, -d.z), foot.folk.me().wish = {}, foot.folk.me().vel = {};
+        talk.begin(visit(me, usual(me)), work.keeper);
+        return true;
+    }
     const bool working = work.now != nullptr, used = work.use(foot, car, me, guide);
     if (working && !work.now && work.end == Work::End::Done) {
         tapes.hint(at(), me); // people talk, once you have done something for them

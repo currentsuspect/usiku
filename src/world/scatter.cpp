@@ -134,6 +134,8 @@ struct Scatter {
     void marks() {
         for (size_t n = 0; n < landmarks().size(); ++n) {
             const Landmark& m = landmarks()[n];
+            if (m.mark == Mark::Garage) // see garage()
+                continue;
             const Spot road = w.nearest(m.x, m.z, 400);
             auto named = [&](V3 p) {
                 w.tiles[size_t(w.tileOf(p.z) * w.tilesAcross() + w.tileOf(p.x))].back().seed = unsigned(n);
@@ -171,6 +173,46 @@ struct Scatter {
                     if (stands)
                         named(o);
                 }
+        }
+    }
+    /// Mama Wanjiru's garage goes in when everything else stands, and takes the place of whatever was there: one throw
+    /// of the dice more or less here would move every house and tree in the country.
+    void garage() {
+        for (size_t n = 0; n < landmarks().size(); ++n) {
+            const Landmark& m = landmarks()[n];
+            if (m.mark != Mark::Garage)
+                continue;
+            const uint32_t dice = s;
+            taken.assign(taken.size(), 0);
+            for (float far = 0; far < 60 && !w.bay.on; far += 5)
+                for (int a = 0; a < 20 && !w.bay.on; ++a) {
+                    const V3 o{m.x + far * std::cos(.314159f * float(a)), 0, m.z + far * std::sin(.314159f * float(a))};
+                    const Spot by = w.nearest(o.x, o.z, 90);
+                    if (by.road < 0)
+                        continue;
+                    const V3 d = w.at(by).p - o;
+                    if (!put(ThingKind::Landmark, o, std::atan2(d.x, d.z), m.w, m.d, m.h, m.away))
+                        continue;
+                    Thing& t = w.tiles[size_t(w.tileOf(o.z) * w.tilesAcross() + w.tileOf(o.x))].back();
+                    t.seed = unsigned(n);
+                    const V3 z{std::sin(t.face), 0, std::cos(t.face)};
+                    w.bay = {t.o, {z.z, 0, -z.x}, z, true};
+                }
+            s = dice;
+            if (!w.bay.on)
+                continue;
+            const Bay& b = w.bay;
+            for (auto& tile : w.tiles)
+                std::erase_if(tile, [&](const Thing& t) {
+                    if (t.kind == ThingKind::Landmark || len(t.o - b.o) > 60)
+                        return false;
+                    // How far its footprint reaches along the garage's own sides; the street in front stays open too
+                    const V3 z{std::sin(t.face), 0, std::cos(t.face)}, x{z.z, 0, -z.x};
+                    const float r = std::fabs(dot(x, b.x)) * t.w + std::fabs(dot(z, b.x)) * t.d,
+                                d = std::fabs(dot(x, b.z)) * t.w + std::fabs(dot(z, b.z)) * t.d;
+                    const float a = b.ahead(t.o);
+                    return std::fabs(b.right(t.o)) < m.w + r && a > -m.d - d && a < m.d + 4 + d;
+                });
         }
     }
     void run() {
@@ -354,6 +396,7 @@ struct Scatter {
         }
         yards();
         woods();
+        garage();
     }
     /// The mountain forest. Thick where it is seen from a road, thinner where only its outline shows, and the ground
     /// between the trunks is never bare.

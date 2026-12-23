@@ -82,18 +82,26 @@ public:
     const Event* nearby() const { return near; }                        // the race whose start the car is standing at
     V3 at() const { return foot.out() ? foot.folk.me().pos : car.pos; } // where the player is, in or out of the car
     V3 facing() const { return foot.out() ? foot.facing() : car.fwd(); }
-    const char* prompt() const { return foot.out() ? work.prompt(foot, car, me) : nullptr; }
-    const Driver* challenger() const; // somebody beside you who wants to race
-    bool challenge();                 // yes to them
-    const Place* doorstep() const;    // your own garage, when you have stopped outside it with nothing else to do
-    const Job* lead = nullptr;        // somebody who could use you, said once the last thing is over
-    float leadSince = 99;             // seconds ago
-    void accept(bool yes);            // the answer to an offered job
-    bool use();                       // the F key: in, out, talk, lift, hand over
-    float down = 0;                   // seconds since the player was knocked out, 0 while standing
-    bool woke = false;                // just came to at the clinic; whoever draws clears it
-    long lost = 0;                    // what that cost
-    bool nicked = false;              // just let go by the police, with `lost` paid; whoever draws clears it
+    const char* prompt() const { return !foot.out() ? nullptr : withHer() ? "Talk" : work.prompt(foot, car, me); }
+    /// A car of yours that stands in the garage while you drive another. Those that need work are up on the lift.
+    struct Kept {
+        size_t which;
+        bool lift;
+    };
+    std::vector<Kept> inside() const;
+    static constexpr float kLane = 4.4f; // the free place in the bay, from its middle line
+    bool yard = false;                   // she is looking at your cars; whoever draws opens that page and clears it
+    const Driver* challenger() const;    // somebody beside you who wants to race
+    bool challenge();                    // yes to them
+    const Place* doorstep() const;       // your own garage, when you have stopped in it with nothing else to do
+    const Job* lead = nullptr;           // somebody who could use you, said once the last thing is over
+    float leadSince = 99;                // seconds ago
+    void accept(bool yes);               // the answer to an offered job
+    bool use();                          // the F key: in, out, talk, lift, hand over
+    float down = 0;                      // seconds since the player was knocked out, 0 while standing
+    bool woke = false;                   // just came to at the clinic; whoever draws clears it
+    long lost = 0;                       // what that cost
+    bool nicked = false;                 // just let go by the police, with `lost` paid; whoever draws clears it
     bool open(const Event& e) const { return me.level() >= e.level; }
     float slide = 0, slideAge = 9, slideShown = 0; // the slide going on, seconds since it ended, and the points to show
     float gas = 0, brake = 0, time = 0;
@@ -118,6 +126,8 @@ private:
     void score();
     void close();
     void tonight(float dt); // night.cpp
+    void keeper();          // home.cpp: where Mama Wanjiru stands
+    bool withHer() const;   // near enough to talk, about nothing in particular
     void company(float dt);
     void point();                      // to whoever has work you have not done
     CarSpec asBuilt;                   // the car outside before wear

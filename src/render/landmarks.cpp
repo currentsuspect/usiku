@@ -366,6 +366,254 @@ void windpump(Work& w) { // the one tap, and what lifts the water to it
         w.person(6, 4.2f, 0, 0, Person::Sits);
     }
 }
+/// A door off a car, hung on a wall: x and y are its lower corner.
+void carDoor(Work& w, float x, float y, float z, V3 paint, bool turned) {
+    const float W = 1.22f, sill = .66f, top = 1.16f;
+    const Frame g{turned ? w.f(x + W, y, z) : w.f(x, y, z), turned ? w.f.x * -1.f : w.f.x, w.f.y, w.f.z};
+    auto slab = [&](float x0, float y0, float x1, float y1, float out, V3 c, float k) {
+        const V3 a = g(x0, y0, out), b = g(x1, y0, out), c1 = g(x1, y1, out), d = g(x0, y1, out);
+        turned ? w.b.face(b, a, d, c1, c, k) : w.b.face(a, b, c1, d, c, k);
+    };
+    slab(0, 0, W, sill, .09f, paint, kind::Gloss);
+    if (w.far)
+        return;
+    const V3 a = g(.02f, sill, .09f), b = g(W, sill, .09f), c = g(W, top, .09f), d = g(.40f, top, .09f);
+    turned ? w.b.face(b, a, d, c, paint * .75f, kind::Gloss) : w.b.face(a, b, c, d, paint * .75f, kind::Gloss);
+    const V3 e = g(.17f, sill + .05f, .10f), h = g(W - .08f, sill + .05f, .10f), i = g(W - .08f, top - .07f, .10f),
+             j = g(.44f, top - .07f, .10f);
+    const V3 glass{.035f, .045f, .065f};
+    turned ? w.b.face(h, e, j, i, glass, kind::Gloss) : w.b.face(e, h, i, j, glass, kind::Gloss);
+    if (!w.full)
+        return;
+    slab(.04f, .30f, W - .04f, .325f, .10f, paint * .35f, kind::Plain); // the crease
+    slab(W - .27f, sill - .13f, W - .07f, sill - .085f, .12f, {.55f, .52f, .48f}, kind::Gloss);
+}
+void tyres(Work& w, float x, float z, int many) {
+    for (int i = 0; i < many; ++i) {
+        const float y = .04f + .21f * float(i) + w.on(x, z, 0).y - w.t.o.y, dx = .05f * (w.r() - .5f);
+        w.b.tube(w.f(x + dx, y, z), w.f(x + dx, y + .19f, z), .33f, .33f, kDark, w.round(12));
+        w.b.tube(w.f(x + dx, y + .19f, z), w.f(x + dx, y + .195f, z), .31f, .17f, kDark * 1.8f, w.round(12));
+    }
+}
+void hanging(Work& w, float x, float y, float z) { // a tin shade on a wire
+    w.b.tube(w.f(x, y, z), w.f(x, y + 1.3f, z), .015f, .015f, kDark, 3);
+    w.b.tube(w.f(x, y, z), w.f(x, y + .28f, z), .40f, .07f, {.05f, .24f, .24f}, w.round(12));
+    w.b.ball(w.f(x, y - .02f, z), {.12f, .10f, .12f}, {2.2f, 1.6f, .85f}, 6, 4, kind::Lit);
+    w.lamp(w.f(x, y - .1f, z), {1, .68f, .32f}, 3.4f);
+}
+/// Everything that has been put down in there for a minute, and stayed.
+void clutter(Work& w, float left, float back) {
+    const V3 oil{.035f, .030f, .030f},
+        tin[] = {{.52f, .055f, .035f}, {.60f, .36f, .04f}, {.05f, .28f, .30f}, {.55f, .50f, .40f}, {.10f, .22f, .07f}};
+    const float stain[][3] = {{4.1f, .4f, .75f},  {4.9f, 2.3f, .40f},  {.1f, -2.4f, .60f},
+                              {2.6f, 5.6f, .50f}, {6.2f, -5.0f, .45f}, {-1.9f, 2.6f, .35f}};
+    for (auto& s : stain) {
+        V3 rim[9];
+        for (int i = 0; i < 9; ++i) {
+            const float a = .69813f * float(i), r = s[2] * (.6f + .6f * w.r());
+            rim[i] = w.on(s[0] + r * std::cos(a), s[1] + r * std::sin(a) * .8f, .10f);
+        }
+        for (int i = 0; i < 9; ++i)
+            w.b.triangle(w.on(s[0], s[1], .10f), rim[i], rim[(i + 1) % 9], oil);
+    }
+    // Two shelves of tins behind the lift
+    for (float y : {1.55f, 2.25f}) {
+        w.b.block(w.f, {-2.9f, y, back}, {1.9f, y + .05f, back + .34f}, kWood * 1.8f);
+        for (float x = -2.7f; x < 1.7f; x += .24f + .30f * w.r()) {
+            const float h = .16f + .16f * w.r();
+            const V3 c = tin[int(w.r() * 4.99f)];
+            w.b.tube(w.f(x, y + .05f, back + .17f), w.f(x, y + .05f + h, back + .17f), .085f, .085f, c, 8);
+            w.b.tube(w.f(x, y + .05f + h, back + .17f), w.f(x, y + .06f + h, back + .17f), .085f, .06f, kWhite * .6f,
+                     8);
+        }
+    }
+    // Belts, tubes and a hub cap or two on nails along the wall of the office
+    for (int i = 0; i < 9; ++i) {
+        const float z = -5.4f + 1.15f * float(i), y = 2.05f + .5f * w.r(), r = .17f + .15f * w.r();
+        const bool cap = i % 4 == 2;
+        const V3 m = w.f(left + .07f, y, z);
+        if (cap) {
+            w.b.tube(w.f(left + .02f, y, z), w.f(left + .09f, y, z), .20f, .17f, {.50f, .47f, .42f}, 12, kind::Gloss);
+            w.b.tube(w.f(left + .09f, y, z), w.f(left + .11f, y, z), .17f, .02f, {.30f, .29f, .27f}, 12, kind::Gloss);
+            continue;
+        }
+        for (int k = 0; k < 10; ++k) {
+            auto at = [&](int n) {
+                const float a = .6283f * float(n);
+                return m + w.f.z * (r * .7f * std::cos(a)) + V3{0, r * 1.25f * std::sin(a), 0};
+            };
+            w.b.tube(at(k), at(k + 1), .022f, .022f, i & 1 ? kDark : kRust * .6f, 4);
+        }
+    }
+    // An engine hanging from a hoist, out of the way of everybody but her
+    const V3 foot = w.on(9.7f, -3.0f, 0), top = foot + V3{0, 2.0f, 0};
+    for (float z : {-.55f, .55f})
+        w.b.tube(foot + w.f.z * z, top, .05f, .05f, {.60f, .36f, .04f}, 5);
+    w.b.tube(top, top - w.f.x * .9f + V3{0, .15f, 0}, .05f, .045f, {.60f, .36f, .04f}, 5);
+    const Frame g{top - w.f.x * .85f - V3{0, 1.15f, 0}, w.f.x, w.f.y, w.f.z};
+    w.b.tube(g(0, .5f, 0), g(0, 1.25f, 0), .015f, .015f, kDark, 3);
+    w.b.block(g, {-.22f, -.20f, -.34f}, {.22f, .22f, .34f}, {.20f, .20f, .21f}, kind::Gloss);
+    w.b.block(g, {-.15f, .22f, -.31f}, {.15f, .38f, .31f}, kRed, kind::Gloss);
+    w.b.tube(g(0, -.02f, .34f), g(0, -.02f, .42f), .15f, .15f, kSteel, 10);
+    for (int i = 0; i < 4; ++i)
+        w.b.tube(g(-.22f, .10f, -.24f + .16f * float(i)), g(-.38f, -.08f, -.24f + .16f * float(i)), .035f, .035f, kRust,
+                 5);
+    // A calendar from a tyre shop, on the wrong month
+    w.b.block(w.f, {8.05f, 1.55f, back}, {8.75f, 2.55f, back + .02f}, kWhite);
+    w.b.block(w.f, {8.10f, 2.02f, back}, {8.70f, 2.50f, back + .03f}, tin[2]);
+    for (int i = 0; i < 12; ++i)
+        w.b.block(w.f, {8.13f + .15f * float(i % 4), 1.62f + .12f * float(i / 4), back},
+                  {8.21f + .15f * float(i % 4), 1.69f + .12f * float(i / 4), back + .03f}, i == 6 ? kRed : kDark);
+    for (int i = 0; i < 3; ++i) { // and cans, one of them for the lamp nobody has any more
+        const float x = 2.75f + .42f * float(i);
+        const V3 a = w.on(x, back + .55f, 0);
+        const Frame c{a, w.f.x, w.f.y, w.f.z};
+        w.b.block(c, {-.16f, 0, -.10f}, {.16f, .44f, .10f}, tin[size_t(i)]);
+        w.b.tube(c(.09f, .44f, 0), c(.13f, .52f, 0), .03f, .025f, kDark, 5);
+    }
+}
+/// Mama Wanjiru's. The wall by the bay is made of doors, one from every car that came in dead and drove out.
+void hersGarage(Work& w) {
+    const V3 wall{1.25f, 1.02f, .74f}, floor{.17f, .145f, .12f}, teal{.045f, .20f, .21f}, yellow{.62f, .38f, .05f};
+    const float D = 8, L = -11.1f, M = -3.3f, R = 11.1f, H = 6.3f;
+    auto panel = [&](float x0, float x1, float y0, float y1, float z, float v0, float v1) {
+        w.b.face(w.f(x0, y0, z), w.f(x1, y0, z), w.f(x1, y1, z), w.f(x0, y1, z), {1.25f, 1.25f, 1.25f},
+                 kind::wall(Hers), 0, v0, 1, v1);
+    };
+    w.hall(L, -D, M, D, -kDeep, 0, Concrete, {.7f, .65f, .6f});
+    w.side(R, D, R, -D, -kDeep, 0, Concrete, {.7f, .65f, .6f}); // no lid over the bay: its floor is the ground
+    w.side(R, -D, M, -D, -kDeep, 0, Concrete, {.7f, .65f, .6f});
+    w.hall(L, -D, M, D, 0, 5.2f, Plaster, wall);
+    w.side(R, D, R, -D, 0, H, Plaster, wall); // outside: right, back
+    w.side(R, -D, M, -D, 0, 5.2f, Plaster, wall);
+    auto inside = [&](float x0, float z0, float x1, float z1) { // limewash, and green to the height of a greasy hand
+        const float cut[] = {-.4f, 1.25f, 1.33f, H};
+        const V3 c[] = {teal * 1.5f, yellow, {.74f, .55f, .35f}};
+        for (int i = 0; i < 3; ++i)
+            w.b.face(w.f(x0, cut[i], z0), w.f(x1, cut[i], z1), w.f(x1, cut[i + 1], z1), w.f(x0, cut[i + 1], z0), c[i]);
+    };
+    inside(R - .5f, -D, R - .5f, D);
+    inside(M, -D + .35f, R, -D + .35f);
+    inside(M + .02f, D, M + .02f, -D);
+    w.b.block(w.f, {R - .5f, -.4f, D - .5f}, {R, H, D + .02f}, teal); // the post at the end of the bay
+    for (int j = 0; j < 9; ++j) // the floor lies on the ground, or the wheels would sink into it
+        for (int i = 0; i < 6; ++i) {
+            const float x0 = mix(M, R, float(i) / 6), x1 = mix(M, R, float(i + 1) / 6), z1 = 9 - 1.889f * float(j),
+                        z0 = z1 - 1.889f;
+            w.b.face(w.on(x0, z1, .05f), w.on(x1, z1, .05f), w.on(x1, z0, .05f), w.on(x0, z0, .05f), floor);
+        }
+    // The roof: iron, and open rafters under it
+    const V3 iron{1.05f, .62f, .45f};
+    w.b.face(w.f(M, H + .9f, D + .9f), w.f(R + .4f, H + .9f, D + .9f), w.f(R + .4f, H - .4f, -D - .3f),
+             w.f(M, H - .4f, -D - .3f), iron, kind::wall(Iron), 0, 0, 1.2f, 1.3f);
+    w.b.face(w.f(R + .4f, H + .8f, D + .9f), w.f(M, H + .8f, D + .9f), w.f(M, H - .5f, -D - .3f),
+             w.f(R + .4f, H - .5f, -D - .3f), {.13f, .085f, .055f});
+    // Her name over the bay
+    w.b.block(w.f, {M, 4.15f, D - .15f}, {R, H + .75f, D + .10f}, teal);
+    panel(M + .15f, M + 4.95f, 4.95f, 6.85f, D + .13f, 0, 150 / 512.f);
+    panel(M + 5.05f, R - .15f, 4.95f, 6.85f, D + .13f, 150 / 512.f, 300 / 512.f);
+    panel(M + .15f, R - .15f, 4.22f, 4.90f, D + .13f, 302 / 512.f, 388 / 512.f);
+    // Doors, three rows of them
+    const V3 paint[] = {{.52f, .055f, .035f}, {.60f, .36f, .04f}, {.04f, .25f, .27f}, {.55f, .50f, .40f},
+                        {.05f, .09f, .27f},   {.23f, .06f, .25f}, {.10f, .22f, .07f}, {.60f, .19f, .04f}};
+    int last = -1;
+    for (int j = 0; j < 4; ++j)
+        for (int i = 0; i < 6; ++i) {
+            const float x = L + .10f + 1.27f * float(i), y = .12f + 1.25f * float(j);
+            if (j < 2 && (i == 2 || i == 3))
+                continue;                                               // the way into the office
+            if ((j == 1 && (i == 1 || i == 4)) || (j == 2 && i == 1)) { // kept free for yours: see Street::home
+                w.b.block(w.f, {x + .03f, y, D}, {x + 1.19f, y + 1.14f, D + .02f}, yellow * .8f);
+                w.b.block(w.f, {x + .09f, y + .06f, D}, {x + 1.13f, y + 1.08f, D + .03f}, kDark * 1.5f);
+                continue;
+            }
+            int k = int(w.r() * 7.99f);
+            k = k == last ? (k + 3) % 8 : k;
+            last = k;
+            carDoor(w, x, y, D, paint[k], ((i + j) & 1) != 0);
+        }
+    w.b.block(w.f, {-8.40f, 0, D}, {-6.05f, 2.5f, D + .06f}, teal);
+    w.b.block(w.f, {-8.25f, 0, D + .05f}, {-7.25f, 2.3f, D + .10f}, yellow);
+    w.b.face(w.f(-7.1f, 1.05f, D + .09f), w.f(-6.2f, 1.05f, D + .09f), w.f(-6.2f, 2.25f, D + .09f),
+             w.f(-7.1f, 2.25f, D + .09f), {.80f, .42f, .13f}, kind::Lit);
+    w.b.block(w.f, {-6.68f, 1.05f, D + .08f}, {-6.62f, 2.25f, D + .12f}, teal);
+    w.b.block(w.f, {-7.1f, 1.72f, D + .08f}, {-6.2f, 1.77f, D + .12f}, teal);
+    // Your room upstairs, with a light on and a place to stand
+    const float U = 5.2f, T = 8.5f, F = 5.6f;
+    w.hall(L, -2, M, F, U, T, Plaster, {.60f, .95f, .92f});
+    w.b.block(w.f, {L - .25f, T, -2.3f}, {M + .25f, T + .16f, F + .9f}, kRust);
+    w.b.face(w.f(M + .25f, T, F + .9f), w.f(L - .25f, T, F + .9f), w.f(L - .25f, T, -2.3f), w.f(M + .25f, T, -2.3f),
+             kDark * 2);
+    w.b.block(w.f, {L - .1f, U - .02f, -D}, {M + .1f, U + .16f, D + .75f}, {.32f, .27f, .21f}); // its floor
+    w.b.face(w.f(-10.4f, U + .9f, F + .03f), w.f(-7.8f, U + .9f, F + .03f), w.f(-7.8f, U + 2.4f, F + .03f),
+             w.f(-10.4f, U + 2.4f, F + .03f), {.80f, .40f, .12f}, kind::Lit);
+    for (float x : {-10.45f, -9.13f, -7.82f})
+        w.b.block(w.f, {x, U + .86f, F}, {x + .07f, U + 2.44f, F + .08f}, kWood);
+    for (float y : {.84f, 2.38f})
+        w.b.block(w.f, {-10.45f, U + y, F}, {-7.75f, U + y + .07f, F + .08f}, kWood);
+    for (float x : {-10.38f, -8.32f}) // curtains somebody left you
+        w.b.block(w.f, {x, U + .92f, F + .02f}, {x + .5f, U + 2.38f, F + .05f}, {.48f, .07f, .05f});
+    w.b.block(w.f, {-6.6f, U + .16f, F}, {-5.5f, U + 2.4f, F + .06f}, yellow);
+    w.lamp(w.f(-9.1f, U + 1.6f, F + .9f), {1, .62f, .28f}, 2.6f);
+    for (float y : {.62f, 1.10f})
+        w.b.tube(w.f(L, U + y, D + .65f), w.f(M, U + y, D + .65f), .035f, .035f, teal, 4);
+    // The tank on the roof
+    w.b.tube(w.f(8.6f, H + .3f, -3), w.f(8.6f, H + 2.1f, -3), .95f, .95f, kDark, w.round(14));
+    w.b.tube(w.f(8.6f, H + 2.1f, -3), w.f(8.6f, H + 2.45f, -3), .95f, .28f, kDark, w.round(14));
+    hanging(w, .6f, 3.75f, 2.2f);
+    hanging(w, 6.8f, 3.75f, 2.2f);
+    hanging(w, 3.7f, 3.75f, -4.4f);
+    if (w.far)
+        return;
+    for (float x = M; x < R + .1f; x += 1.02f) // the shutter, pushed up as far as it goes
+        w.b.block(w.f, {x, 3.62f, D - .30f}, {std::min(R - .5f, x + 1.0f), 4.2f, D - .22f}, {.16f, .17f, .17f});
+    for (int i = 0; i < 13; ++i)
+        w.b.tube(w.f(L + .65f * float(i), U + .1f, D + .65f), w.f(L + .65f * float(i), U + 1.1f, D + .65f), .022f,
+                 .022f, teal, 3);
+    // Her tea sign by the office door
+    w.b.block(w.f, {-10.75f, -.2f, D + 1.5f}, {-9.35f, .95f, D + 1.58f}, kWood);
+    panel(-10.7f, -9.4f, .30f, .90f, D + 1.60f, 392 / 512.f, 510 / 512.f);
+    // Two posts and four arms: the lift
+    for (float x : {-1.95f, 1.75f}) {
+        w.b.block(w.f, {x - .16f, -.3f, -3.4f}, {x + .16f, 3.5f, -3.05f}, {.55f, .06f, .035f});
+        for (float z : {-4.3f, -2.1f})
+            w.b.tube(w.f(x, 1.42f, -3.2f), w.f(x * .45f, 1.46f, z), .06f, .05f, kSteel, 5);
+    }
+    // The pit, with a yellow line round it so nobody walks into it twice
+    w.b.face(w.on(7.3f, 1.3f, .11f), w.on(8.3f, 1.3f, .11f), w.on(8.3f, -3.5f, .11f), w.on(7.3f, -3.5f, .11f),
+             {.012f, .011f, .012f});
+    for (float x : {7.16f, 8.3f})
+        w.b.face(w.on(x, 1.44f, .115f), w.on(x + .14f, 1.44f, .115f), w.on(x + .14f, -3.64f, .115f),
+                 w.on(x, -3.64f, .115f), yellow);
+    for (float z : {-3.64f, 1.3f})
+        w.b.face(w.on(7.16f, z + .14f, .115f), w.on(8.44f, z + .14f, .115f), w.on(8.44f, z, .115f),
+                 w.on(7.16f, z, .115f), yellow);
+    // The back wall: a bench, and every tool in its own painted outline
+    const float B = -D + .38f;
+    w.b.block(w.f, {2.4f, .86f, B}, {9.9f, .96f, B + .75f}, kWood * 2.2f);
+    for (float x : {2.5f, 6.1f, 9.6f})
+        w.b.block(w.f, {x, -.3f, B}, {x + .14f, .86f, B + .7f}, kWood * 1.4f);
+    w.b.block(w.f, {2.6f, 1.35f, B}, {7.6f, 3.0f, B + .04f}, {.09f, .30f, .30f});
+    for (int i = 0; i < 13; ++i) {
+        const float x = 2.85f + .36f * float(i), l = .35f + .75f * w.r();
+        w.b.block(w.f, {x, 2.8f - l, B + .05f}, {x + .06f, 2.8f, B + .08f}, {.42f, .40f, .37f}, kind::Gloss);
+        w.b.block(w.f, {x - .05f, 2.68f, B + .05f}, {x + .11f, 2.82f, B + .09f}, i % 3 ? V3{.42f, .40f, .37f} : kRed,
+                  kind::Gloss);
+    }
+    w.b.block(w.f, {8.3f, .96f, B + .15f}, {9.1f, 1.38f, B + .42f}, kRed); // the radio
+    w.b.face(w.f(8.62f, 1.08f, B + .43f), w.f(9.04f, 1.08f, B + .43f), w.f(9.04f, 1.27f, B + .43f),
+             w.f(8.62f, 1.27f, B + .43f), {1.5f, 1.0f, .4f}, kind::Lit);
+    clutter(w, M, B);
+    tyres(w, 10.0f, -5.4f, 6);
+    tyres(w, 10.0f, -4.6f, 4);
+    tyres(w, 10.1f, 6.5f, 3);
+    tyres(w, -4.0f + 1.35f, 6.6f, 2);
+    // The back seat of something, where you wait, and the flask
+    w.b.block(w.f, {9.3f, -.10f, -1.2f}, {10.4f, .50f, 1.2f}, {.30f, .09f, .045f});
+    w.b.block(w.f, {10.1f, .5f, -1.2f}, {10.45f, 1.15f, 1.2f}, {.36f, .11f, .055f});
+    w.b.block(w.f, {9.5f, -.3f, 1.6f}, {10.2f, .5f, 2.3f}, kWood * 1.6f);
+    w.b.tube(w.f(9.8f, .5f, 1.95f), w.f(9.8f, .86f, 1.95f), .085f, .075f, kRed, 8);
+}
 } // namespace
 void addLandmark(Site& site, const Thing& t) {
     if (t.kind != ThingKind::Landmark)
@@ -390,5 +638,7 @@ void addLandmark(Site& site, const Thing& t) {
         return boma(w);
     case Mark::Windpump:
         return windpump(w);
+    case Mark::Garage:
+        return hersGarage(w);
     }
 }

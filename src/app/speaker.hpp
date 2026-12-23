@@ -68,7 +68,7 @@ inline void listen(Woods& w, const Game& g, V3 ear, V3 right, bool inside) {
     for (V3 o : {V3{}, V3{45, 0, 0}, V3{-45, 0, 0}, V3{0, 0, 45}, V3{0, 0, -45}}) // it is heard before you are in it
         deep += .2f * g.world.forest(ear.x + o.x, ear.z + o.z);
     w.deep = deep * (inside ? .45f : 1.f);
-    w.dark = g.sky.night(), w.rain = g.sky.rain, w.wind = g.sky.wind;
+    w.dark = g.sky.night(), w.rain = g.sky.rain * (g.world.bay.in(ear) ? .45f : 1.f), w.wind = g.sky.wind;
     w.x = ear.x, w.z = ear.z, w.rightX = right.x, w.rightZ = right.z;
     const float car = std::max(clamp01(g.car.speed() / 14), clamp01((g.car.rpm - 2600) / 2500)) *
                       clamp01(1.4f - len(g.car.pos - ear) / 60);
@@ -94,7 +94,7 @@ inline void listen(Streets& w, const Game& g, V3 ear, V3 right, bool inside) {
         town = std::max(r.town[size_t(s.i)], r.isStreet() ? .6f : 0.f) * smooth(60, 15, std::fabs(s.lateral));
     }
     w.busy = town * (inside ? .5f : 1.f);
-    w.dark = g.sky.night(), w.rain = g.sky.rain;
+    w.dark = g.sky.night(), w.rain = g.sky.rain * (g.world.bay.in(ear) ? .45f : 1.f);
     w.x = ear.x, w.z = ear.z, w.rightX = right.x, w.rightZ = right.z;
 }
 /// What the microphone in the car would notice about the world around it.
@@ -120,7 +120,7 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     }
     h.village = town;
     h.wood = g.world.forest(car.pos.x, car.pos.z);
-    h.rain = g.sky.rain;
+    h.rain = g.sky.rain * (g.world.bay.in(car.pos) ? .45f : 1.f);
     h.dark = g.sky.night();
     h.wallL = left;
     h.wallR = right;

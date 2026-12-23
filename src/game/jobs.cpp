@@ -172,7 +172,7 @@ const Place* Work::place(const char* id) const {
 }
 V3 Work::stands(const Job& j) const {
     const Place* p = place(j.from);
-    return p ? p->door : V3{};
+    return !p ? V3{} : !strcmp(j.from, "garage") ? keeper : p->door;
 }
 /// A free place to stand, a little way from somewhere. `n` tells one from the next.
 V3 Work::clear(V3 near, float from, float to, int n) const {
