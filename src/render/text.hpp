@@ -9,9 +9,30 @@ constexpr int kAtlas = 2048;
 struct Glyph {
     float u0, v0, u1, v1, w, h, x, y, adv;
 };
+/// The next letter of a text, which may take several bytes; `i` moves past it. A broken one is a question mark.
+inline int letter(const std::string& s, size_t& i) {
+    const auto at = [&](size_t n) { return n < s.size() ? static_cast<unsigned char>(s[n]) : 0u; };
+    const unsigned c = at(i++);
+    const int more = c < 0x80 ? 0 : (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : -1;
+    if (more < 0)
+        return '?';
+    unsigned out = more ? c & (0x3Fu >> more) : c;
+    for (int n = 0; n < more; ++n, ++i) {
+        if ((at(i) & 0xC0) != 0x80)
+            return '?';
+        out = out << 6 | (at(i) & 0x3F);
+    }
+    return int(out);
+}
 struct Font {
     std::map<int, Glyph> g;
     float px = 0;
+    const Glyph* of(int c) const { // nothing for a letter this typeface lacks, unless it would leave a gap in a word
+        auto i = g.find(c);
+        if (i == g.end() && c >= 0x100 && (c < 0x2000 || c > 0x20FF) && c != 0xFEFF)
+            i = g.find('?');
+        return i == g.end() ? nullptr : &i->second;
+    }
 };
 struct Text {
     Stream<HudV> s;
@@ -22,7 +43,7 @@ struct Text {
         FT_Init_FreeType(&ft);
         std::vector<unsigned char> px(kAtlas * kAtlas);
         int x = 1, y = 1, row = 0;
-        auto add = [&](Font& f, const char* file, float size, const char* chars) {
+        auto add = [&](Font& f, const char* file, float size, const std::string& chars) {
             FT_Face fc;
             const std::string p = std::string(USIKU_ROOT) + "/assets/" + file;
             if (FT_New_Face(ft, p.c_str(), 0, &fc)) {
@@ -31,8 +52,9 @@ struct Text {
             }
             f.px = size;
             FT_Set_Pixel_Sizes(fc, 0, FT_UInt(size + .5f));
-            for (const char* c = chars; *c; ++c) {
-                FT_Load_Char(fc, FT_ULong(*c), FT_LOAD_RENDER);
+            for (size_t n = 0; n < chars.size();) {
+                const int c = letter(chars, n);
+                FT_Load_Char(fc, FT_ULong(c), FT_LOAD_RENDER);
                 const FT_Bitmap& b = fc->glyph->bitmap;
                 const int w = int(b.width), h = int(b.rows);
                 if (x + w + 2 > kAtlas) {
@@ -44,25 +66,29 @@ struct Text {
                     break;
                 for (int j = 0; j < h; ++j)
                     memcpy(&px[size_t((y + j) * kAtlas + x)], b.buffer + j * b.pitch, size_t(w));
-                f.g[*c] = {float(x) / kAtlas,
-                           float(y) / kAtlas,
-                           float(x + w) / kAtlas,
-                           float(y + h) / kAtlas,
-                           float(w),
-                           float(h),
-                           float(fc->glyph->bitmap_left),
-                           float(fc->glyph->bitmap_top),
-                           float(fc->glyph->advance.x) / 64};
+                f.g[c] = {float(x) / kAtlas,
+                          float(y) / kAtlas,
+                          float(x + w) / kAtlas,
+                          float(y + h) / kAtlas,
+                          float(w),
+                          float(h),
+                          float(fc->glyph->bitmap_left),
+                          float(fc->glyph->bitmap_top),
+                          float(fc->glyph->advance.x) / 64};
                 x += w + 2;
                 row = std::max(row, h);
             }
             FT_Done_Face(fc);
         };
-        const char* all = " \"&=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?'+-/%()";
+        const std::string all = " \"&=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?'+-/%()",
+                          song = all + "#$*@[]_|~" // names of songs come from all over
+                                       "\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00a1\u00bf\u00d7"
+                                       "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ"
+                                       "ĀāĂăĄąĆćČčĎďĐđĒēĘęĚěĞğĪīİıŁłŃńŇňŌōŐőŒœŘřŚśŞşŠšŤťŪūŮůŰűŸŹźŻżŽž";
         add(big, "Archivo-Bold.ttf", 92 * k, "0123456789");
-        add(mid, "Archivo-Bold.ttf", 30 * k, all);
+        add(mid, "Archivo-Bold.ttf", 30 * k, song);
         add(title, "Archivo-Bold.ttf", 58 * k, all);
-        add(small, "Archivo-Medium.ttf", 16 * k, all);
+        add(small, "Archivo-Medium.ttf", 16 * k, song);
         FT_Done_FreeType(ft);
         if (!screen)
             return;
@@ -93,10 +119,10 @@ struct Text {
     }
     float width(const Font& f, const std::string& t, bool tab = false) const {
         float w = 0;
-        for (char c : t) {
-            auto it = f.g.find(c);
-            if (it != f.g.end())
-                w += tab && c >= '0' && c <= '9' ? f.g.at('0').adv : it->second.adv;
+        for (size_t i = 0; i < t.size();) {
+            const int c = letter(t, i);
+            if (const Glyph* g = f.of(c))
+                w += tab && c >= '0' && c <= '9' ? f.g.at('0').adv : g->adv;
         }
         return w;
     }
@@ -105,11 +131,12 @@ struct Text {
         x -= width(f, t, tab) * align;
         x = std::floor(x + .5f);
         y = std::floor(y + .5f);
-        for (char ch : t) {
-            auto it = f.g.find(ch);
-            if (it == f.g.end())
+        for (size_t i = 0; i < t.size();) {
+            const int ch = letter(t, i);
+            const Glyph* found = f.of(ch);
+            if (!found)
                 continue;
-            const Glyph& g = it->second;
+            const Glyph& g = *found;
             const float cell = tab && ch >= '0' && ch <= '9' ? f.g.at('0').adv : g.adv,
                         x0 = std::floor(x + (cell - g.adv) / 2 + .5f) + g.x, y0 = y - g.y;
             const float q[4][2] = {{x0, y0}, {x0 + g.w, y0}, {x0 + g.w, y0 + g.h}, {x0, y0 + g.h}},

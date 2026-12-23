@@ -24,13 +24,13 @@ find_package(Threads REQUIRED)
 
 # The car, the world and the sound know nothing about graphics, so tests can drive without a window.
 add_library(usiku_core STATIC src/world/world.cpp src/world/heights.cpp src/world/route.cpp
-  src/world/scatter.cpp src/world/weather.cpp src/sim/car.cpp src/sim/wear.cpp src/sim/traffic.cpp src/sim/loose.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp src/audio/wild.cpp src/audio/town.cpp
+  src/world/scatter.cpp src/world/weather.cpp src/sim/car.cpp src/sim/wear.cpp src/sim/traffic.cpp src/sim/loose.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp src/audio/wild.cpp src/audio/town.cpp src/audio/cabin.cpp
   src/game/career.cpp src/game/garage.cpp src/game/events.cpp src/game/race.cpp
   src/game/game.cpp src/game/places.cpp src/game/guide.cpp src/game/foot.cpp src/game/jobs.cpp src/game/police.cpp
-  src/game/tapes.cpp src/game/dares.cpp src/game/rivalry.cpp src/game/opening.cpp)
+  src/game/tapes.cpp src/game/dares.cpp src/game/rivalry.cpp src/game/opening.cpp src/game/songs.cpp)
 target_include_directories(usiku_core PUBLIC src libs/aestra-sound/include)
 target_link_libraries(usiku_core PUBLIC Threads::Threads)
-set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp src/audio/wild.cpp src/audio/town.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
+set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp src/audio/wild.cpp src/audio/town.cpp src/audio/cabin.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
 # Making the land's shapes needs no graphics card either, so it is tested with the rest.
 add_library(usiku_shapes STATIC src/render/shapes.cpp src/render/carshape.cpp src/render/nyuki.cpp src/render/buildings.cpp src/render/yards.cpp src/render/landmarks.cpp
   src/render/nature.cpp src/render/ground.cpp src/render/stance.cpp src/render/figure.cpp)
@@ -46,7 +46,7 @@ target_link_libraries(film usiku_shapes)
 add_executable(sharp_check tools/sharp_check.cpp)
 target_include_directories(sharp_check PRIVATE src)
 
-foreach(tool drive corners listen impact_check world_check weather_check race_check guide_check job_check fight_check police_check roll_check loose_check dodge_check tape_check dare_check rival_check opening_check hills_check wild_check town_check cars_check steer_check door_check)
+foreach(tool drive corners listen impact_check world_check weather_check race_check guide_check job_check fight_check police_check roll_check loose_check dodge_check tape_check dare_check rival_check opening_check hills_check wild_check town_check cars_check steer_check door_check radio_check)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} usiku_core)
 endforeach()
@@ -55,18 +55,21 @@ if(USIKU_GAME)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
   pkg_check_modules(FT REQUIRED IMPORTED_TARGET freetype2)
-  add_executable(usiku src/app/main.cpp src/app/hud.cpp src/app/hud_foot.cpp src/app/hud_law.cpp src/app/hud_tapes.cpp src/app/hud_boards.cpp src/app/hud_drive.cpp src/app/hud_dares.cpp src/app/hud_map.cpp src/app/hud_rival.cpp src/app/street.cpp src/app/street_dares.cpp src/app/menu.cpp src/app/menu_pages.cpp src/app/menu_yard.cpp src/app/hud_sheet.cpp src/app/icons.cpp src/app/atlas.cpp src/render/scene.cpp
+  pkg_check_modules(SNDFILE REQUIRED IMPORTED_TARGET sndfile)
+  add_executable(usiku src/app/main.cpp src/app/radio.cpp src/app/tuner.cpp src/app/hud_radio.cpp src/app/hud.cpp src/app/hud_foot.cpp src/app/hud_law.cpp src/app/hud_tapes.cpp src/app/hud_boards.cpp src/app/hud_drive.cpp src/app/hud_dares.cpp src/app/hud_map.cpp src/app/hud_rival.cpp src/app/street.cpp src/app/street_dares.cpp src/app/menu.cpp src/app/menu_pages.cpp src/app/menu_yard.cpp src/app/hud_sheet.cpp src/app/icons.cpp src/app/atlas.cpp src/render/scene.cpp
     src/render/effects.cpp src/render/crowd.cpp src/render/loose.cpp src/render/tiles.cpp src/render/gpu.cpp src/render/canvas.cpp
     src/render/art.cpp src/render/facades.cpp src/render/logo.cpp)
-  target_link_libraries(usiku usiku_shapes PkgConfig::SDL3 PkgConfig::FT)
+  target_link_libraries(usiku usiku_shapes PkgConfig::SDL3 PkgConfig::FT PkgConfig::SNDFILE)
   target_compile_definitions(usiku PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
   add_executable(art_check tools/art_check.cpp src/render/art.cpp src/render/facades.cpp)
   target_include_directories(art_check PRIVATE src)
   target_link_libraries(art_check PkgConfig::FT)
   target_compile_definitions(art_check PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
-  add_executable(hud_check tools/hud_check.cpp src/app/hud.cpp src/app/hud_boards.cpp src/app/hud_drive.cpp src/app/hud_dares.cpp src/app/hud_map.cpp src/app/hud_foot.cpp src/app/hud_law.cpp src/app/hud_tapes.cpp src/app/hud_rival.cpp src/app/hud_sheet.cpp src/app/icons.cpp src/render/gpu.cpp src/render/logo.cpp)
-  target_link_libraries(hud_check usiku_shapes PkgConfig::SDL3 PkgConfig::FT)
+  add_executable(hud_check tools/hud_check.cpp src/app/radio.cpp src/app/tuner.cpp src/app/hud_radio.cpp src/app/hud.cpp src/app/hud_boards.cpp src/app/hud_drive.cpp src/app/hud_dares.cpp src/app/hud_map.cpp src/app/hud_foot.cpp src/app/hud_law.cpp src/app/hud_tapes.cpp src/app/hud_rival.cpp src/app/hud_sheet.cpp src/app/icons.cpp src/render/gpu.cpp src/render/logo.cpp)
+  target_link_libraries(hud_check usiku_shapes PkgConfig::SDL3 PkgConfig::FT PkgConfig::SNDFILE)
   target_compile_definitions(hud_check PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
+  add_executable(player_check tools/player_check.cpp src/app/radio.cpp)
+  target_link_libraries(player_check usiku_core PkgConfig::SDL3 PkgConfig::SNDFILE)
   add_executable(menu_check tools/menu_check.cpp src/app/menu.cpp)
   target_link_libraries(menu_check usiku_shapes PkgConfig::SDL3 PkgConfig::FT)
   target_compile_definitions(menu_check PRIVATE USIKU_ROOT="${CMAKE_SOURCE_DIR}")
@@ -76,6 +79,7 @@ enable_testing()
 if(USIKU_GAME)
   add_test(NAME menu COMMAND menu_check)
   add_test(NAME hud COMMAND hud_check)
+  add_test(NAME player COMMAND player_check)
 endif()
 add_test(NAME world COMMAND world_check)
 add_test(NAME impacts COMMAND impact_check)
@@ -107,6 +111,7 @@ add_test(NAME town COMMAND town_check)
 add_test(NAME cars COMMAND cars_check)
 add_test(NAME steer COMMAND steer_check)
 add_test(NAME door COMMAND door_check)
+add_test(NAME radio COMMAND radio_check)
 foreach(fight 0 1 2 3)
   add_test(NAME fight_${fight} COMMAND fight_check ${fight})
 endforeach()

@@ -1,0 +1,224 @@
+// The radio itself, with music: a pretend link on the other side, real files, and an impatient listener. The
+// loudspeaker is this program, which listens faster than time passes. Nothing is played aloud.
+#include "app/radio.hpp"
+
+#include <cmath>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include <set>
+#include <sndfile.h>
+#include <unistd.h>
+namespace {
+namespace fs = std::filesystem;
+int failed = 0;
+void check(bool ok, const char* what, double a = 0, double b = 0) {
+    printf("%-72s %8.2f %8.2f  %s\n", what, a, b, ok ? "ok" : "FAIL");
+    failed += !ok;
+}
+void tone(const fs::path& p, int format, int rate, int channels, float seconds, float size) {
+    SF_INFO is{};
+    is.samplerate = rate, is.channels = channels, is.format = format;
+    SNDFILE* f = sf_open(p.c_str(), SFM_WRITE, &is);
+    if (!f) {
+        printf("cannot write %s: %s\n", p.c_str(), sf_strerror(nullptr));
+        exit(1);
+    }
+    std::vector<float> b(size_t(int(seconds * float(rate)) * channels));
+    for (size_t i = 0; i < b.size(); ++i)
+        b[i] = size * float(std::sin(double(i / size_t(channels)) * 6.2831853 * 440 / rate));
+    sf_write_float(f, b.data(), sf_count_t(b.size()));
+    sf_close(f);
+}
+/// The other side of the wire, in the words of docs/RADIO.md. $FAKE is where its songs are.
+int link() {
+    const std::string dir = getenv("FAKE");
+    std::cout << "hello\t1\tPretend\nstation\ta\tFirst\t4\nstation\tb\tSecond\t4\nstation\tno\tNever\t1\n";
+    for (int i = 0; i < 8; ++i)
+        std::cout << "song\ts" << i << "\tSong " << i << "\tAct\tAlbum\t3000\t\n";
+    std::cout << "song\tbad\tBroken\tAct\tAlbum\t3000\t\nsong\tlost\tLost\tAct\tAlbum\t3000\t\n"
+                 "song\tfall\tFall\tAct\tAlbum\t3000\t\nready\n"
+              << std::flush;
+    int at[2]{};
+    FILE* log = fopen((dir + "/said").c_str(), "a");
+    for (std::string l; std::getline(std::cin, l);) {
+        fprintf(log, "%s\n", l.c_str());
+        fflush(log);
+        if (l == "bye")
+            break;
+        if (l == "next\ta" || l == "next\tb") {
+            const int s = l.back() - 'a', n = s * 4 + at[s]++ % 4;
+            std::cout << "next\t" << l.back() << "\ts" << n << '\t' << dir << "/s" << n << (n % 2 ? ".flac" : ".wav")
+                      << '\n';
+        } else if (l == "play\tbad")
+            std::cout << "play\tbad\t" << dir << "/said\n"; // a file, but no music
+        else if (l == "play\tfall")
+            exit(0); // and here it falls over
+        else if (l.rfind("play\ts", 0) == 0)
+            std::cout << "play\t" << l.substr(5) << '\t' << dir << '/' << l.substr(5) << ".wav\n";
+        else if (l.rfind("heard", 0) != 0)
+            std::cout << "sorry\t" << l << "\tno\n";
+        std::cout << std::flush;
+    }
+    return 0;
+}
+struct Listener {
+    Cabin cabin{48000};
+    Radio radio;
+    std::vector<float> b = std::vector<float>(9600);
+    double sum = 0, peak = 0;
+    long n = 0;
+    float clock = 0;
+    Listener(const std::string& folder, const std::string& helper) : radio(cabin, folder, helper) { cabin.volume = 1; }
+    /// Listens for up to so many seconds of music, or until `done`. A second passes in a fraction of one.
+    /// It listens far faster than the player expects, so it waits for the music to be there: a real loudspeaker never
+    /// has to. And it leaves the other program `rest` milliseconds to answer for every tenth of a second of silence.
+    template <class F> bool until(float seconds, F done, unsigned rest = 25) {
+        for (float s = 0; s < seconds; s += .1f) {
+            radio.step(.1f);
+            if (done())
+                return true;
+            for (int i = 0; i < 400 && radio.song >= 0 && cabin.deck.waiting() < 4800; ++i) { // or it is the end of it
+                SDL_Delay(1);
+                radio.step(0);
+                if (done())
+                    return true;
+            }
+            std::fill(b.begin(), b.end(), 0.f);
+            cabin.render(b.data(), 4800);
+            if (radio.song >= 0 && radio.at() > .3f)
+                for (float x : b)
+                    sum += double(x * x), peak = std::max(peak, double(std::fabs(x))), ++n;
+            clock += .1f;
+            SDL_Delay(radio.song < 0 ? rest : 1);
+        }
+        return false;
+    }
+    double loud() {
+        const double l = 10 * std::log10(sum / double(std::max(1l, n)) + 1e-12);
+        sum = 0, n = 0;
+        return l;
+    }
+};
+int count(const fs::path& file, const std::string& what) {
+    FILE* f = fopen(file.c_str(), "r");
+    char l[300];
+    int n = 0;
+    while (f && fgets(l, sizeof l, f))
+        n += std::string(l).rfind(what, 0) == 0;
+    if (f)
+        fclose(f);
+    return n;
+}
+} // namespace
+int main(int, char** argv) {
+    if (getenv("FAKE"))
+        return link();
+    const fs::path dir = fs::temp_directory_path() / ("usiku-player-" + std::to_string(getpid())), own = dir / "own";
+    fs::create_directories(own);
+    constexpr int kWav = SF_FORMAT_WAV | SF_FORMAT_PCM_16, kFlac = SF_FORMAT_FLAC | SF_FORMAT_PCM_16;
+    for (int i = 0; i < 8; ++i) // every other one another kind of file, another rate, louder, softer, one ear or two
+        tone(dir / ("s" + std::to_string(i) + (i % 2 ? ".flac" : ".wav")), i % 2 ? kFlac : kWav, i % 3 ? 44100 : 48000,
+             i % 3 == 1 ? 1 : 2, 3, i % 2 ? .08f : .7f);
+    tone(own / "Me - Mine.wav", kWav, 44100, 2, 2, .3f);
+    const std::string self = fs::canonical(argv[0]).string();
+    setenv("FAKE", dir.c_str(), 1);
+    {
+        Listener l("", self);
+        Radio& r = l.radio;
+        r.tune("b");
+        check(l.until(8, [&] { return r.song >= 0; }) && r.songs.stations[size_t(r.station)].id == "b",
+              "it comes on at the station of last time", double(l.clock));
+        // Songs follow each other without a gap, whatever kind of file they are, all as loud as each other
+        std::set<int> met;
+        double lo = 0, hi = -99;
+        for (int i = 0; i < 4; ++i) {
+            const int was = r.song;
+            met.insert(was);
+            l.until(6, [&] { return r.song != was; });
+            const double d = l.loud();
+            lo = std::min(lo, d), hi = std::max(hi, d);
+        }
+        check(met.size() == 4, "one song leads to the next", double(met.size()));
+        check(hi - lo < 1.5 && lo > -30, "loud ones and soft ones come out alike", lo, hi);
+        check(l.until(3, [&] { return count(dir / "said", "heard\tb\ts") >= 3; }), "what was heard is told",
+              count(dir / "said", "heard\tb\ts"));
+        // The dial
+        r.turn(-1);
+        check(l.until(8, [&] { return r.song >= 0 && r.song < 4; }), "turn the dial and the other station plays");
+        const int first = r.song;
+        l.until(1, [] { return false; });
+        r.skip();
+        check(l.until(8, [&] { return r.song >= 0 && r.song != first; }), "skip, and the next one plays");
+        r.back();
+        check(l.until(8, [&] { return r.song == first; }), "back, and the last one does");
+        r.play(r.songs.find("s6"));
+        check(l.until(8, [&] { return r.song == r.songs.find("s6"); }), "ask for a song by name and it plays");
+        check(l.until(8, [&] { return r.song >= 0 && r.song != r.songs.find("s6"); }), "then the station goes on");
+        // Trouble
+        r.play(r.songs.find("bad"));
+        check(l.until(10, [&] { return r.song >= 0 && r.song != r.songs.find("bad"); }),
+              "a broken file is passed over");
+        r.play(r.songs.find("lost"));
+        check(l.until(10, [&] { return r.song >= 0; }), "so is one that cannot be found");
+        r.turn(1), r.turn(1);
+        const int asked = count(dir / "said", "next\tno");
+        l.until(20, [] { return false; });
+        check(r.song < 0 && !r.trouble.empty(), "a dead station says so");
+        check(count(dir / "said", "next\tno") - asked <= 5, "and is not pestered",
+              count(dir / "said", "next\tno") - asked);
+        r.turn(1);
+        check(!r.on() && r.tuned() == "off", "after the last station comes off");
+        l.until(1, [] { return false; });
+        l.sum = 0, l.peak = 0;
+        r.turn(1);
+        // Somebody who cannot leave it alone
+        unsigned dice = 5;
+        for (int i = 0; i < 400; ++i) {
+            dice = dice * 1103515245u + 12345u;
+            switch ((dice >> 16) % 6) {
+            case 0:
+                r.turn(dice >> 20 & 1 ? 1 : -1);
+                break;
+            case 1:
+                r.back();
+                break;
+            case 2:
+                r.play(int((dice >> 20) % 7));
+                break;
+            default:
+                r.skip();
+            }
+            l.until(float((dice >> 24) % 5) * .1f, [] { return false; }, 4);
+        }
+        while (r.songs.station("a") != r.station)
+            r.turn(1);
+        check(l.until(12, [&] { return r.song >= 0; }), "four hundred impatient knobs later it still plays");
+        const int was = r.song;
+        check(l.until(8, [&] { return r.song >= 0 && r.song != was; }), "and goes on by itself");
+        // The other program falls over in the middle of a song
+        r.play(r.songs.find("fall"));
+        l.until(1, [] { return false; });
+        r.skip(), r.turn(1), r.turn(-1);
+        l.until(2, [] { return false; });
+        check(true, "the other program may leave at any time");
+    }
+    check(count(dir / "said", "bye") == 0, "nobody says goodbye to somebody who has left");
+    {
+        Listener l(own.string(), "/nowhere/at/all");
+        check(l.until(8, [&] { return l.radio.song >= 0; }) && l.radio.songs.all[size_t(l.radio.song)].title == "Mine",
+              "a folder of your own is enough");
+        check(l.until(6, [&] { return l.radio.songs.all[0].ms > 0 && l.radio.at() > .5f; }),
+              "and it learns how long a song is", l.radio.songs.all[0].ms);
+    }
+    {
+        Listener l(own.string(), self);
+        l.radio.tune("off");
+        l.until(1, [] { return false; });
+        check(!l.radio.on(), "off last time is off this time");
+    }
+    check(count(dir / "said", "bye") == 1, "and it does say goodbye");
+    fs::remove_all(dir);
+    puts(failed ? "the player is broken" : "ok");
+    return failed;
+}

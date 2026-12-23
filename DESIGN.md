@@ -61,6 +61,9 @@ your own ghost on every route, new events, weather and rivals each night.
 - `Tapes` are 24 hidden radio cassettes. The radio crackles within 170 m, the map gets a circle at 130 m or when
   somebody you worked for tells you, and `tape_check` proves each can be walked to. When the land changes it names a
   better place. `--foot tape:kona` stands beside one, `held:kona` picks it up.
+- `Radio` plays songs from a folder, or from a program on the other side of a pipe (docs/RADIO.md). It unpacks them on a
+  thread of its own into `Deck`, which the audio thread empties without waiting, and `Cabin` makes them sound like a car
+  radio from where you are. `player_check` runs all of it against a pretend program. `--page radio` and `--page air` show it.
 - Downtown, more than half of the land in view stands behind something. `Tiles::draw` asks the card about a few boxes
   round each piece (`cut` in pieces.hpp) and draws what is hidden only if that turns out to be wrong, in the same
   picture. Near land and the car are drawn once for depth alone, so that each point is coloured once. `PARTS=1` with

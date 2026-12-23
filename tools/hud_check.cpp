@@ -10,6 +10,10 @@ int main() {
     auto roll = [&](int n) { return int((dice = dice * 1103515245u + 12345u) >> 16) % n; };
     int bad = 0, frames = 0, most = 0;
     std::set<std::string> met, told;
+    Hud wall(3840, 2160, USIKU_ROOT "/assets", false); // the largest letters still have to fit on their sheet
+    for (const Font* f : {&wall.t.mid, &wall.t.small})
+        if (f->g.size() < 200)
+            ++bad, puts("FAILED  letters are missing on a very large screen");
     const int sizes[][2] = {{1366, 768}, {1920, 1080}, {1024, 768}, {2560, 1080}, {1280, 1024}};
     for (auto& size : sizes) {
         Hud h(size[0], size[1], USIKU_ROOT "/assets", false);
@@ -104,6 +108,10 @@ int main() {
             }
             for (float* s : {&g.finish.since, &g.tapes.since, &g.work.since, &g.dares.last.since})
                 *s += .1f;
+            h.onAir.age = roll(3) ? 1.f : 99.f, h.onAir.volume = roll(2) ? 7 : -1, h.onAir.level = .3f;
+            h.onAir.station = roll(2) ? "Ndefu sana, a station whose name goes on and on" : "For You";
+            h.onAir.title = roll(3) ? "Déjà Vu, the long version of something that was never short" : "";
+            h.onAir.artist = "Beyoncé and everybody else", h.onAir.note = "Finding the station...";
             g.slideShown = 300, g.slideAge = roll(2) ? .1f : 3;
             h.begin(.1f);
             h.driving(g, {0, 0, -1}, g.at(), {0, 0, -1});
@@ -134,5 +142,5 @@ int main() {
     for (auto& id : met)
         printf(" %s", id.c_str());
     puts(bad ? "\nsomething is in the way" : "\nok");
-    return bad != 0 || met.size() < 26;
+    return bad != 0 || met.size() < 27;
 }
