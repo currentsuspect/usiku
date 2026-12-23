@@ -197,8 +197,15 @@ int main() {
         need(g.me.rep == rep, "nobody admires being caught", float(g.me.rep - rep));
         g.nicked = false;
         g.police.crime(g.at(), 1.5f, 260);
-        for (int i = 0; i < 60 * 6; ++i)
+        // Until one of them has really seen the car, and past the time in which whoever called says where it is
+        bool seen = false;
+        for (t = 0; (!seen || t < 11) && t < 60; t += 1 / 60.f) {
             g.run(Keys{}, 1 / 60.f);
+            g.police.caught = 0;
+            for (auto& c : g.police.cops)
+                seen |= c->sees;
+        }
+        need(seen, "a car standing still is found, seconds", t);
         g.police.pot = 80;
         g.police.cops.clear();
         g.car.place(w, w.roads[size_t(w.roadNamed("Majani Loop"))].at(200).p,
