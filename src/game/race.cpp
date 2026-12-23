@@ -40,7 +40,7 @@ Race::Race(const World& world, const Event& e, Car& player) : event(e), route(ra
     if (e.kind == Kind::Clock)
         target = std::ceil(pace(route, e.push, 1));
     if (e.kind == Kind::Drift)
-        target = std::round(route.length() * 1.1f / 50) * 50;
+        target = std::round(route.length() * .7f / 50) * 50;
 }
 void Race::follow(Progress& p, const Car& c, float dt) {
     if (p.time > 0)
