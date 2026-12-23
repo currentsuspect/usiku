@@ -452,6 +452,7 @@ int main(int argc, char** argv) {
         now.police = game.police.cops.size();
         now.alight = game.police.state != Police::State::Quiet;
         now.traffic = &game.traffic;
+        now.loose = &game.loose;
         const Pose& me = now.cars[0];
         const float aspect = float(W) / float(H);
         const bool grid = game.race && game.race->stage == Race::Stage::Grid && game.race->countdown > 2.6f,

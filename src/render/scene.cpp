@@ -222,12 +222,17 @@ void Scene::draw(const Moment& now, int width, int height) {
     glDisable(GL_CULL_FACE);
     drawCars(now);
     if (now.traffic)
-        drawTraffic(now);
+        drawTraffic(now.traffic->all, now);
+    if (now.loose)
+        drawTraffic(now.loose->parked, now);
     glEnable(GL_CULL_FACE);
     living.v.clear();
     living.i.clear();
-    drawPeople(tiles.people, v, now.middle, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, now.alarm, rain,
-               living);
+    std::vector<Dodge::Threat> coming;
+    for (const Pose& c : now.cars)
+        coming.push_back({c.p, c.f, c.car->vel});
+    drawPeople(w, tiles.people, v, now.middle, me.car->speed() > 6 ? std::fabs(me.car->drift()) : 0, t, now.alarm, rain,
+               dodge, coming, now.dt, living);
     if (now.folk)
         figures.draw(living, *now.folk, v.eye, t, now.dt, now.ahead, now.swing);
     for (const Moment::Waiting& p : now.waiting) {
@@ -246,6 +251,8 @@ void Scene::draw(const Moment& now, int width, int height) {
         drawFigure(living, p.at, p.face, s, lookOf(p.look), far < 14 ? Close::Near : Close::Mid);
     }
     drawProps(now.props, t, living);
+    if (now.loose)
+        drawLoose(now.loose->items, v, living);
     lightBars(now);
     drawBirds(v.eye, t, living);
     glUniformMatrix4fv(car["uM"], 1, GL_FALSE, M4{}.m);
@@ -284,6 +291,18 @@ void Scene::draw(const Moment& now, int width, int height) {
             if (len(m.pos - v.eye) < 200)
                 shadow(m.pos + m.up * .05f, norm(cross(m.fwd, m.up)) * (m.half * 1.25f), m.fwd * (m.longHalf * 1.02f),
                        m.ride == Ride::Boda ? .45f : .80f);
+    if (now.loose) {
+        for (const Mover& m : now.loose->parked)
+            if (len(m.pos - v.eye) < 140)
+                shadow(m.pos + m.up * .05f, norm(cross(m.fwd, m.up)) * (m.half * 1.25f), m.fwd * (m.longHalf * 1.02f),
+                       .8f);
+        for (const Loose::Item& i : now.loose->items)
+            if (len(i.pos - v.eye) < 40 && v.sees(i.pos, 1)) {
+                const V3 h = Loose::half(i.kind);
+                const float y = w.height(i.pos.x, i.pos.z), up = i.pos.y - y, a = .75f * smooth(1.6f, .2f, up);
+                shadow({i.pos.x, y + .035f, i.pos.z}, {h.x * 1.3f, 0, 0}, {0, 0, h.z * 1.3f}, a);
+            }
+    }
     for (size_t k = 1; k < now.cars.size(); ++k)
         if (len(now.cars[k].p - v.eye) < 200)
             shadow(now.cars[k].p - now.cars[k].u * .42f, now.cars[k].r * 1.15f, now.cars[k].f * 2.25f, .8f);
@@ -303,7 +322,7 @@ void Scene::draw(const Moment& now, int width, int height) {
     for (const Moment::Waiting& p : now.waiting)
         under(p.at, .46f, .85f);
     for (const Person* p : tiles.people)
-        under(placeOf(*p, t), .44f * p->scale, .8f);
+        under(placeOf(*p, t, dodge), .44f * p->scale, .8f);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-2, -8);
     stream.draw();
@@ -384,12 +403,13 @@ void Scene::lightBars(const Moment& now) {
         }
     }
 }
-void Scene::drawTraffic(const Moment& now) {
-    for (const Mover& m : now.traffic->all) {
+void Scene::drawTraffic(const std::vector<Mover>& some, const Moment& now) {
+    for (const Mover& m : some) {
         if (len(m.pos - now.view.eye) > 520 || !now.view.sees(m.pos, 5))
             continue;
         const V3 r = norm(cross(m.fwd, m.up));
-        const float roll = m.ride == Ride::Boda ? 0 : .015f * std::sin(now.time * 6 + m.cruise * 3);
+        const float roll =
+            m.ride == Ride::Boda ? 0 : .015f * std::sin(now.time * 6 + m.cruise * 3) * std::min(1.f, m.v / 3);
         const float bob = .012f * std::sin(m.turn * .7f) * std::min(1.f, m.v / 8);
         glUniformMatrix4fv(car["uM"], 1, GL_FALSE,
                            basis(norm(r + m.up * roll), norm(m.up - r * roll), -m.fwd, m.pos + m.up * bob).m);

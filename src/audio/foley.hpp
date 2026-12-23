@@ -28,6 +28,8 @@ enum class Sfx : uint8_t {
     Accept,
     Splash,
     Thunder,
+    Clatter, // plastic and wood across the paving
+    Bong,    // something hollow
     Count
 };
 class Foley {

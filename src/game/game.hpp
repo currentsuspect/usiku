@@ -4,6 +4,7 @@
 #include "game/places.hpp"
 #include "game/police.hpp"
 #include "game/race.hpp"
+#include "sim/loose.hpp"
 #include "sim/traffic.hpp"
 #include "world/weather.hpp"
 /// A whole evening: the land, the car, everyone on the road, and the race if there is one. No graphics in here.
@@ -16,6 +17,7 @@ public:
     Car car;
     Hands hands;
     Traffic traffic;
+    Loose loose;
     Weather sky;
     std::vector<Place> spots;
     Guide guide;

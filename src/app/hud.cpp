@@ -144,10 +144,10 @@ void Hud::loading(float done, float time, const char* what) {
 void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
     // By day the picture is as bright as the words: give each corner a little evening of its own
     if (const float day = g.sky.day(); day > .02f) {
-        shade(120 * k, 62 * k, 260 * k, 62 * k, .62f * day);
-        shade(X - 130 * k, 62 * k, 260 * k, 62 * k, .62f * day);
-        shade(X - 170 * k, Y - 96 * k, 300 * k, 105 * k, .66f * day);
-        shade(150 * k, Y - 150 * k, 230 * k, 165 * k, .58f * day);
+        shade(120 * k, 62 * k, 260 * k, 62 * k, .50f * day);
+        shade(X - 130 * k, 62 * k, 260 * k, 62 * k, .50f * day);
+        shade(X - 170 * k, Y - 96 * k, 300 * k, 105 * k, .46f * day);
+        shade(150 * k, Y - 150 * k, 230 * k, 165 * k, .44f * day);
     }
     if (!g.foot.out())
         dial(g);

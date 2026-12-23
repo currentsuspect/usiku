@@ -8,10 +8,10 @@
 #include <vector>
 /// Every short sound alone: it must be heard, stay under full scale and end.
 bool shorts(std::vector<float>& out) {
-    static const char* const names[] = {"step hard", "step soft", "swing",   "punch",  "kick",   "grunt",
-                                        "fall",      "pistol",    "shotgun", "dry",    "reload", "shell",
-                                        "hit",       "zip",       "door",    "pickup", "cash",   "done",
-                                        "failed",    "move",      "accept",  "splash", "thunder"};
+    static const char* const names[] = {"step hard", "step soft", "swing",   "punch",  "kick",   "grunt", "fall",
+                                        "pistol",    "shotgun",   "dry",     "reload", "shell",  "hit",   "zip",
+                                        "door",      "pickup",    "cash",    "done",   "failed", "move",  "accept",
+                                        "splash",    "thunder",   "clatter", "bong"};
     static_assert(std::size(names) == size_t(Sfx::Count));
     bool ok = true;
     for (int k = 0; k < int(Sfx::Count); ++k) {

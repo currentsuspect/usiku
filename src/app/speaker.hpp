@@ -90,6 +90,11 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
             near = &m;
         }
     }
+    for (const Mover& m : g.loose.parked)
+        if (const float d = len(m.pos - car.pos) - 25; m.horn > 0 && d < closest) { // a car alarm
+            closest = d;
+            near = &m;
+        }
     if (!near)
         return;
     const V3 d = near->pos - car.pos;
