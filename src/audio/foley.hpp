@@ -30,6 +30,7 @@ enum class Sfx : uint8_t {
     StepSand, // and salt
     Latch,    // a car's door let go of its lock
     Seat,     // and somebody sitting down in it
+    Keys,     // on their ring, landing in a hand
     Count
 };
 class Foley {

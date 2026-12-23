@@ -16,7 +16,8 @@ enum class Close : uint8_t { Near, Mid, Far };
 void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& look, Close detail, Arm arm = Arm::Fists,
                 float armUp = 0, bool carrying = false);
 void drawCrate(Shape& out, const Frame& at);
-void drawKeys(Shape& out, V3 at, float time); // hanging from somebody's fingers
+/// On their ring at `at`: hanging, `swing` radians aside, or lying down as `flat` goes to 1.
+void drawKeys(Shape& out, V3 at, float swing, float flat);
 /// Remembers how everybody stood a moment ago, so no change of mind makes a limb jump.
 class Figures {
 public:

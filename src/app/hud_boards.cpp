@@ -116,7 +116,7 @@ void Hud::listen(const Game& g) {
                 ? ""
                 : std::string("And a ") + info(w.last->gift).name + ", with rounds for it";
         if (w.end == Work::End::Done)
-            tell({"Done", w.last->thanks, "+KES " + money(w.paid), ink::Hot, 5, Icon::Job, gift});
+            tell({"Done", g.first.on() ? "" : w.last->thanks, "+KES " + money(w.paid), ink::Hot, 5, Icon::Job, gift});
         else if (w.end == Work::End::Late)
             tell({"Too late", "It was needed sooner. They will ask you again.", "", ink::Red});
         else if (w.end == Work::End::Broken)

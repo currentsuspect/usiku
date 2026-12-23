@@ -48,6 +48,9 @@ public:
     Career lasting() const;
     /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
     bool held() const { return talk.on() || first.watching(); }
+    /// In the middle of something: until it is done there are no other races, no dares, no tapes and nowhere else to
+    /// go.
+    bool busy() const { return race || work.now || rivalry.on() || first.on(); }
     Police police;
     Tapes tapes;
     Dares dares;
@@ -68,7 +71,7 @@ public:
     void wake(unsigned seed); // somewhere, in the middle of something: opening.cpp
     bool asleep = false;      // the car is keeping to the road by itself, until the first key
     const Event* again() const {
-        return mode == Mode::Drive && finish.since < 12 && !foot.out() ? finish.event : nullptr;
+        return mode == Mode::Drive && !busy() && finish.since < 12 && !foot.out() ? finish.event : nullptr;
     }
     void putBack();
     void refit();            // after buying parts or mending

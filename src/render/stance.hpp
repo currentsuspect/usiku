@@ -27,6 +27,11 @@ struct Steps {
     void hold(const Body& b, V3 where, float face, Stance& s, float dt);
 };
 /// Turned left by `a`, seen from above.
+/// Something small going from one hand to another: where the giver's hand is and the taker's, so many seconds in. It is
+/// let go at kDrops and caught at kCaught.
+constexpr float kDrops = 2.85f, kCaught = kDrops + .15f, kGrips = kDrops + .40f;
+V3 giving(float age);
+V3 taking(float age);
 inline V3 swung(V3 v, float a) {
     const float c = std::cos(a), s = std::sin(a);
     return {v.x * c + v.z * s, v.y, v.z * c - v.x * s};

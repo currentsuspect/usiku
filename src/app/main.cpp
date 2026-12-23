@@ -323,9 +323,7 @@ int main(int argc, char** argv) {
             game.firstNight();
             moved();
             scene.figures.forget();
-        } else if (a == Menu::Ask::Leave)
-            game.leave();
-        else if (a == Menu::Ask::Home) {
+        } else if (a == Menu::Ask::Home) {
             game.wake(unsigned(std::time(nullptr)));
             moved();
             scene.figures.forget();
@@ -382,9 +380,10 @@ int main(int argc, char** argv) {
                 if (c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER || c == SDL_SCANCODE_SPACE) {
                     atlas.choose(game);
                     atlas.close();
-                } else if (c == SDL_SCANCODE_X || c == SDL_SCANCODE_BACKSPACE)
-                    game.guide.clear();
-                else if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_M)
+                } else if (c == SDL_SCANCODE_X || c == SDL_SCANCODE_BACKSPACE) {
+                    if (!game.busy())
+                        game.guide.clear();
+                } else if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_M)
                     atlas.close();
                 else
                     continue;

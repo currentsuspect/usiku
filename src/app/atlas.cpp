@@ -70,6 +70,11 @@ void Atlas::open(const Game& g) {
 }
 void Atlas::gather(const Game& g) {
     pins.clear();
+    if (g.busy()) { // where you are going, and nothing else
+        if (const Place* p = g.work.goal())
+            pins.push_back({p->door, Icon::Job, ink::Hot, p->name, p->about, ""});
+        return;
+    }
     for (const Place& p : g.spots)
         pins.push_back({p.door, !strcmp(p.id, "garage") ? Icon::Garage : Icon::Spot, ink::Paper, p.name, p.about, ""});
     for (const Job& j : jobs()) { // work that is there to be had
@@ -141,6 +146,8 @@ void Atlas::gather(const Game& g) {
     }
 }
 void Atlas::choose(Game& g) {
+    if (g.busy())
+        return;
     const V3 to = over >= 0 ? pins[size_t(over)].at : mid;
     g.guide.to(g.at(), g.facing(), to, over >= 0 ? pins[size_t(over)].name : w.placeName(to.x, to.z));
 }

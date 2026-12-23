@@ -629,16 +629,47 @@ void drawFigure(Shape& out, V3 at, float face, const Stance& s, const Look& l, C
         drawCrate(out, {f(mid.x, mid.y, mid.z), f.x, f.y, f.z});
     }
 }
-void drawKeys(Shape& out, V3 at, float time) {
+void drawKeys(Shape& out, V3 at, float swing, float flat) {
+    // Hanging from the ring at `at`; `flat` lays them down in a palm
     Builder put{out};
-    const float swing = .22f * std::sin(time * 4.4f);
-    const V3 up = norm(V3{std::sin(swing), std::cos(swing), 0}), z{0, 0, 1}, x = norm(cross(up, z));
-    const Frame f{at, x, up, z};
-    const V3 steel{.42f, .40f, .36f};
-    put.block(f, {-.010f, -.020f, -.002f}, {.010f, .000f, .002f}, steel, kind::Gloss);
-    put.block(f, {-.013f, -.045f, -.0025f}, {.003f, -.018f, .0025f}, steel, kind::Gloss);
-    put.block(f, {-.009f, -.080f, -.002f}, {-.002f, -.045f, .002f}, steel, kind::Gloss);
-    put.block(f, {.004f, -.072f, -.003f}, {.030f, -.022f, .003f}, {.62f, .16f, .05f}, kind::Plain); // the tag
+    const V3 steel{.46f, .44f, .40f}, brass{.50f, .34f, .11f}, leather{.60f, .15f, .045f};
+    auto hang = [&](float lean, float turn, float lie) {
+        const V3 up = norm(V3{std::sin(lean + swing), std::cos(lean + swing) * (1 - lie), lie}),
+                 side = norm(cross(up, V3{std::sin(turn), 0, std::cos(turn)} + V3{0, lie, 0}));
+        return Frame{at, side, up, norm(cross(side, up))};
+    };
+    { // the ring
+        const Frame f = hang(0, .5f, flat);
+        for (int i = 0; i < 10; ++i) {
+            const float a = kTau * float(i) / 10;
+            const V3 c = f(std::cos(a) * .014f, std::sin(a) * .014f, 0), x = f.x * -std::sin(a) + f.y * std::cos(a);
+            put.block({c, x, f.z, norm(cross(x, f.z))}, {-.0052f, -.0011f, -.0011f}, {.0052f, .0011f, .0011f}, steel,
+                      kind::Gloss);
+        }
+    }
+    auto key = [&](Frame f, V3 col, float size) { // a round head with a hole in it, a blade, and teeth on one side
+        f.o = f.o - f.y * .012f;
+        for (int i = 0; i < 8; ++i) {
+            const float a = kTau * float(i) / 8;
+            const V3 c = f(std::cos(a) * .0085f * size, (-.011f + std::sin(a) * .0085f) * size, 0),
+                     x = f.x * -std::sin(a) + f.y * std::cos(a);
+            put.block({c, x, f.z, norm(cross(x, f.z))}, {-.0048f * size, -.0013f, -.0032f * size},
+                      {.0048f * size, .0013f, .0032f * size}, col, kind::Gloss);
+        }
+        put.block(f, V3{-.0032f, -.056f, -.0011f} * size, V3{.0032f, -.019f, .0011f} * size, col, kind::Gloss);
+        for (int i = 0; i < 4; ++i)
+            put.block(f, V3{.0030f, -.054f + .007f * float(i), -.0010f} * size,
+                      V3{.0056f + .0016f * float(i % 2), -.050f + .007f * float(i), .0010f} * size, col, kind::Gloss);
+    };
+    key(hang(-.20f, .25f, flat), steel, 1.05f);
+    key(hang(.10f, 1.0f, flat * .9f), brass, .86f);
+    { // a leather tag, rubbed pale at the edge
+        Frame f = hang(.42f, -.2f, flat);
+        f.o = f.o - f.y * .012f;
+        put.block(f, {-.0110f, -.052f, -.0016f}, {.0110f, -.006f, .0016f}, leather * .55f);
+        put.block(f, {-.0090f, -.050f, -.0022f}, {.0090f, -.008f, .0022f}, leather);
+        put.block(f, {-.0035f, -.014f, -.0028f}, {.0035f, -.010f, .0028f}, brass, kind::Gloss);
+    }
 }
 void Figures::draw(Shape& out, const Folk& folk, V3 eye, float time, float dt, float ahead, float swing) {
     was.resize(folk.all.size());

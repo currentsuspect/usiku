@@ -156,6 +156,14 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         speaker->foley.play(Sfx::Done);
     }
     heldFor = g.tapes.since;
+    // The keys: taken out, and landing in your hand
+    const bool giving = g.talk.on() && g.talk.host.say == Say::Give && g.talk.chat.id == "keys";
+    const float now = giving ? g.talk.host.sayAge : 0;
+    if (speaker && jingled < 1.2f && now >= 1.2f)
+        speaker->foley.play(Sfx::Keys, .45f, .2f);
+    if (speaker && jingled < kCaught && now >= kCaught)
+        speaker->foley.play(Sfx::Keys);
+    jingled = now;
     if (std::exchange(dared, g.dares.last.since) > g.dares.last.since && speaker)
         speaker->foley.play(g.dares.last.now > g.dares.last.had ? Sfx::Done : Sfx::Accept);
     if (std::exchange(glimpsed, g.dares.closeSince) > g.dares.closeSince && speaker)

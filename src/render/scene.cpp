@@ -315,8 +315,19 @@ void Scene::draw(const Moment& now, int width, int height) {
         b.pos = p.at;
         b.look = p.look;
         const Stance s = stanceOf(b, t + float(p.look), 0, 0);
-        if (p.host && b.say == Say::Give) // keys, on a ring, with a tag
-            drawKeys(living, p.at + swung(s.hand[1] + V3{-.012f, -.028f, -.088f}, p.face), t);
+        if (const Body* you = now.folk ? &now.folk->me() : nullptr; you && p.host && b.say == Say::Give) {
+            // From her fingers into your palm, and gone once your hand has closed and gone home
+            const float a = b.sayAge, tall = lookOf(p.look).tall;
+            const V3 hers = p.at + swung(giving(std::min(a, kDrops)) * tall + V3{-.006f, -.030f, -.070f}, p.face),
+                     yours = you->pos + swung(taking(a) + V3{.004f, .022f, -.070f}, you->face);
+            const float fall = clamp01((a - kDrops) / (kCaught - kDrops));
+            V3 at = mix(hers, yours, fall);
+            at.y = mix(hers.y, yours.y, fall * fall);
+            const float moved = std::exp(-std::max(0.f, a - 1.8f) * 2.2f);
+            if (a > 1.1f && a < kDrops + 1.15f)
+                drawKeys(living, at, (.08f + .55f * moved) * std::sin(a * 9.5f) * (1 - fall),
+                         smooth(.5f, 1, fall) * .85f);
+        }
         drawFigure(living, p.at, p.face, s, lookOf(p.look), far < 14 ? Close::Near : Close::Mid);
     }
     drawProps(now.props, t, living);
