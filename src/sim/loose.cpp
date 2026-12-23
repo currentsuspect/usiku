@@ -249,7 +249,7 @@ void Loose::shove(const World&, Mover& m, Car& c) {
     c.crash = std::max(c.crash, hard);
     c.crashAt = c.pos - n * .95f;
     if (hard > .04f)
-        c.struck(hard, Stuff::Panel, c.crashAt);
+        c.struck(-vn, Stuff::Panel, c.crashAt);
     if (hard > .25f)
         m.calm = 7; // and its alarm goes off
 }

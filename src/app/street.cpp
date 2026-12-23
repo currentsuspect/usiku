@@ -159,7 +159,8 @@ void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt)
         const V3 d = c.blow.at - ear;
         const float l = len(d), gap = &c == &g.car ? std::min(l, 2.f) : l;
         if (gap < 160)
-            speaker->impacts.crash(c.blow.on, c.blow.hard, clamp01(l) * dot(d, right) / std::max(l, .5f), gap);
+            speaker->impacts.crash(c.blow.on, c.blow.hard, clamp01(l) * dot(d, right) / std::max(l, .5f), gap,
+                                   smooth(14, 42, c.blow.speed));
     };
     if (blows.size() > 40) // cars that are long gone
         blows.clear();

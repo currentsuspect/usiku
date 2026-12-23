@@ -43,13 +43,13 @@ struct Car {
     float rough = 0;            // how lively the ground is under it, 0 smooth .. 1 open country
     float water = 0, crash = 0; // crash: how hard the last knock was, 0..1, fading
     V3 crashAt;
-    struct Blow { // the last clear knock, for the ear; `count` goes up with each
-        float hard = 0;
+    struct Blow {                  // the last clear knock, for the ear; `count` goes up with each
+        float hard = 0, speed = 0; // speed: metres a second, straight into it
         Stuff on = Stuff::Stone;
         V3 at;
         unsigned count = 0;
     } blow;
-    void struck(float hard, Stuff on, V3 at);
+    void struck(float speed, Stuff on, V3 at);
     float scrape = 0;
     V3 scrapeAt;
     void place(const World& world, V3 at, V3 dir);
