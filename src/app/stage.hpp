@@ -31,7 +31,7 @@ inline void set(Game& g, const std::string& what) {
         g.car.vel = g.car.fwd() * (float(atoi(what.c_str() + 5)) / 3.6f);
         return;
     }
-    if (what.rfind("night", 0) == 0) // night:<seconds in>:<how many words on>, see act
+    if (what.rfind("night", 0) == 0 || what.rfind("back:", 0) == 0) // night:<seconds in>:<how many words on>, see act
         return g.firstNight();
     if (what == "smoke") { // well sideways, wheels spinning
         const RoadPoint& at = g.world.roads[0].at(300);
@@ -258,6 +258,29 @@ inline void mark(Game& g, const std::string& what) {
                     g.foot.stand(t.o + V3{std::sin(t.face), 0, std::cos(t.face)} * (t.d + away), t.face);
                 }
 }
+/// back:<seconds>: on the way home with the gearbox, and whoever turns up by then. Every answer is the first one.
+inline void back(Game& g, float until) {
+    FootKeys none;
+    g.first.age = Night::kArrive;
+    g.run({}, none, .01f);
+    g.talk.key(Talk::Key::Leave);
+    g.run({}, none, .01f);
+    const Place &from = *g.work.place("depot"), &to = *g.work.place("garage");
+    const Route road(g.world, g.world.path(from.road, to.road), false);
+    g.foot.reset();
+    g.work.step = 1, g.work.loaded = true;
+    g.car.place(g.world, road.at(3).p - road.at(3).right * (road.width(3) * .5f), road.at(3).dir);
+    g.guide.to(g.car.pos, g.car.fwd(), to.door, to.name);
+    Autopilot me{.push = .6f};
+    for (float t = 0; t < until; t += 1 / 60.f) {
+        me.lane = -road.width(std::max(0, me.at)) * .45f;
+        Keys k = me(road, g.car, 1 / 60.f);
+        k.gas &= g.car.speed() < 15 || g.rivalry.on();
+        g.run(k, none, 1 / 60.f);
+        if (t + 2.5f < until)
+            g.talk.say(0);
+    }
+}
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
     if (what.rfind("night", 0) == 0) {
@@ -275,6 +298,12 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
                 g.talk.key(Talk::Key::Down);
             g.talk.key(Talk::Key::Go);
         }
+        return;
+    }
+    if (what.rfind("back:", 0) == 0) {
+        static bool gone = false;
+        if (!std::exchange(gone, true))
+            back(g, float(atof(what.c_str() + 5)));
         return;
     }
     if (what.rfind("rival:", 0) == 0)

@@ -21,7 +21,7 @@ class Rivalry {
 public:
     static constexpr int kEnough = 3; // wins until they have nothing left to prove
     static constexpr float kBeside = 17, kLost = 700, kCount = 3;
-    enum class State : uint8_t { None, Cruising, Count, Racing };
+    enum class State : uint8_t { None, Cruising, Beside, Count, Racing };
     enum class News : uint8_t { None, Seen, Won, Lost, Beaten } news = News::None; // the last thing that happened
     float since = 99;                                                              // and how many seconds ago
     State state = State::None;
@@ -39,16 +39,24 @@ public:
     /// `free`: the player is out for a drive and nothing else is going on.
     void step(const World& world, Car& player, bool afoot, bool free, const std::vector<struct Mover>& traffic,
               Career& me, float dt);
+    // A friend rather than a rival: comes up from behind on the road you are both on, stays beside you while you talk,
+    // and races for nothing but the pleasure of it
+    bool friendly = false;
+    bool join(const World& world, const Car& player, Spot to, std::string name);
+    void dare();              // beside you: the count begins
+    void part();              // and goes her own way
     void forfeit(Career& me); // gave up, or was stopped
     void clear();
     bool appear(const World& world, const Car& player, const Career& me); // one try
 
 private:
+    float lean = 1, lost = 0; // which side of you, and how long you have been off the road you shared
     float wait = 25, think = 0, gone = 0, stuck = 0, plan = 0, shy = 0, away = 0, gained = 1e9f;
     bool settled = false; // driving along the road, and about to go on doing so
     int at = -1;
     unsigned seed = 90121;
     float random();
+    void beside(const Car& player, const std::vector<struct Mover>& traffic, Keys& k, float dt);
     void cruise(const World& world, const Car& player, Keys& k, float dt);
     void finish(Career& me, bool won);
 };

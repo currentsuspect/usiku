@@ -47,7 +47,7 @@ public:
     /// What belongs in the save: never what happens in a night that is only being told.
     Career lasting() const;
     /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
-    bool held() const { return talk.on() || first.watching(); }
+    bool held() const { return (talk.on() && !talk.chat.rolling) || first.watching(); }
     /// In the middle of something: until it is done there are no other races, no dares, no tapes and nowhere else to
     /// go.
     bool busy() const { return race || work.now || rivalry.on() || first.on(); }
@@ -114,7 +114,8 @@ private:
     void law();
     void score();
     void close();
-    void tonight(float dt);            // night.cpp
+    void tonight(float dt); // night.cpp
+    void company(float dt);
     CarSpec asBuilt;                   // the car outside before wear
     float crashed = 99, crashedAt = 0; // seconds since the last crash in the book, and how fast that was
     void wear(float dt);

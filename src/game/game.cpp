@@ -311,7 +311,8 @@ void Game::step(const Keys& keys, FootKeys& walk) {
         rivalry.step(world, car, foot.out(), !first.on() && !work.now && police.state == Police::State::Quiet,
                      traffic.all, me, kStep);
         if (was && !rivalry.on()) {
-            guide.clear();
+            if (!rivalry.friendly) // the errand is still an errand
+                guide.clear();
             write(rivalry.news == Rivalry::News::Lost ? Line::What::Lost : Line::What::Won,
                   std::string("against ") + (rivalry.last ? rivalry.last->name : "somebody"));
             refit(); // they may have given you something

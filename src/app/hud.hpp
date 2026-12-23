@@ -54,6 +54,7 @@ public:
     // hud_talk.cpp. `in`: how far the picture has been narrowed
     void curtains(const Game& g, float in, float dt);
     void arriving(const Game& g);
+    void shouted(const Game& g);
     void talking(const Game& g);
     // hud_boards.cpp: room for a board, w by h, in one of the columns. `id` tells one from another between frames
     Box board(Side side, const char* id, float w, float h, const Ink& accent, float solid = 1);

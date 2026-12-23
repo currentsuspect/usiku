@@ -143,6 +143,7 @@ bool Rivalry::appear(const World& world, const Car& player, const Career& me) {
     if (!Police::corner(world, player.pos, player.pos, player.fwd(), 130, 260, [this] { return random(); }, p, half))
         return false;
     who = near;
+    friendly = false;
     them = std::make_unique<Rival>();
     them->name = near->name;
     them->hue = near->hue;
@@ -252,9 +253,101 @@ bool Rivalry::accept(const World& world, const std::vector<Place>& spots, const 
     mine = theirs = gained = way.length();
     return true;
 }
+bool Rivalry::join(const World& world, const Car& player, Spot to, std::string name) {
+    const Spot s = player.here;
+    if (them || s.road < 0 || to.road < 0 || std::fabs(s.lateral) > 8)
+        return false;
+    const Road& r = world.roads[size_t(s.road)];
+    const int n = int(r.p.size()), sign = dot(world.at(s).dir, player.fwd()) > 0 ? 1 : -1;
+    Spot from = s; // behind you, where nobody is looking
+    float back = 0;
+    for (int k = 1; k < 60 && back < 60; ++k) {
+        const int i = s.i - k * sign;
+        if (!r.loop && (i < 0 || i >= n))
+            break;
+        from.i = ((i % n) + n) % n;
+        back = len(world.at(from).p - player.pos);
+    }
+    if (back < 38)
+        return false;
+    Route line(world, world.path(from, to), false);
+    float off = 0;
+    if (line.p.size() < 100 || line.nearest(player.pos, 0, &off) <= 0 || std::fabs(off) > 8 ||
+        dot(line.at(4).dir, player.fwd()) < .5f)
+        return false; // her way there is not yours
+    way = std::move(line);
+    goal = std::move(name);
+    who = &drivers()[0];
+    them = std::make_unique<Rival>();
+    them->name = who->name, them->hue = who->hue;
+    them->model = Model::Nyuki;
+    them->car.s = built(them->model, every(1));
+    const RoadPoint& p = way.at(0);
+    them->car.place(world, p.p - p.right * (way.width(0) * .4f), p.dir);
+    them->car.vel = p.dir * std::max(12.f, player.speed() + 6);
+    friendly = true;
+    state = State::Beside;
+    plan = gone = stuck = shy = lost = 0;
+    mine = theirs = gained = 1e9f;
+    at = -1;
+    return true;
+}
+void Rivalry::dare() {
+    if (state != State::Beside)
+        return;
+    state = State::Count;
+    left = kCount;
+    away = stuck = 0;
+    them->driver = Autopilot{.push = who->push};
+    mine = theirs = gained = way.length();
+}
+void Rivalry::part() {
+    if (state != State::Beside)
+        return;
+    state = State::Cruising;
+    way = Route{};
+    plan = 0;
+    shy = 60;
+}
+void Rivalry::beside(const Car& player, const std::vector<Mover>& traffic, Keys& k, float dt) {
+    Car& car = them->car;
+    const V3 f = car.fwd(), d = player.pos - car.pos;
+    const float ahead = dot(d, f), v = dot(player.vel, f);
+    float off = 0;
+    const int here = way.nearest(player.pos, at, &off);
+    at = here;
+    lost = std::fabs(off) > way.width(here) + 14 || len(d) > 130 ? lost + dt : 0;
+    const float room = way.width(std::max(0, them->driver.at)) - 1.1f;
+    if (off * lean > room - 2.9f) // no space on that side of you: the other one, if there is more there
+        lean = off > 0 ? -1.f : 1.f;
+    them->driver.push = .62f;
+    them->driver.lane = toward(them->driver.lane, std::clamp(off + lean * 3.1f, -room, room), 3.5f * dt);
+    k = them->driver(way, car, dt);
+    float want = v + std::clamp(ahead * .55f, -7.f, 17.f);
+    if (std::fabs(ahead) < 5 && std::fabs(dot(d, car.right())) < 2.2f) // not enough road for two: she waits behind
+        want = std::min(want, v - 3);
+    for (const Mover& m : traffic) {
+        const V3 to = m.pos - car.pos;
+        const float z = dot(to, f);
+        if (z > 0 && z < 8 + car.speed() * 1.1f && std::fabs(dot(to, car.right())) < 1.9f)
+            want = std::min(want, std::max(0.f, dot(m.vel, f)) + (z - 8) * .4f);
+    }
+    want = std::max(want, 0.f);
+    k.gas &= car.speed() < want;
+    k.brake |= car.speed() > want + 1.5f;
+    k.hand = false;
+    if (want < 1 && car.speed() < 1)
+        k = {.hand = true};
+}
 void Rivalry::finish(Career& me, bool won) {
     last = who;
     since = 0;
+    if (friendly) { // nothing changes hands here; what it comes to is the story's to say
+        news = won ? News::Won : News::Lost;
+        since = 99;
+        state = State::Beside;
+        return part();
+    }
     if (won) {
         const int wins = std::min(99, ++me.rivals[who->id]);
         me.money += who->stake;
@@ -379,7 +472,12 @@ void Rivalry::step(const World& world, Car& player, bool afoot, bool free, const
         else if (std::hypot(end.x - car.pos.x, end.z - car.pos.z) < 20 || away > 8)
             finish(me, false);
     } else {
-        cruise(world, player, k, dt);
+        if (state == State::Beside) {
+            beside(player, traffic, k, dt);
+            if (lost > 4 || afoot)
+                part();
+        } else
+            cruise(world, player, k, dt);
         if (think <= 0 && state == State::Cruising) { // nobody offers a race halfway through turning round
             const Spot s = world.nearest(car.pos.x, car.pos.z, 30);
             const V3 f = car.fwd();
