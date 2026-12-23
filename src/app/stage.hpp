@@ -3,6 +3,7 @@
 #include "render/view.hpp"
 
 #include <string>
+#include <utility>
 /// Puts people where a picture of them is wanted: --foot street, walk, run, fight, guns, talk, carry, down, line,
 /// line2, face, stall, spill, tape:<id> beside one, held:<id> picking it up. Only for taking pictures and measuring.
 namespace stage {
@@ -56,8 +57,29 @@ inline void visit(Game& g, const std::string& what, float t) { // a hidden tape,
                 taken = true, g.foot.stand(q.at + d * 1.2f, std::atan2(d.x, d.z));
         }
 }
+inline void yard(Game& g, const std::string& what) { // yard:<kind of thing>:<which one> behind the street fronts
+    static bool there = false;
+    if (std::exchange(there, true))
+        return;
+    const size_t dot = what.find(':', 5);
+    const int kind = atoi(what.c_str() + 5);
+    int skip = dot == std::string::npos ? 0 : atoi(what.c_str() + dot + 1);
+    const int mid = g.world.tileOf(0);
+    for (int far = 0; far < 32; ++far) // outwards from the middle of town
+        for (int z = mid - far; z <= mid + far; ++z)
+            for (int x = mid - far; x <= mid + far; ++x)
+                if (std::max(std::abs(x - mid), std::abs(z - mid)) == far)
+                    for (const Thing& t : g.world.things(x, z))
+                        if (int(t.kind) == kind && skip-- == 0) {
+                            const V3 out{std::sin(t.face), 0, std::cos(t.face)};
+                            g.foot.stand(t.o + out * (t.d + 6), t.face);
+                            return;
+                        }
+}
 inline V3 stall; // the market stall being looked at or driven through
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
+    if (what.rfind("yard:", 0) == 0)
+        return yard(g, what);
     if (what.rfind("tape:", 0) == 0 || what.rfind("held:", 0) == 0)
         return visit(g, what, t);
     if ((what == "stall" || what == "spill") && t > 1 && stall.x == 0) {

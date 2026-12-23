@@ -41,6 +41,13 @@ struct Dress { // a building being put up
         site.b.face(f(x0, y0, z0), f(x1, y0, z1), f(x1, y1, z1), f(x0, y1, z0), tint, kind::wall(layer), shift, v, u,
                     0);
     }
+    /// A wall with nothing to sell: what is painted on it stands on the ground.
+    void back(float x0, float z0, float x1, float z1, float y1, V3 tint) {
+        const float u = float(r.pick(4)) / 4, wide = std::hypot(x1 - x0, z1 - z0) / kSpan;
+        const int layer = r.chance(.28f) ? Sprayed : Plaster;
+        site.b.face(f(x0, 0, z0), f(x1, 0, z1), f(x1, y1, z1), f(x0, y1, z0), tint, kind::wall(layer), u,
+                    1 - y1 / kSpan, u + wide, 1);
+    }
     void walls(float w, float d, float y0, float y1, int front, int sides, V3 tint) {
         wall(-w, d, w, d, y0, y1, front, tint);
         wall(w, d, w, -d, y0, y1, sides, tint * .94f);
@@ -151,9 +158,9 @@ void apartments(Dress& d) {
     const int fronts[] = {Concrete, Balconies, Shutters, Deco, Balconies, Louvres}, front = fronts[r.pick(6)];
     const int floors = std::max(1, int(std::round((t.h - kStreetFloor) / kFloor)));
     const float top = kStreetFloor + float(floors) * kFloor;
-    d.wall(t.w, t.d, t.w, -t.d, 0, kStreetFloor, Concrete, tint * .6f);
-    d.wall(-t.w, -t.d, -t.w, t.d, 0, kStreetFloor, Concrete, tint * .6f);
-    d.wall(t.w, -t.d, -t.w, -t.d, 0, kStreetFloor, Concrete, tint * .5f);
+    d.back(t.w, t.d, t.w, -t.d, kStreetFloor, tint * .85f);
+    d.back(-t.w, -t.d, -t.w, t.d, kStreetFloor, tint * .85f);
+    d.back(t.w, -t.d, -t.w, -t.d, kStreetFloor, tint * .85f);
     d.shopFront(t.w, t.d, kStreetFloor);
     const bool painted = r.chance(.22f);
     d.walls(t.w, t.d, kStreetFloor, top, front, painted ? Kanga : Shutters, tint);
@@ -181,8 +188,8 @@ void tower(Dress& d) {
     const int skins[] = {Curtain, Ribbon, Louvres, Curtain, Concrete}, skin = skins[r.pick(5)];
     const float base = kStreetFloor + 2 * kFloor, w = t.w * .86f, dd = t.d * .86f, step = t.h * (.6f + .2f * r());
     const bool stepped = r.chance(.6f);
-    d.wall(t.w, t.d, t.w, -t.d, 0, kStreetFloor, Concrete, tint * .6f);
-    d.wall(-t.w, -t.d, -t.w, t.d, 0, kStreetFloor, Concrete, tint * .6f);
+    d.back(t.w, t.d, t.w, -t.d, kStreetFloor, tint * .85f);
+    d.back(-t.w, -t.d, -t.w, t.d, kStreetFloor, tint * .85f);
     d.shopFront(t.w, t.d, kStreetFloor);
     d.walls(t.w, t.d, kStreetFloor, base, Ribbon, Ribbon, tint);
     d.flat(t.w, t.d, base, Roof, {1, 1, 1});
@@ -212,8 +219,8 @@ void tower(Dress& d) {
 void hotel(Dress& d) {
     const Thing& t = d.t;
     const V3 tint = kTints[d.r.pick(2) * 6];
-    d.wall(t.w, t.d, t.w, -t.d, 0, kStreetFloor, Concrete, tint * .6f);
-    d.wall(-t.w, -t.d, -t.w, t.d, 0, kStreetFloor, Concrete, tint * .6f);
+    d.back(t.w, t.d, t.w, -t.d, kStreetFloor, tint * .85f);
+    d.back(-t.w, -t.d, -t.w, t.d, kStreetFloor, tint * .85f);
     d.shopFront(t.w, t.d, kStreetFloor);
     d.walls(t.w, t.d, kStreetFloor, t.h, Balconies, Ribbon, tint);
     d.flat(t.w, t.d, t.h, Roof, {1, 1, 1});
@@ -236,6 +243,10 @@ void duka(Dress& d) {
     const float w = t.w - .3f, h = t.h - .5f, z = t.d - 1.4f, back = -t.d;
     const V3 c = paint[r.pick(6)], tin{.23f, .16f, .13f};
     b.block(f, {-w, -1.4f, back}, {w, h, z}, c);
+    const V3 lime = mix(c * 2.2f, V3{1, 1, 1}, .35f);
+    d.back(w + .015f, z, w + .015f, back, h, lime);
+    d.back(-w - .015f, back, -w - .015f, z, h, lime);
+    d.back(w, back - .015f, -w, back - .015f, h, lime);
     b.block(f, {-w, -1.4f, z}, {w, .16f, t.d}, {.20f, .13f, .09f});
     const V3 warm = r.chance(.75f) ? V3{1, .56f, .20f} : V3{.45f, .85f, .95f};
     const bool open = r.chance(.85f);

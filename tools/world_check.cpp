@@ -67,6 +67,22 @@ int main(int argc, char** argv) {
                 printf("  %s is under water at %.0f, %.0f (sample %zu)\n", r.name.c_str(), double(r.p[i].p.x),
                        double(r.p[i].p.z), i);
             }
+    // What stands in the yards stays in the yards
+    int yard = 0, inRoad = 0;
+    for (int j = 0; j < w.tilesAcross(); ++j)
+        for (int i = 0; i < w.tilesAcross(); ++i)
+            for (auto& t : w.things(i, j)) {
+                if (t.kind < ThingKind::Shed)
+                    continue;
+                ++yard;
+                for (float x : {-t.w, 0.f, t.w})
+                    for (float z : {-t.d, 0.f, t.d}) {
+                        const float c = std::cos(t.face), n = std::sin(t.face);
+                        inRoad += w.ground(t.o.x + x * c + z * n, t.o.z - x * n + z * c).road ? 1 : 0;
+                    }
+            }
+    printf("%d things in the yards, corners of them in a road: %d\n", yard, inRoad);
+    bad += inRoad > 0 || yard < 5000;
     printf("road points under deep water: %d\n", blocked);
     bad += blocked > 0;
     int lost = 0;

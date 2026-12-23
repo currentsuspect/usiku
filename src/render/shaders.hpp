@@ -97,7 +97,7 @@ void main() {
         float calm = 1.0 / (1.0 + far * 0.012); N = normalize(vec3((a1 - 0.5) * 0.5 + (a2 - 0.5) * 0.35, 1.0, (a2 - 0.5) * 0.5 + (a3 - 0.5) * 0.4) * vec3(calm, 1.0, calm)); gloss = 1.6; glow = vec3(0.30, 0.20, 0.17) * smoothstep(0.66, 0.74, a3 * 0.5 + a2 * 0.5) * 0.35 * calm;
     } else if (k > 0.62 && k < 0.72) { // painted fronts, paving and signs
         float layer = floor(k * 255.0 + 0.5) - 160.0; vec4 t = texture(uWalls, vec3(u, layer)); vec3 s = t.rgb;
-        if (layer > 15.5) { bool tube = layer < 17.5; o = vec4(film(mix(s * (tube ? 0.25 + (3.2 - 2.0 * uDay) * t.a : 0.75 + t.a), fog.rgb, fog.a)), 1.0); return; }
+        if (layer > 15.5 && layer < 19.5) { bool tube = layer < 17.5; o = vec4(film(mix(s * (tube ? 0.25 + (3.2 - 2.0 * uDay) * t.a : 0.75 + t.a), fog.rgb, fog.a)), 1.0); return; }
         a *= s; if (layer == 13.0) { float g = texture(uNoise, p.xz * 0.013).r; gloss = 0.7 * smoothstep(0.62 - 0.4 * uWet, 0.8 - 0.4 * uWet, g) * uWet; a *= 1.0 - 0.3 * gloss; }
         else if (t.a > 0.02) { vec2 cell = floor(u * 4.0); float h = hash(cell + layer), far2 = smoothstep(0.5, 1.6, max(fwidth(u.x), fwidth(u.y)) * 4.0);
             float on = mix(step(0.56, h), 0.42, far2); if (layer == 7.0) on = 1.0; vec3 tone = mix(vec3(1.0, 0.62, 0.28), vec3(0.72, 0.85, 1.0), step(0.86, h)); tone = mix(tone, vec3(0.45, 0.85, 1.0), step(0.96, h));
