@@ -61,6 +61,7 @@ private:
     void dial(const Game& g);
     void turning(const Game& g);
     void racing(const Game& g);
+    void rival(const Game& g);           // hud_rival.cpp
     void law(const Game& g, float dt);   // hud_law.cpp
     void tapes(const Game& g, float dt); // hud_tapes.cpp
     float reel = 0, lit = 0;

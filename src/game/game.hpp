@@ -4,6 +4,7 @@
 #include "game/places.hpp"
 #include "game/police.hpp"
 #include "game/race.hpp"
+#include "game/rivalry.hpp"
 #include "game/tapes.hpp"
 #include "sim/loose.hpp"
 #include "sim/traffic.hpp"
@@ -27,6 +28,7 @@ public:
     Work work;
     Police police;
     Tapes tapes;
+    Rivalry rivalry;
     Mode mode = Mode::Menu;
     /// Moves everything on by `dt`; call it often with whatever time has passed.
     void run(const Keys& keys, float dt) {
@@ -46,12 +48,14 @@ public:
     V3 at() const { return foot.out() ? foot.folk.me().pos : car.pos; } // where the player is, in or out of the car
     V3 facing() const { return foot.out() ? foot.facing() : car.fwd(); }
     const char* prompt() const { return foot.out() ? work.prompt(foot, car, me) : nullptr; }
-    void accept(bool yes); // the answer to an offered job
-    bool use();            // the F key: in, out, talk, lift, hand over
-    float down = 0;        // seconds since the player was knocked out, 0 while standing
-    bool woke = false;     // just came to at the clinic; whoever draws clears it
-    long lost = 0;         // what that cost
-    bool nicked = false;   // just let go by the police, with `lost` paid; whoever draws clears it
+    const Driver* challenger() const; // somebody beside you who wants to race
+    bool challenge();                 // yes to them
+    void accept(bool yes);            // the answer to an offered job
+    bool use();                       // the F key: in, out, talk, lift, hand over
+    float down = 0;                   // seconds since the player was knocked out, 0 while standing
+    bool woke = false;                // just came to at the clinic; whoever draws clears it
+    long lost = 0;                    // what that cost
+    bool nicked = false;              // just let go by the police, with `lost` paid; whoever draws clears it
     bool open(const Event& e) const { return me.level() >= e.level; }
     float slide = 0, slideAge = 9, slideShown = 0; // the slide going on, seconds since it ended, and the points to show
     long won = 0, wonRep = 0;                      // from the race just finished

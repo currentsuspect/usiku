@@ -22,7 +22,7 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
     ./build/usiku
 
 Arrow keys or WASD to drive, space for the handbrake, M for the map, C for the camera, B to look back, R to be put back on the road, Enter at a pair of
-violet flares to race, Esc for the menu.
+violet flares to race or beside a rival who is out tonight, Esc for the menu.
 
 F gets out of the car, talks, picks things up and gets back in. On foot: WASD to walk, Shift to run, arrows or the mouse to
 look, Space to jump. J strikes or fires, L kicks, K guards or aims, K with Space dodges, Shift with J charges, R reloads,

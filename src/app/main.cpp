@@ -252,6 +252,7 @@ int main(int argc, char** argv) {
     std::vector<float> frames, handed; // whole frames, and the processor's share of them
     float wanted = o.wanted, t = 0, shown = 0, sinceSave = 0, fade = 1, over = 0;
     unsigned bangs = 0;
+    bool duel = false; // racing somebody across town
     Game::Mode was = game.mode;
     Uint64 prev = SDL_GetTicksNS();
     auto keep = [&] {
@@ -375,7 +376,8 @@ int main(int argc, char** argv) {
             } else if (c == SDL_SCANCODE_RETURN && game.nearby() && game.open(*game.nearby())) {
                 game.enter(*game.nearby());
                 moved();
-            }
+            } else if (c == SDL_SCANCODE_RETURN && !game.nearby() && game.challenge() && speaker)
+                speaker->foley.play(Sfx::Accept);
         }
         const bool* k = SDL_GetKeyboardState(nullptr);
         Keys keys = {k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W],
@@ -426,6 +428,11 @@ int main(int argc, char** argv) {
             street.slow = .55f; // the last one falls slowly
         if (std::exchange(game.tapes.fresh, false))
             keep();
+        if (const bool racing = game.rivalry.on(); std::exchange(duel, racing) && !racing) {
+            if (speaker)
+                speaker->foley.play(game.rivalry.news == Rivalry::News::Lost ? Sfx::Failed : Sfx::Done);
+            keep();
+        }
         if (game.woke) {
             game.woke = false;
             fade = 1;
@@ -465,6 +472,10 @@ int main(int argc, char** argv) {
                 now.hues.push_back(r->hue);
                 now.brakes.push_back(r->hands.brk);
             }
+        if (game.rivalry.them) {
+            now.hues.push_back(game.rivalry.them->hue);
+            now.brakes.push_back(game.rivalry.them->hands.brk);
+        }
         for (auto& p : game.police.cops) {
             now.hues.push_back(kPolice);
             now.brakes.push_back(p->hands.brk);

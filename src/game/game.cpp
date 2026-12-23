@@ -28,6 +28,7 @@ void Game::pockets(bool save) {
 }
 void Game::home() {
     race.reset();
+    rivalry.clear();
     work.drop(Work::End::Dropped, foot, guide);
     work.offer = nullptr;
     foot.reset();
@@ -54,6 +55,7 @@ bool Game::enter(const Event& e) {
     traffic.clear();
     loose.clear();
     police.clear();
+    rivalry.clear();
     work.drop(Work::End::Dropped, foot, guide);
     foot.reset();
     pockets(false);
@@ -94,9 +96,21 @@ std::vector<Car*> Game::cars() {
     if (race)
         for (auto& r : race->rivals)
             c.push_back(&r->car);
+    if (rivalry.them)
+        c.push_back(&rivalry.them->car);
     for (auto& p : police.cops)
         c.push_back(&p->car);
     return c;
+}
+const Driver* Game::challenger() const {
+    return mode == Mode::Drive ? rivalry.asking(car, foot.out(), work.now || police.state != Police::State::Quiet)
+                               : nullptr;
+}
+bool Game::challenge() {
+    if (!challenger() || !rivalry.accept(world, spots, me))
+        return false;
+    guide.follow(rivalry.way, rivalry.way.p.back().p, rivalry.goal);
+    return true;
 }
 void Game::accept(bool yes) {
     if (yes && work.offer)
@@ -130,6 +144,8 @@ void Game::afoot(FootKeys& walk, float dt) {
     if (down < 3.2f)
         return;
     // Dr. Achieng does not ask, and does not work for nothing
+    rivalry.forfeit(me);
+    rivalry.clear();
     police.clear();
     work.drop(Work::End::Beaten, foot, guide);
     lost = std::min(2000L, me.money / 10);
@@ -175,7 +191,8 @@ void Game::run(const Keys& keys, FootKeys& walk, float dt) {
         return;
     lookWait = .25f;
     near = nullptr;
-    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now && police.state == Police::State::Quiet)
+    if (mode == Mode::Drive && car.speed() < 12 && !foot.out() && !work.now && !rivalry.on() &&
+        police.state == Police::State::Quiet)
         for (const Event& e : events())
             if (len(startOf(e) - car.pos) < 16)
                 near = &e;
@@ -194,8 +211,15 @@ void Game::step(const Keys& keys, FootKeys& walk) {
     car.step(world, c, kStep);
     if (race)
         race->step(world, car, kStep);
-    else if (mode == Mode::Drive)
+    else if (mode == Mode::Drive) {
         police.step(world, car, at(), foot.out(), me.level(), kStep);
+        const bool was = rivalry.on();
+        rivalry.step(world, car, foot.out(), !work.now && police.state == Police::State::Quiet, traffic.all, me, kStep);
+        if (was && !rivalry.on()) {
+            guide.clear();
+            refit(); // they may have given you something
+        }
+    }
     trafficOwed += kStep;
     if (trafficOwed >= .01f) { // the others are simpler and need only a hundred steps a second
         auto all = cars();
@@ -232,6 +256,8 @@ void Game::law() {
         lost = std::min(police.fine, me.money);
         me.money -= lost;
         police.fine = 0;
+        rivalry.forfeit(me);
+        rivalry.clear();
         work.drop(Work::End::Dropped, foot, guide);
         foot.reset();
         pockets(false);

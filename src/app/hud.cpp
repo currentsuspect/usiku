@@ -143,7 +143,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
         shade(150 * k, Y - 150 * k, 230 * k, 165 * k, .44f * day);
     }
     // Before any words: what is drawn after them would dim them too
-    if (message > 0 && g.mode == Game::Mode::Drive && !g.guide.on() && !g.foot.out() && !g.nearby() && !g.tapes.near)
+    if (message > 0 && g.mode == Game::Mode::Drive && !g.guide.on() && !g.foot.out() && !g.nearby() && !g.tapes.near &&
+        !g.rivalry.them)
         fall(0, 300 * k, .62f * std::min(1.f, message));
     if (!g.foot.out())
         dial(g);
@@ -158,7 +159,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                    ink::Dim, .5f);
     }
     if (g.mode == Game::Mode::Drive)
-        law(g, dt), tapes(g, dt);
+        law(g, dt), tapes(g, dt), rival(g);
     if (g.mode == Game::Mode::Drive && g.guide.on())
         turning(g);
     if (g.mode == Game::Mode::Drive) {
@@ -177,7 +178,7 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                 keys(X / 2, Y - 96 * k, {{"Enter", kindName(e->kind)}}, .5f);
             else
                 t.text(t.small, X / 2, Y - 102 * k, "Opens at level " + std::to_string(e->level) + ".", ink::Hot, .5f);
-        } else if (message > 0 && !g.guide.on() && !g.foot.out() && !g.tapes.near) {
+        } else if (message > 0 && !g.guide.on() && !g.foot.out() && !g.tapes.near && !g.rivalry.them) {
             message -= g.gas > 0 ? dt : 0;
             const float a = std::min(1.f, message);
             // Lit windows can be right behind the words: a strip of night that fades out to both sides
@@ -374,7 +375,7 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
             spot(v->car.pos, 4, ink::Hot);
     else
         for (const Event& e : events()) { // race starts show at the rim too, so there is always somewhere to go
-            if (g.work.now)
+            if (g.work.now || g.rivalry.on())
                 break;
             const V3 d = g.startOf(e) - mid;
             const float l = std::max(1.f, len(d)), edge = reach * .62f;
@@ -383,6 +384,13 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
                 disc(q, (l > edge ? 2.6f : 4.5f) * k,
                      g.open(e) ? ink::Violet.fade(l > edge ? .55f : 1) : ink::Dim.fade(.35f));
         }
+    if (g.rivalry.them) { // whoever is out tonight: easy to tell from the rest, and easy to find
+        const V3 p = g.rivalry.them->car.pos, d = p - mid;
+        const float l = std::max(1.f, len(d)), edge = reach * .62f;
+        const V3 q = on(l > edge ? mid + d * (edge / l) : p);
+        disc(q, 8 * k, ink::Night.fade(.75f));
+        icon(*this, Icon::Duel, q.x, q.y, 11 * k, ink::Hot);
+    }
     if (g.foot.out()) { // the car, waiting where you left it
         const V3 d = g.car.pos - mid;
         const float l = std::max(1.f, len(d)), edge = reach * .62f;

@@ -1,6 +1,7 @@
 #pragma once
 #include "sim/autopilot.hpp"
 
+#include <functional>
 #include <memory>
 /// The police. They only know what they have seen: a patrol has to have you in sight to care, buildings hide you, and a
 /// chase ends when nobody has seen you for long enough. Their cars are as real as yours.
@@ -41,6 +42,10 @@ public:
     void step(const World& world, Car& player, V3 where, bool afoot, int level, float dt);
     void clear();
     static bool clearView(const World& world, V3 from, V3 to);
+    /// A bit of road round `near`, `least` to `most` metres away, where a car can appear without anyone at `where`
+    /// seeing it happen. One try; `draw` gives numbers from 0 to 1.
+    static bool corner(const World& world, V3 near, V3 where, V3 facing, float least, float most,
+                       const std::function<float()>& draw, RoadPoint& at, float& half);
     static constexpr size_t kMost = 4;
 
 private:
