@@ -84,6 +84,7 @@ Tiles::Built Tiles::make(const World& w, const Job& j) {
     b.fires = std::move(t.fires);
     b.signals = std::move(t.signals);
     bounds(b.v, 0, b.mid, b.r);
+    b.pieces = cut(b.v, b.i);
     return b;
 }
 float Tiles::distance(int tile, V3 p) const { // from a point to the square's nearest edge
@@ -161,8 +162,7 @@ void Tiles::update(V3 eye, V3 velocity, int uploads) {
 }
 void Tiles::drop(int tile) {
     Resident& r = *live[size_t(tile)];
-    release(r.main);
-    release(r.close);
+    forget(r);
     live[size_t(tile)].reset();
     used.erase(std::find(used.begin(), used.end(), tile));
     relist();
@@ -170,8 +170,7 @@ void Tiles::drop(int tile) {
 void Tiles::take(Built&& b) {
     auto& slot = live[size_t(b.tile)];
     if (slot) {
-        release(slot->main);
-        release(slot->close);
+        forget(*slot);
     } else {
         slot = std::make_unique<Resident>();
         used.push_back(b.tile);
@@ -181,12 +180,22 @@ void Tiles::take(Built&& b) {
     slot->main = uploadPacked(b.v, b.i);
     if (!b.si.empty())
         slot->close = uploadPacked(b.sv, b.si);
+    slot->pieces = b.pieces;
     slot->mid = b.mid;
     slot->r = b.r;
     slot->lamps = std::move(b.lamps);
     slot->people = std::move(b.people);
     slot->fires = std::move(b.fires);
     slot->signals = std::move(b.signals);
+}
+void Tiles::forget(Resident& r) {
+    release(r.main);
+    release(r.close);
+    for (Seen& s : r.seen) {
+        if (s.query[0])
+            glDeleteQueries(GLsizei(s.query.size()), s.query.data());
+        s = {};
+    }
 }
 void Tiles::relist() {
     lamps.clear();
@@ -213,20 +222,100 @@ void Tiles::drawClose(const View& v) {
         triangles += r.close.n / 3;
     }
 }
-void Tiles::draw(const View& v) {
-    // Near squares first, so the graphics card skips what they hide
-    static std::vector<std::pair<float, const Resident*>> order;
+void Tiles::draw(const View& v, GLuint program_, const std::function<void()>& depth) {
+    struct Item {
+        float d;
+        Resident* r;
+        size_t n;
+    };
+    static std::vector<Item> order, ask;
     order.clear();
+    ask.clear();
+    if (!boxes.id)
+        boxes.id = program("#version 330 core\nlayout(location=0) in vec3 aP; uniform mat4 uVP; void main() { "
+                           "gl_Position = uVP * vec4(aP, 1.0); }",
+                           "#version 330 core\nvoid main() {}");
+    ++picture;
     for (int t : used) {
-        const Resident& r = *live[size_t(t)];
-        if (v.sees(r.mid, r.r))
-            order.push_back({distance(t, v.eye), &r});
+        Resident& r = *live[size_t(t)];
+        if (!v.sees(r.mid, r.r))
+            continue;
+        for (size_t n = 0; n < 4; ++n)
+            if (const Piece& p = r.pieces[n]; p.count && v.sees(p.mid(), p.r()))
+                order.push_back({p.gap(v.eye), &r, n});
     }
-    std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first < b.first; });
-    for (auto& [d, r] : order) {
-        glBindVertexArray(r->main.vao);
-        glDrawElements(GL_TRIANGLES, r->main.n, GL_UNSIGNED_INT, nullptr);
-        triangles += r->main.n / 3;
+    // Near pieces first, so the graphics card skips what they hide
+    std::sort(order.begin(), order.end(), [](const Item& a, const Item& b) { return a.d < b.d; });
+    auto land = [&](const Item& q) {
+        const Piece& p = q.r->pieces[q.n];
+        glBindVertexArray(q.r->main.vao);
+        glDrawElements(GL_TRIANGLES, p.count, GL_UNSIGNED_INT, reinterpret_cast<void*>(size_t(p.first) * 4));
+        triangles += p.count / 3;
+    };
+    const size_t slot = size_t(picture % 3);
+    for (const Item& q : order) {
+        Seen& s = q.r->seen[q.n];
+        if (s.asked[slot]) { // asked three pictures ago
+            GLuint there = 0, any = 1;
+            glGetQueryObjectuiv(s.query[slot], GL_QUERY_RESULT_AVAILABLE, &there);
+            if (there)
+                glGetQueryObjectuiv(s.query[slot], GL_QUERY_RESULT, &any);
+            s.behind = !any;
+            s.asked[slot] = false;
+        }
+        if (q.d < 4 || picture - s.last > 1) // standing in it, or it has only just come into view
+            s.behind = false;
+        s.last = picture;
+        // Everything out of sight is asked about every time; the rest now and then, in turns
+        if (q.d >= 4 && (s.behind || (picture + q.r->tile * 3 + int(q.n) * 2) % 8 == 0))
+            ask.push_back(q);
+    }
+    // Working out a colour is what costs time. The land nearby is drawn once without any, so that afterwards only the
+    // front-most of it is coloured in.
+    constexpr float kFirst = 60;
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    depth();
+    for (const Item& q : order)
+        if (q.d < kFirst && !q.r->seen[q.n].behind)
+            land(q);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(program_);
+    for (const Item& q : order)
+        if (!q.r->seen[q.n].behind)
+            land(q);
+    hidden = 0;
+    if (!ask.empty()) {
+        glUseProgram(boxes.id);
+        glUniformMatrix4fv(boxes["uVP"], 1, GL_FALSE, v.vp.m);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        for (const Item& q : ask) {
+            Seen& s = q.r->seen[q.n];
+            const Piece& p = q.r->pieces[q.n];
+            if (!s.query[0])
+                glGenQueries(GLsizei(s.query.size()), s.query.data());
+            glBindVertexArray(q.r->main.vao);
+            glBeginQuery(GL_ANY_SAMPLES_PASSED, s.query[slot]);
+            glDrawElements(GL_TRIANGLES, p.boxCount, GL_UNSIGNED_INT, reinterpret_cast<void*>(size_t(p.boxFirst) * 4));
+            glEndQuery(GL_ANY_SAMPLES_PASSED);
+            s.asked[slot] = true;
+        }
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_CULL_FACE);
+        glUseProgram(program_);
+        // The card itself draws those whose boxes turned out to be in sight after all, in this same picture, so nothing
+        // ever appears late when you come round a corner
+        for (const Item& q : ask)
+            if (Seen& s = q.r->seen[q.n]; s.behind) {
+                const int before = triangles;
+                glBeginConditionalRender(s.query[slot], GL_QUERY_NO_WAIT);
+                land(q);
+                glEndConditionalRender();
+                triangles = before;
+                ++hidden;
+            }
     }
     for (const Block& b : blocks) {
         if (len(b.mid - v.eye) - b.r > reach.far || !v.sees(b.mid, b.r))

@@ -61,6 +61,10 @@ your own ghost on every route, new events, weather and rivals each night.
 - `Tapes` are 24 hidden radio cassettes. The radio crackles within 170 m, the map gets a circle at 130 m or when
   somebody you worked for tells you, and `tape_check` proves each can be walked to. When the land changes it names a
   better place. `--foot tape:kona` stands beside one, `held:kona` picks it up.
+- Downtown, more than half of the land in view stands behind something. `Tiles::draw` asks the card about a few boxes
+  round each piece (`cut` in pieces.hpp) and draws what is hidden only if that turns out to be wrong, in the same
+  picture. Near land and the car are drawn once for depth alone, so that each point is coloured once. `PARTS=1` with
+  `--bench` prints what each part of the picture costs.
 - `Police` know only what they have seen. A patrol needs you in sight, buildings and hills hide you, backup drives to
   where you were last seen, and a chase ends when nobody has seen you for long enough. Their cars use the same `Car`.
   `--wanted 3` starts with them after you, `--patrol` watches one of them.

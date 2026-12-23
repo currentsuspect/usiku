@@ -2,6 +2,7 @@
 #include "render/canvas.hpp"
 #include "render/crowd.hpp"
 #include "render/effects.hpp"
+#include "render/stopwatch.hpp"
 #include "render/tiles.hpp"
 #include "sim/traffic.hpp"
 #include "world/weather.hpp"
@@ -60,10 +61,11 @@ public:
     Dodge dodge; // passers-by who have had to jump
     Canvas canvas;
     int triangles = 0;
+    Stopwatch watch{getenv("PARTS") != nullptr};
 
 private:
     const World& w;
-    Prog sky, land, car, fx;
+    Prog sky, land, depth, car, carDepth, fx;
     Mesh body, wheels[2], ride[5][4], alive;
     GLuint noise = 0, art = 0, walls = 0, nothing = 0;
     Stream<FxV> stream;
