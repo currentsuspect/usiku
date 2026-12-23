@@ -564,6 +564,9 @@ int main(int argc, char** argv) {
                                     (.35f + .65f * std::exp(-game.sky.bolt.far / 900)) * game.sky.bolt.size);
             listen(speaker->hear, game, now.hideOwnCar,
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
+            listen(speaker->woods, game, now.view.eye, now.view.right, now.hideOwnCar);
+            if (still || game.mode == Game::Mode::Menu)
+                speaker->woods.deep = 0;
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
             if (b != bangs)
                 scene.effects.bang();

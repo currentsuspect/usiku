@@ -2,13 +2,14 @@
 #include "audio/foley.hpp"
 #include "audio/impact.hpp"
 #include "audio/sound.hpp"
+#include "audio/wild.hpp"
 #include "game/game.hpp"
 
 #include <SDL3/SDL.h>
 /// The loudspeaker side: SDL asks for sound on its own thread, and the car answers from the last numbers it was given.
 class Speaker {
 public:
-    Speaker() : foley(48000), impacts(48000), car(48000) {
+    Speaker() : foley(48000), impacts(48000), car(48000), wild(48000) {
         const SDL_AudioSpec want{SDL_AUDIO_F32, 2, 48000};
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
         out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, feed, this);
@@ -24,6 +25,7 @@ public:
     Speaker(const Speaker&) = delete;
     Speaker& operator=(const Speaker&) = delete;
     Hear hear;
+    Woods woods;
     Foley foley;
     Impacts impacts;
     std::atomic<float> loud{1}; // for the short sounds, which the menu makes too
@@ -36,6 +38,7 @@ private:
             const int f = std::min(1024, need / 8 + (need % 8 ? 1 : 0));
             me.car.render(me.hear, block, f);
             const float loud = me.loud.load(std::memory_order_relaxed);
+            me.wild.render(me.woods, block, f, loud);
             me.foley.render(block, f, loud);
             me.impacts.render(block, f, loud);
             SDL_PutAudioStreamData(s, block, f * 8);
@@ -43,8 +46,21 @@ private:
         }
     }
     CarSound car;
+    Wild wild;
     SDL_AudioStream* out = nullptr;
 };
+/// What the trees would notice about whoever is among them.
+inline void listen(Woods& w, const Game& g, V3 ear, V3 right, bool inside) {
+    float deep = 0;
+    for (V3 o : {V3{}, V3{45, 0, 0}, V3{-45, 0, 0}, V3{0, 0, 45}, V3{0, 0, -45}}) // it is heard before you are in it
+        deep += .2f * g.world.forest(ear.x + o.x, ear.z + o.z);
+    w.deep = deep * (inside ? .45f : 1.f);
+    w.dark = g.sky.night(), w.rain = g.sky.rain, w.wind = g.sky.wind;
+    w.x = ear.x, w.z = ear.z, w.rightX = right.x, w.rightZ = right.z;
+    const float car = std::max(clamp01(g.car.speed() / 14), clamp01((g.car.rpm - 2600) / 2500)) *
+                      clamp01(1.4f - len(g.car.pos - ear) / 60);
+    w.noise = g.foot.out() ? std::max(car * (g.car.speed() > 1 ? 1.f : 0.f), g.foot.folk.awake() ? 1.f : 0.f) : car;
+}
 /// What the microphone in the car would notice about the world around it.
 inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     const Car& car = g.car;
@@ -63,6 +79,7 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
         right = std::max(r.rail[i] & (with ? 2 : 1) ? 1.f : 0.f, town * .6f);
     }
     h.village = town;
+    h.wood = g.world.forest(car.pos.x, car.pos.z);
     h.rain = g.sky.rain;
     h.dark = g.sky.night();
     h.wallL = left;

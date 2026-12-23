@@ -314,6 +314,9 @@ V3 landColour(const World& world, float x, float z, float height) {
     V3 c = mix(V3{.105f, .115f, .035f}, V3{.21f, .150f, .055f},
                smooth(.35f, .75f, dry * .7f + patch * .3f)); // savanna grass
     c = mix(c, V3{.045f, .105f, .030f}, b.z);                // tea country
+    if (const float deep = world.forest(x, z); deep > 0) // moss and fallen leaves, and little light comes down to them
+        c = mix(c, mix(V3{.030f, .046f, .018f}, V3{.062f, .038f, .020f}, smooth(.35f, .7f, vnoise(x / 9 + 3, z / 9))),
+                deep * .92f);
     const float salt = std::hypot((x + 4700) * .85f, z - 1500);
     const V3 sand = mix(V3{.40f, .215f, .105f}, V3{.50f, .30f, .155f}, patch);
     c = mix(c, mix(V3{.56f, .50f, .47f}, sand, smooth(760, 1050, salt)), b.y);
@@ -353,7 +356,8 @@ void addLand(Site& site, int tx, int tz) {
             if (paved)
                 b.corner({x, y, z}, nn, {.8f, .8f, .8f}, kind::wall(face::Pavers), x / 4, z / 4);
             else
-                b.corner({x, y, z}, nn, landColour(w, x, z, y), .1f * w.biome(x, z).z * smooth(.90f, .97f, nn.y));
+                b.corner({x, y, z}, nn, landColour(w, x, z, y),
+                         .1f * w.biome(x, z).z * (1 - w.forest(x, z)) * smooth(.90f, .97f, nn.y));
         }
     // Behind the street fronts the paving gives way to trodden earth. The change falls under the buildings.
     const V3 earth = x0 > 3000 ? V3{.34f, .27f, .18f} : V3{.185f, .115f, .070f};

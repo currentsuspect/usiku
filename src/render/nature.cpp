@@ -107,6 +107,40 @@ void rock(Site& site, const Thing& t, Dice& r) {
     const V3 c = site.world.biome(t.o.x, t.o.z).y > .5f ? V3{.30f, .16f, .09f} : V3{.17f, .125f, .10f};
     site.b.crown(t.o + V3{0, t.w * .1f, 0}, t.w, t.w * (.6f + .5f * r()), c, site.full() ? 8 : 5, site.full() ? 4 : 3);
 }
+/// A tree of the cloud forest: a trunk that spreads into roots, boughs in layers, moss hanging off them.
+void cedar(Site& site, const Thing& t, Dice& r) {
+    Builder& b = site.b;
+    const float H = t.h, R = 2.3f + H * .085f, lean = (r() - .5f) * 1.2f, turn = r() * 6.28f;
+    const V3 bark = mix(V3{.062f, .044f, .036f}, V3{.050f, .056f, .034f}, r()),
+             leaf = mix(V3{.034f, .088f, .040f}, V3{.066f, .108f, .030f}, r()), moss{.095f, .115f, .060f}, o = t.o,
+             top = o + V3{std::cos(turn) * lean, H * .86f, std::sin(turn) * lean};
+    if (!site.full()) {
+        b.tube(o - V3{0, .5f, 0}, top, t.w, t.w * .4f, bark, 3);
+        b.crown(o + V3{0, H * .66f, 0}, R * 1.15f, H * .17f, leaf * .85f, 6, 3);
+        b.crown(top, R * .8f, H * .17f, leaf * 1.1f, 6, 3);
+        return;
+    }
+    b.tube(o - V3{0, .5f, 0}, o + V3{0, 1.3f, 0}, t.w * 1.75f, t.w * 1.02f, bark, 7);
+    b.tube(o + V3{0, 1.3f, 0}, top, t.w, t.w * .38f, bark, 6);
+    for (int k = 0; k < 3; ++k) { // roots
+        const float a = turn + 2.1f * float(k) + r();
+        b.tube(o + V3{0, .8f, 0}, o + V3{std::cos(a) * t.w * 3.4f, -.25f, std::sin(a) * t.w * 3.4f}, t.w * .5f,
+               t.w * .16f, bark, 4);
+    }
+    for (int k = 0; k < 4; ++k) {
+        const float a = turn + 1.7f * float(k) + r() * .8f, y = H * (.46f + .105f * float(k)),
+                    L = R * (.95f - .12f * float(k));
+        const V3 d{std::cos(a), 0, std::sin(a)}, from = mix(o, top, y / (H * .86f)),
+                                                 e = from + d * L + V3{0, L * .22f, 0};
+        b.tube(from, e, t.w * .28f, .05f, bark, 4);
+        b.crown(e + V3{0, .3f, 0}, R * (.80f - .05f * float(k)), R * .52f, leaf * (.85f + .12f * float(k)), 8, 3);
+        if (k < 3) { // moss, in rags
+            const V3 m = mix(from, e, .45f + .3f * r()), z{-d.z * .24f, 0, d.x * .24f};
+            b.triangle(m - z, m + z, m - V3{0, 1.0f + 1.6f * r(), 0}, moss, .12f);
+        }
+    }
+    b.crown(top + V3{0, H * .03f, 0}, R * .80f, R * .66f, leaf * 1.25f, 9, 4);
+}
 void dhow(Site& site, const Thing& t) { // a boat riding at anchor, its sail furled at a slant
     Builder& b = site.b;
     Frame f{{t.o.x, .1f, t.o.z}, {}, {0, 1, 0}, {std::sin(t.face), 0, std::cos(t.face)}};
@@ -140,8 +174,9 @@ void dhow(Site& site, const Thing& t) { // a boat riding at anchor, its sail fur
 void addNature(Site& site, const Thing& t) {
     Dice r(t.seed);
     if (site.detail == Detail::Far) { // a dark clump on the horizon, and only every third
-        const bool tree = t.kind == ThingKind::Acacia || t.kind == ThingKind::Palm || t.kind == ThingKind::Baobab;
-        if (tree && t.seed % 3 == 0)
+        const bool tree = t.kind == ThingKind::Acacia || t.kind == ThingKind::Palm || t.kind == ThingKind::Baobab,
+                   cedar = t.kind == ThingKind::Cedar;
+        if ((tree && t.seed % 3 == 0) || (cedar && t.seed % 2 == 0))
             for (int k = 0; k < 2; ++k) {
                 const V3 d = k ? V3{0, 0, 3.6f} : V3{3.6f, 0, 0}, top = t.o + V3{0, t.h + .9f, 0};
                 site.b.triangle(t.o + V3{0, t.h * .55f, 0} - d, t.o + V3{0, t.h * .55f, 0} + d, top,
@@ -161,6 +196,11 @@ void addNature(Site& site, const Thing& t) {
         return baobab(site, t, r);
     case ThingKind::Cactus:
         return candelabra(site, t, r);
+    case ThingKind::Cedar:
+        return cedar(site, t, r);
+    case ThingKind::Fern:
+        return blades(site.b, t.o + V3{0, .08f, 0}, site.full() ? 7 : 3, site.full() ? 2 : 1, t.h * 1.1f, .17f, .75f,
+                      .55f, {.036f, .078f, .022f}, r);
     case ThingKind::Bush:
         return bush(site, t, r);
     case ThingKind::Rock:

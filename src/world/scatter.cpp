@@ -245,9 +245,13 @@ struct Scatter {
                     continue;
                 for (int e : {0, 1}) {
                     const float sd = e ? 1.f : -1.f;
-                    const V3 a = p.p + rt * (sd * (R.half + 9)), b = p.p + rt * (sd * (R.half + 24));
-                    const float fall = p.p.y - std::min(w.land(a.x, a.z), w.land(b.x, b.z));
-                    if (R.bridge[size_t(i)] || fall > 4.2f)
+                    float fall = 0; // how far down it goes, over as much ground as a car out of hand would cover
+                    for (float out : {9.f, 24.f, 42.f}) {
+                        const V3 a = p.p + rt * (sd * (R.half + out));
+                        fall = std::max(fall, p.p.y - w.land(a.x, a.z));
+                    }
+                    const bool wide = p.curve * sd < -1 / 160.f; // the outside of a bend, where people run out of road
+                    if (R.bridge[size_t(i)] || fall > (wide ? 1.8f : 3.6f))
                         R.rail[size_t(i)] |= uint8_t(1 << e);
                 }
             }
@@ -314,11 +318,14 @@ struct Scatter {
                     if (q < .10f * near)
                         put(ThingKind::Rock, {x, 0, z}, f, 1 + 3 * r() * r(), 1, 1, 4);
                 } else if (b.z > .5f) {
-                    if (q < .10f * near * (1 + 3 * smooth(.55f, .7f, groves)))
-                        put(ThingKind::Acacia, {x, 0, z}, f, .6f, .6f, 7 + 6 * r(), 3.4f);
-                    else if (q > .985f && c > 14)
+                    const bool wood = w.forest(x, z) > .4f; // the forest is planted by itself: see woods()
+                    if (q < .10f * near * (1 + 3 * smooth(.55f, .7f, groves))) {
+                        const float h = 7 + 6 * r();
+                        if (!wood)
+                            put(ThingKind::Acacia, {x, 0, z}, f, .6f, .6f, h, 3.4f);
+                    } else if (q > .985f && c > 14 && !wood)
                         put(ThingKind::House, {x, 0, z}, f, 4.2f, 4, 3.6f, 12);
-                    else if (q > .955f)
+                    else if (q > .955f && !wood)
                         put(ThingKind::Banana, {x, 0, z}, f, .5f, .5f, 3.4f, 3);
                 } else {
                     if (q < .16f * near * (.4f + 2.2f * smooth(.45f, .7f, groves)))
@@ -346,6 +353,30 @@ struct Scatter {
             w.tiles[size_t(w.tileOf(z) * w.tilesAcross() + w.tileOf(x))].push_back(t);
         }
         yards();
+        woods();
+    }
+    /// The mountain forest. Thick where it is seen from a road, thinner where only its outline shows, and the ground
+    /// between the trunks is never bare.
+    void woods() {
+        constexpr float kEach = 8.5f;
+        const int from = int((-3300 + World::kReach) / kEach), to = int((3400 + World::kReach) / kEach);
+        for (int j = 0; j < int((World::kReach - 1300) / kEach); ++j)
+            for (int i = from; i < to; ++i) {
+                const float x = -World::kReach + kEach * (float(i) + r()),
+                            z = -World::kReach + kEach * (float(j) + r()), q = r();
+                if (w.forest(x, z) < .35f + .4f * r())
+                    continue;
+                const float c = w.clear(x, z), much = c < 34 ? 1.f : c < 80 ? .5f : .22f;
+                if (c < 2.6f || w.land(x, z) > 330)
+                    continue;
+                const float f = r() * 6.2832f;
+                if (q < .36f * much)
+                    put(ThingKind::Cedar, {x, 0, z}, f, .42f + .45f * r() * r(), .5f, 14 + 13 * r(), 5.6f);
+                else if (q < .72f * much && c < 45)
+                    put(ThingKind::Fern, {x, 0, z}, f, .7f, .7f, .8f + .9f * r(), 3.4f, false);
+                else if (q > .975f && c < 60)
+                    put(ThingKind::Rock, {x, 0, z}, f, .7f + 1.3f * r(), 1, 1, 6);
+            }
     }
     /// The middle of every block: what people do and keep behind the shops. Tin fences make alleys of it, with gaps
     /// wide enough for a car, so there is always a way through.

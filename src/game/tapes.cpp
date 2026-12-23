@@ -11,7 +11,7 @@ std::vector<Tape> list() {
         {"gikomba", "Mitumba", "Gikomba", "Between the sheds, where the bales come in.", -654, 440, 12, {}},
         {"mabati", "Mabati", "Gikomba", "Tin walls on every side.", -435, 622, 10, {}},
         {"fundi", "Fundi wa Radio", "Gikomba", "The far corner, past the last workshop.", -699, 699, 12, {}},
-        {"majani", "Majani Mabichi", "Majani Highlands", "In the tea, inside the big loop.", 770, -3060, 22, {}},
+        {"majani", "Majani Mabichi", "Majani Highlands", "Under the trees, inside the big loop.", 771, -3066, 22, {}},
         {"ukungu", "Ukungu", "Majani Highlands", "Up where the mist sits in the morning.", 1436, -3422, 25, {}},
         {"baridi", "Baridi Kali", "Majani Highlands", "On the way up, before the first tea.", 420, -2560, 25, {}},
         {"kona", "Kona Kali", "The Escarpment", "Inside a hairpin, where nobody ever stops.", -2510, -150, 14, {}},

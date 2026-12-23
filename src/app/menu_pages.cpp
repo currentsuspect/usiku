@@ -276,7 +276,7 @@ void Menu::settings(Hud& h, const Game& g) {
         const char* about;
     };
     const Row all[] = {
-        {"Picture", pic[c.quality], "Rich smooths edges better, from the next time the game starts."},
+        {"Picture", pic[c.quality], "How far off things are drawn in full. Rich sees the furthest."},
         {"Sound", c.volume ? std::to_string(c.volume * 10) + "%" : "Off", "Everything at once: engine, street, rain."},
         {"Gears", c.automatic ? "Automatic" : "By hand", "By hand, Q and E change down and up."},
         {"Screen", c.fullscreen ? "Whole screen" : "Window", "A window can sit beside other things."}};

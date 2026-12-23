@@ -234,10 +234,13 @@ void Car::rails(const World& world, V3& force, V3& torque) {
         const float lat = dot(p - r.p, right3), sd = lat < 0 ? -1.f : 1.f,
                     in = std::fabs(lat) - (road.railGap() - 0.10f);
         const int side = road.rail[size_t(road.loop ? ((k % n) + n) % n : std::clamp(k, 0, n - 1))];
-        if (!(side & (lat < 0 ? 1 : 2)) || in <= 0 || in > 1.1f)
+        if (!(side & (lat < 0 ? 1 : 2)) || in <= 0 || in > 2.5f)
             continue;
         const V3 nn = right3 * -sd, cv = vel + cross(om, a);
-        const float vn = dot(cv, nn), push = std::max(0.f, in * 110000 - vn * 9000);
+        const float vn = dot(cv, nn);
+        // It gives a little, then it folds and holds: folding only ever slows a car, and never throws it back
+        const float folds = std::max(0.f, -vn) * 120000 * std::clamp(in - .1f, 0.f, .6f),
+                    push = std::max(0.f, in * 110000 - vn * 9000) + folds;
         V3 along = cv - nn * vn;
         along.y = 0;
         if (vn < -1.2f)

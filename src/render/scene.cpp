@@ -71,9 +71,9 @@ V3 skyAt(float h, float s, float night, float day, float rain, float city) {
 Quality quality(int level) {
     Quality q;
     if (level == 0)
-        q = {0, {150, 500, 2600, 60}};
+        q = {{150, 500, 2600, 60}};
     else if (level == 1)
-        q = {0, {190, 700, 3600, 90}};
+        q = {{190, 700, 3600, 90}};
     return q;
 }
 Pictures paintPictures(const char* fontFile) {
@@ -85,7 +85,7 @@ Pictures paintPictures(const char* fontFile) {
     return p;
 }
 Scene::Scene(const World& world, const Pictures& pictures, const Quality& q)
-    : tiles(world), canvas(q.samples), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
+    : tiles(world), w(world), sky{program(kSkyV, std::string(kCommon) + kSkyF)},
       land{program(std::string(kCommon) + kWind + kWorldV, std::string(kCommon) + kWorldF)},
       depth{program(std::string(kDepthV) + kWind + kDepthMain, "#version 330 core\nvoid main() {}")},
       car{program(kCarV, std::string(kCommon) + kCarF)}, carDepth{program(kCarV, kCarDepthF)},
