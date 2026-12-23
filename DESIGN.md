@@ -60,3 +60,16 @@ your own ghost on every route, new events, weather and rivals each night.
 
 ## Budget
 HD Graphics 4000, two cores, 1366x768, 60 frames a second: 16.7 ms a frame.
+
+## The standard
+Usiku is built like a commercial open-world game with an identity of its own: East Africa at night, drawn by hand.
+- **A place, not a set of roads.** Districts that differ, surfaces with history, weather, a day that turns, people with
+  something to do. Hidden spots, short cuts and views that reward driving about with no job at all.
+- **Everything touches everything.** Driving, exploring, building the car, reputation, jobs, rivals, the police and money
+  feed each other. There is always something to do and never one fixed order.
+- **Screens are designed, not merely working.** One hierarchy, one set of letters, spacing and colours, icons drawn for this
+  game, movement that means something, an answer to every important action, nothing that is only decoration.
+- **Depth before count.** Before adding anything: how does it look and feel, how is it found, what does it answer back, does
+  it belong here, and is it a reason to keep playing?
+- **All of it at 60** on the machine described below.
+

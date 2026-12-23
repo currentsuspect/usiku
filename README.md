@@ -21,7 +21,7 @@ Linux, a C++20 compiler, CMake, Ninja, SDL3 and FreeType.
     cmake --build build
     ./build/usiku
 
-Arrow keys or WASD to drive, space for the handbrake, C for the camera, R to be put back on the road, Enter at a pair of
+Arrow keys or WASD to drive, space for the handbrake, M for the map, C for the camera, R to be put back on the road, Enter at a pair of
 violet flares to race, Esc for the menu.
 
     ctest --test-dir build        # drives, crashes, races and measures without a window

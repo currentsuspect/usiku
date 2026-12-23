@@ -70,7 +70,7 @@ struct Text {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kAtlas, kAtlas, 0, GL_RED, GL_UNSIGNED_BYTE, px.data());
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        s.make(120000, {2, 2, 4});
+        s.make(180000, {2, 2, 4});
     }
     /// Puts a drawing of `size` pixels into a free corner of the letter sheet and returns where it is.
     Glyph picture(const std::vector<unsigned char>& mask, int size) {

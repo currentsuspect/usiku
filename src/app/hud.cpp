@@ -1,5 +1,6 @@
 #include "app/hud.hpp"
 
+#include "app/icons.hpp"
 #include "render/logo.hpp"
 #include "render/shaders.hpp"
 Hud::Hud(int width, int height, const std::string& assets)
@@ -59,6 +60,26 @@ void Hud::line(V3 a, V3 b, float width, const Ink& i) {
         return;
     const V3 s{-d.y / l * width, d.x / l * width, 0}, e = d * (.5f / l);
     quad(a - s - e, b - s + e, b + s + e, a + s - e, i);
+}
+/// A strip from a to b with soft sides, `w` to either side of the middle, that may fade along its length.
+void Hud::ribbon(V3 a, V3 b, float w, const Ink& c, float ka, float kb) {
+    const float dx = b.x - a.x, dy = b.y - a.y, l = std::hypot(dx, dy);
+    if (ka + kb <= 0 || l < 1e-3f)
+        return;
+    const float nx = -dy / l, ny = dx / l, core = std::max(.2f, w - .5f), rim = w + .7f;
+    auto put = [&](V3 p, float side, float alpha) {
+        t.s.v.push_back({p.x + nx * side, p.y + ny * side, -1, -1, {c.c[0], c.c[1], c.c[2], alpha}});
+    };
+    const float pa = c.c[3] * ka, pb = c.c[3] * kb;
+    const float edges[3][4] = {{-rim, 0, -core, 1}, {-core, 1, core, 1}, {core, 1, rim, 0}};
+    for (auto& e : edges) {
+        put(a, e[0], pa * e[1]);
+        put(b, e[0], pb * e[1]);
+        put(b, e[2], pb * e[3]);
+        put(a, e[0], pa * e[1]);
+        put(b, e[2], pb * e[3]);
+        put(a, e[2], pa * e[3]);
+    }
 }
 void Hud::disc(V3 at, float r, const Ink& i) {
     auto put = [&](float a, float far, float k) {
@@ -132,6 +153,8 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
             t.text(t.small, X / 2, 120 * k, std::to_string(int(std::fabs(g.car.drift()) * 57.3f + .5f)) + " degrees",
                    ink::Dim, .5f);
     }
+    if (g.mode == Game::Mode::Drive && g.guide.on())
+        turning(g);
     if (g.mode == Game::Mode::Drive) {
         t.text(t.small, 44 * k, 54 * k, "KES " + Hud::money(g.me.money), ink::Paper);
         t.text(t.small, 44 * k, 78 * k, "Level " + std::to_string(g.me.level()), ink::Dim);
@@ -142,29 +165,52 @@ void Hud::driving(const Game& g, V3 heading, V3 at, V3 facing, float dt) {
                    g.open(*e) ? std::string(kindName(e->kind)) + ". Press Enter to race."
                               : "Opens at level " + std::to_string(e->level) + ".",
                    ink::Hot, .5f);
-        } else if (message > 0) {
+        } else if (message > 0 && !g.guide.on()) {
             message -= g.gas > 0 ? dt : 0;
             const Ink c = ink::Paper.fade(std::min(1.f, message) * .85f);
             // Lit windows can be right behind the words: a strip of night that fades out to both sides
-            const float mid = Y * .17f + 7 * k, high = 34 * k, reach = 420 * k;
-            auto put = [&](float x, float y, float dark) {
-                t.s.v.push_back({X / 2 + x,
-                                 mid + y,
-                                 -1,
-                                 -1,
-                                 {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], dark * std::min(1.f, message)}});
-            };
-            for (float sd : {-1.f, 1.f})
-                for (float up : {-1.f, 1.f}) {
-                    put(0, 0, .8f), put(sd * reach * .7f, 0, .7f), put(sd * reach * .7f, up * high, 0);
-                    put(0, 0, .8f), put(sd * reach * .7f, up * high, 0), put(0, up * high, 0);
-                    put(sd * reach * .7f, 0, .7f), put(sd * reach, 0, 0), put(sd * reach * .7f, up * high, 0);
-                }
+            shade(X / 2, Y * .17f + 7 * k, 420 * k, 34 * k, .8f * std::min(1.f, message));
             t.text(t.small, X / 2, Y * .17f,
                    "Arrows or WASD to drive. Space for the handbrake. R puts you back on the road.", c, .5f);
-            t.text(t.small, X / 2, Y * .17f + 24 * k, "C camera. M gears. Esc for the menu.", c, .5f);
+            t.text(t.small, X / 2, Y * .17f + 24 * k, "M for the map. C camera. Esc for the menu.", c, .5f);
         }
     }
+}
+/// The next turn: which way, how far, onto what.
+void Hud::turning(const Game& g) {
+    const Guide::Turn& n = g.guide.next;
+    const float x = X / 2, y = 62 * k, soon = n.way && n.way != 2 ? smooth(160, 60, n.metres) : 0;
+    const Icon sign = n.way == 2 ? Icon::Back : n.way < 0 ? Icon::Left : n.way > 0 ? Icon::Right : Icon::Ahead;
+    auto far = [](float m) {
+        char b[24];
+        if (m < 950)
+            snprintf(b, sizeof b, "%d m", int(m / 10 + .5f) * 10);
+        else
+            snprintf(b, sizeof b, "%.1f km", double(m / 1000));
+        return std::string(b);
+    };
+    const std::string what = n.way == 2 ? "Turn round" : far(n.metres),
+                      onto = n.way && n.way != 2 ? n.onto : g.guide.name;
+    const float w = std::max(t.width(t.mid, what), t.width(t.small, onto)) + 62 * k, left = x - w / 2;
+    shade(x, y + 2 * k, w * .5f + 130 * k, 52 * k, .72f);
+    const Ink c{{mix(ink::Paper.c[0], ink::Hot.c[0], soon), mix(ink::Paper.c[1], ink::Hot.c[1], soon),
+                 mix(ink::Paper.c[2], ink::Hot.c[2], soon), 1}};
+    icon(*this, sign, left + 20 * k, y, (32 + 5 * soon) * k, c);
+    t.text(t.mid, left + 54 * k, y + 2 * k, what, c, 0, true);
+    t.text(t.small, left + 54 * k, y + 24 * k, onto, ink::Dim);
+}
+/// A pool of night behind words, thinning out to nothing on all sides.
+void Hud::shade(float x, float y, float w, float h, float dark) {
+    auto put = [&](float a, float b, float d) {
+        t.s.v.push_back({x + a * w, y + b * h, -1, -1, {ink::Night.c[0], ink::Night.c[1], ink::Night.c[2], d}});
+    };
+    const float in = .62f;
+    for (float a : {-1.f, 1.f})
+        for (float b : {-1.f, 1.f}) {
+            put(0, 0, dark), put(a * in, 0, dark * .85f), put(a * in, b, 0);
+            put(0, 0, dark), put(a * in, b, 0), put(0, b, 0);
+            put(a * in, 0, dark * .85f), put(a, 0, 0), put(a * in, b, 0);
+        }
 }
 void Hud::dial(const Game& g) {
     const float rx = X - 48 * k, by = Y - 46 * k, w = 252 * k, x0 = rx - w, y0 = by + 14 * k,
@@ -240,25 +286,7 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
         return V3{cx + dot(d, r) * zoom, cy - dot(d, f) * zoom, 0};
     };
     auto rim = [&](V3 q) { return smooth(rad, rad * .55f, std::hypot(q.x - cx, q.y - cy)); };
-    auto ribbon = [&](V3 a, V3 b, float w, const Ink& c) {
-        const float ka = rim(a), kb = rim(b), dx = b.x - a.x, dy = b.y - a.y, l = std::hypot(dx, dy);
-        if (ka + kb <= 0 || l < 1e-3f)
-            return;
-        const float nx = -dy / l, ny = dx / l, core = std::max(.2f, w * k - .5f), rim2 = w * k + .7f;
-        auto put = [&](V3 p, float side, float alpha) {
-            t.s.v.push_back({p.x + nx * side, p.y + ny * side, -1, -1, {c.c[0], c.c[1], c.c[2], alpha}});
-        };
-        const float pa = c.c[3] * ka, pb = c.c[3] * kb;
-        const float edges[3][4] = {{-rim2, 0, -core, 1}, {-core, 1, core, 1}, {core, 1, rim2, 0}};
-        for (auto& e : edges) {
-            put(a, e[0], pa * e[1]);
-            put(b, e[0], pb * e[1]);
-            put(b, e[2], pb * e[3]);
-            put(a, e[0], pa * e[1]);
-            put(b, e[2], pb * e[3]);
-            put(a, e[2], pa * e[3]);
-        }
-    };
+    auto ribbon = [&](V3 a, V3 b, float w, const Ink& c) { this->ribbon(a, b, w * k, c, rim(a), rim(b)); };
     const World& w = g.world;
     const float reach = rad / zoom;
     for (int pass = 0; pass < 2; ++pass)
@@ -272,9 +300,9 @@ void Hud::minimap(const Game& g, V3 at, V3 heading, V3 facing) {
                     for (int i = from; i < from + 24; i += 4)
                         ribbon(on(road.at(i).p), on(road.at(i + 4).p), (big ? 2.f : 1.4f) + (pass ? 0 : 2), c);
                 }
-    if (g.race) {
-        const Route& way = g.race->route;
-        const int here = g.race->all[0].at, n = int(way.p.size());
+    if (g.race || g.guide.on()) {
+        const Route& way = g.race ? g.race->route : g.guide.route;
+        const int here = g.race ? g.race->all[0].at : g.guide.at, n = int(way.p.size());
         for (int i = -20; i < 320; i += 4) {
             if (!way.loop && (here + i < 0 || here + i + 4 >= n))
                 continue;
