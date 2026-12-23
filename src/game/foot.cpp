@@ -211,7 +211,17 @@ void Foot::step(FootKeys& k, const Car& car, const Traffic& traffic, float dt, c
         const V3 f = facing();
         go += V3{-f.z, 0, f.x} * (float(k.right) - float(k.left));
         b.wish.move = len(go) > .1f ? norm(go) : V3{};
-        b.wish.run = k.run;
+        // Held or tapped once: a keyboard cannot always tell three held keys from two, and a thumb gets tired
+        if (k.run && !shift)
+            running = !running || b.pace < 2.5f;
+        shift = k.run;
+        rested = len(go) > .1f ? 0 : rested + dt;
+        if (rested > .25f || k.guard || b.act != Act::Free)
+            running = false;
+        b.wish.run = k.run || running;
+        // On the run, left and right bring you round: eye and all, so ahead stays ahead
+        if (b.wish.run && k.ahead && !k.guard)
+            yaw -= (float(k.right) - float(k.left)) * 1.5f * dt;
         b.wish.guard = k.guard && !b.carrying;
         look(k, dt);
         b.wish.look = aim;

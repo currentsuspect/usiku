@@ -1,4 +1,5 @@
 // Bodies: skin faces outwards, feet that are down stay down, and nothing jumps when somebody changes their mind.
+#include "game/foot.hpp"
 #include "render/figure.hpp"
 
 #include <cstdio>
@@ -63,6 +64,37 @@ int main() {
         }
     need(slide < .10f, "feet on the ground stay where they were put, as a share of the speed", slide);
     need(deep < .005f, "and never sink into it", deep);
+    // People walk like people: arm against leg, weight over the foot that carries, a leg that is nearly straight there
+    float same = 1e9f, beside = 1e9f, squat = 0, aloft = 0;
+    for (float v : {1.25f, 2.0f, 3.4f, 6.2f}) {
+        Body w;
+        w.pace = v;
+        w.vel = {0, 0, -v};
+        float arms = 0, over = 0, off = 0;
+        for (int i = 0; i < 200; ++i) {
+            w.stride = float(i) / 200;
+            const Stance s = stanceOf(w, 0, 0, 0);
+            arms -= (s.foot[0].z - s.foot[1].z) * (s.hand[0].z - s.hand[1].z);
+            const bool down[2] = {s.foot[0].y < kAnkle + .001f, s.foot[1].y < kAnkle + .001f};
+            if (down[0] != down[1])
+                over += s.pelvis.x * (down[0] ? -1.f : 1.f);
+            off += s.foot[0].y > kAnkle + .06f && s.foot[1].y > kAnkle + .06f ? .5f : 0;
+            if (v < 2.5f && std::fabs(s.foot[0].z) < .05f && down[0]) {
+                const V3 hip = s.pelvis + swung({-.088f, -.045f, 0}, s.hips);
+                V3 ankle = s.foot[0];
+                const V3 knee = bend(hip, ankle, kThigh, kShin, {0, 0, -1});
+                squat = std::max(squat, std::acos(dot(norm(hip - knee), norm(knee - ankle))) * 57.3f);
+            }
+        }
+        same = std::min(same, arms);
+        beside = std::min(beside, over);
+        if (v > 3)
+            aloft = aloft > 0 ? std::min(aloft, off) : off;
+    }
+    need(same > 0, "each arm swings with the other side's leg, at every pace", same);
+    need(beside > 0, "the hips lean over the foot that carries", beside);
+    need(squat < 27, "nobody squats their way down the street, degrees of knee", squat);
+    need(aloft > 10, "a run has both feet off the ground now and then", aloft);
     // Whatever the body does, hands and head move at a speed a body could
     const World world;
     Folk folk(world);
@@ -101,6 +133,34 @@ int main() {
     // An arm folded into its own shoulder flips over at the smallest move, so this also finds bad poses
     need(quick < 24, "nothing on a body moves faster than a fast fist, m/s", quick);
     printf("      %s\n", when);
+    // One tap runs until you stand still, and left and right bring you round while you do
+    for (float way : {-1.f, 1.f}) {
+        Foot foot(world);
+        Car car;
+        car.place(world, {60, 0, 300}, {0, 0, -1});
+        const Spot road = world.nearest(0, 200);
+        foot.stand(world.at(road).p, 0);
+        const Traffic none;
+        FootKeys k;
+        const float from = foot.yaw;
+        float quick2 = 0;
+        for (int i = 0; i < 150; ++i) {
+            k.ahead = true;
+            k.run = i < 10;
+            k.left = way < 0 && i > 60;
+            k.right = way > 0 && i > 60;
+            foot.step(k, car, none, .01f);
+            quick2 = std::max(quick2, foot.folk.me().pace);
+        }
+        need(quick2 > 5, "one tap is enough to run", quick2);
+        need((from - foot.yaw) * way > .7f, way < 0 ? "left turns left on the run" : "right turns right on the run",
+             from - foot.yaw);
+        for (int i = 0; i < 100; ++i)
+            k = {}, foot.step(k, car, none, .01f);
+        for (int i = 0; i < 100; ++i)
+            k = {}, k.ahead = true, foot.step(k, car, none, .01f);
+        need(foot.folk.me().pace < 2.3f, "and after standing still it is a walk again", foot.folk.me().pace);
+    }
     // Everybody keeps their place in memory however many arrive: a fight holds on to them
     const Body* first = &folk.me();
     for (int i = 0; i < 100; ++i)

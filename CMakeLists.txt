@@ -39,6 +39,8 @@ add_executable(tile_check tools/tile_check.cpp)
 target_link_libraries(tile_check usiku_shapes)
 add_executable(body_check tools/body_check.cpp)
 target_link_libraries(body_check usiku_shapes)
+add_executable(film tools/film.cpp)
+target_link_libraries(film usiku_shapes)
 add_executable(sharp_check tools/sharp_check.cpp)
 target_include_directories(sharp_check PRIVATE src)
 
