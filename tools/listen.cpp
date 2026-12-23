@@ -1,6 +1,7 @@
 // Renders a scripted drive to a WAV and prints loudness, peaks and how long the sound takes to make.
 #include "audio/foley.hpp"
 #include "audio/sound.hpp"
+#include "game/garage.hpp"
 #include "sim/car.hpp"
 
 #include <chrono>
@@ -39,9 +40,10 @@ bool shorts(std::vector<float>& out) {
     return ok;
 }
 /// The engine against the wind and the road, in dB: the same second with it running and without.
-bool above() {
-    auto level = [](float rpm, float load, float kmh, bool runs) {
+bool above(Motor motor) {
+    auto level = [motor](float rpm, float load, float kmh, bool runs) {
         Hear h;
+        h.motor = motor;
         h.rpm = rpm, h.load = load, h.throttle = load, h.boost = load, h.speed = kmh / 3.6f, h.running = runs;
         h.dark = 0;
         CarSound c(48000);
@@ -61,7 +63,7 @@ bool above() {
         float rpm, load, kmh, least;
     } all[] = {{"pulling at 130", 6600, 1, 130, 12},
                {"pulling at 170", 6600, 1, 170, 9},
-               {"foot off at 100", 5000, 0, 100, 6},
+               {"foot off at 100", 5000, 0, 100, motor == Motor::Six ? 6.f : 4.f},
                {"foot off at 140", 6000, 0, 140, 3}};
     bool ok = true;
     for (auto& a : all) {
@@ -73,6 +75,81 @@ bool above() {
     const float mid = level(5000, 1, 90, true), top = level(7000, 1, 90, true), change = 10 * std::log10(top / mid);
     printf("from 5000 to 7000 rpm it gets %+.1f dB louder%s\n", change, change > -1.5f ? "" : "  FAILED");
     return ok && change > -1.5f;
+}
+/// One second of an engine held at some revs, on its own.
+std::vector<float> held(Motor m, float rpm, float load) {
+    Hear h;
+    h.motor = m, h.rpm = rpm, h.load = load, h.throttle = load, h.boost = load, h.dark = 0, h.turbo = m == Motor::Six;
+    CarSound c(48000);
+    std::vector<float> all, b(960);
+    for (int i = 0; i < 200; ++i) {
+        c.render(h, b.data(), 480);
+        for (size_t k = 0; i >= 100 && k < b.size(); k += 2)
+            all.push_back(b[k] + b[k + 1]);
+    }
+    return all;
+}
+/// How much of one pitch there is in it, beside everything.
+float pitch(const std::vector<float>& x, float hz) {
+    double re = 0, im = 0, all = 0;
+    for (size_t i = 0; i < x.size(); ++i) {
+        const double a = 6.283185307 * hz * double(i) / 48000;
+        re += x[i] * std::cos(a), im += x[i] * std::sin(a), all += x[i] * x[i];
+    }
+    return float(2 * (re * re + im * im) / (double(x.size()) * all));
+}
+/// Two cars, two engines: nobody should have to look to know which one it is.
+bool apart() {
+    bool ok = true;
+    for (float rpm : {1500.f, 3000.f, 5000.f, 6800.f}) {
+        const std::vector<float> six = held(Motor::Six, rpm, .9f), three = held(Motor::Three, rpm, .9f);
+        double a = 0, b = 0;
+        for (size_t i = 0; i < six.size(); ++i)
+            a += six[i] * six[i], b += three[i] * three[i];
+        // What fires three times where the other fires six has everything in between as well
+        const float beat = rpm / 40;
+        float much = 0, other = 0;
+        for (float odd : {1.f, 3.f, 5.f, 7.f})
+            much += pitch(three, beat * odd), other += pitch(six, beat * odd);
+        const float louder = 10 * std::log10(float(b / a));
+        const bool good = much > 2 * other && std::fabs(louder) < 5;
+        printf("%4.0f rpm: the small one's own beat %.4f of it, in the big one %.4f, %+.1f dB beside it%s\n", rpm, much,
+               other, louder, good ? "" : "  FAILED");
+        ok = ok && good;
+    }
+    return ok;
+}
+/// The aunt's car from the key to the top of third, into the same file.
+bool bee(const World& world, std::vector<float>& out) {
+    Car c;
+    c.s = factory(Model::Nyuki);
+    const RoadPoint& start = world.at({world.roadNamed("Barabara ya Kaskazini"), 12, 0});
+    c.place(world, start.p, start.dir);
+    CarSound s(48000);
+    Hear e;
+    e.motor = Motor::Three, e.turbo = 0, e.dark = 0;
+    Hands h;
+    std::vector<float> buf(240);
+    float quiet = 0, pk = 0;
+    for (float t = 0; t < 17; t += 1 / 400.f) {
+        const bool on = t > .5f;
+        Keys k{.gas = t > 3.5f && t < 13, .brake = t > 14.5f};
+        c.step(world, h(k, c, 1 / 400.f), 1 / 400.f);
+        e.from(c, h.gas);
+        e.running = on;
+        s.render(e, buf.data(), 120);
+        for (float x : buf) {
+            if (!std::isfinite(x))
+                return false;
+            pk = std::max(pk, std::fabs(x));
+            if (t > .6f && t < 1.1f)
+                quiet = std::max(quiet, std::fabs(x));
+            out.push_back(x);
+        }
+    }
+    printf("the key: %.2f on the starter, %.2f at the loudest%s\n", quiet, pk,
+           quiet > .02f && pk < .99f ? "" : "  FAILED");
+    return quiet > .02f && pk < .99f;
 }
 int main(int argc, char** argv) {
     static World world;
@@ -132,7 +209,8 @@ int main(int argc, char** argv) {
         }
     }
     printf("making the sound takes %.1f%% of one core\n", busy / 30 * 100);
-    const bool heard = above(), good = shorts(out) && heard;
+    const bool heard = above(Motor::Six), small = above(Motor::Three), two = apart(), key = bee(world, out),
+               good = shorts(out) && heard && small && two && key;
     if (argc > 1) {
         FILE* f = fopen(argv[1], "wb");
         const unsigned bytes = unsigned(out.size() * 4),

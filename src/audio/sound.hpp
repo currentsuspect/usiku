@@ -4,17 +4,37 @@
 #include <array>
 #include <atomic>
 struct Car;
+/// What kind of engine it is. Everything that makes one sound unlike another is a number in here.
+struct Engine {
+    int cylinders;
+    std::array<float, 6> size, late;        // how hard each one fires, and how far off its beat, no two alike
+    float push, quick;                      // how long a firing pushes, seconds, and what high revs take off it
+    float header, header2, back;            // the pipes from the head, seconds, and how much comes back up them
+    float pipe, pipeBack;                   // the long one under the floor
+    float shut, open, sing, singTop, voice; // the muffler: how dull at rest, how open flat out, and what it hums
+    float body, bodyQ, bodyMuch, boom, boomQ, boomMuch;
+    float spool, pops;                    // how much of a turbo it has, and how readily it bangs
+    float gears, gearsMuch, tick, breath; // the whine of the gearbox, the valves, and the intake
+    float lope, tin, shout, much;         // unsteady at idle; a loose heat shield; the top end; and all of it
+    float crank;                          // seconds on the starter
+};
+enum class Motor : uint8_t { Six, Three }; // the Kifaru's, and the Nyuki's
+const Engine& engine(Motor m);
 /// What the car is doing, as the sound needs it. Written by the game, read by the audio thread, one number at a time.
 struct Hear {
     std::atomic<float> rpm{900}, load{0}, throttle{0}, boost{0}, cut{0}, speed{0}, slideF{0}, slideR{0}, side{0},
         rough{0}, shift{0}, inside{0}, volume{1}, wallL{0}, wallR{0}, village{0}, scrape{0}, nearGap{99}, running{1},
         nearPan{0}, nearRush{0}, nearKind{0}, horn{0}, rain{0}, wood{0}, dark{1}, siren{0}, sirenPan{0}, sirenRush{0},
-        music{0};                   // 1 while the car's own radio is what you hear: the shops' radios keep out of it
+        music{0}, // 1 while the car's own radio is what you hear: the shops' radios keep out of it
+        wet{0},   // the road under it, 0 dry .. 1 running with water
+        turbo{1}; // how much of one has been fitted
+    std::atomic<Motor> motor{Motor::Six};
     std::atomic<unsigned> bangs{0}; // counts the loud exhaust cracks, so the picture can show a flame for each
     void from(const Car& c, float throttleFoot);
 };
-/// A straight six you can hear thinking: every cylinder fires on its own, down a pipe that rings, into a muffler.
-/// Then the turbo, the intake, the gears, four tyres, the road and the air. No recordings.
+/// An engine you can hear thinking: every cylinder fires on its own, down a pipe that rings, into a muffler. A big
+/// straight six, or a small three that never quite keeps still. Then the turbo, the intake, the gears, four tyres, the
+/// road and the air. No recordings.
 class CarSound {
 public:
     explicit CarSound(float rate);
@@ -35,6 +55,13 @@ private:
     asnd::Svf pipeLp, muffle, sing, body, boom, intake, tick, blow, grav, rumble;
     std::array<asnd::Svf, 4> squeal;
     asnd::Smooth on; // the engine is off while its driver walks about
+    Motor motor = Motor::Six;
+    void fit(Motor m);
+    float crank = 9; // seconds since the key was turned
+    bool ran = true; // at the last look
+    asnd::Svf starter, shield, spray[2], sheet;
+    asnd::Smooth damp;
+    asnd::Sine whirr, whirr2;
     asnd::Smooth rpm, load, thr, boost, speed, sf, sr, side, rough, cut, inside, vol;
     asnd::DcBlock dc;
     asnd::Sine turbo, turbo2, whine;

@@ -3,6 +3,78 @@
 #include "sim/car.hpp"
 using namespace asnd;
 constexpr float kCar = .70f; // the car against the world around it, and the music in it
+const Engine& engine(Motor m) {
+    static const Engine all[] = {
+        // A straight six with a turbo: even, deep, and it shouts at the top
+        {.cylinders = 6,
+         .size = {1.00f, 0.93f, 1.05f, 0.96f, 1.07f, 0.91f},
+         .late = {0, 0.006f, -0.004f, 0.003f, -0.006f, 0.005f},
+         .push = .00105f,
+         .quick = .00050f,
+         .header = .00183f,
+         .header2 = .00196f,
+         .back = .50f,
+         .pipe = .0097f,
+         .pipeBack = .40f,
+         .shut = 620,
+         .open = 5200,
+         .sing = 620,
+         .singTop = 900,
+         .voice = 1,
+         .body = 165,
+         .bodyQ = 1.1f,
+         .bodyMuch = .45f,
+         .boom = 82,
+         .boomQ = 1.6f,
+         .boomMuch = .6f,
+         .spool = 1,
+         .pops = 1,
+         .gears = 23,
+         .gearsMuch = .010f,
+         .tick = .05f,
+         .breath = 1,
+         .lope = .05f,
+         .tin = 0,
+         .shout = .95f,
+         .much = 1,
+         .crank = .55f},
+        // Three small ones and nothing to hide them: an uneven thrum at rest, a hard buzz when it is wrung out, a thin
+        // pipe, straight-cut gears, and a heat shield that has been loose for years
+        {.cylinders = 3,
+         .size = {1.00f, 0.84f, 1.10f, 0, 0, 0},
+         .late = {0, 0.014f, -0.009f, 0, 0, 0},
+         .push = .00050f,
+         .quick = .00026f,
+         .header = .00060f,
+         .header2 = .00060f,
+         .back = .62f,
+         .pipe = .0046f,
+         .pipeBack = .42f,
+         .shut = 1300,
+         .open = 7600,
+         .sing = 880,
+         .singTop = 1050,
+         .voice = 3.0f,
+         .body = 262,
+         .bodyQ = 2.0f,
+         .bodyMuch = .30f,
+         .boom = 118,
+         .boomQ = 1.5f,
+         .boomMuch = .34f,
+         .spool = 0,
+         .pops = .16f,
+         .gears = 37,
+         .gearsMuch = .030f,
+         .tick = .17f,
+         .breath = 1.7f,
+         .lope = .11f,
+         .tin = 1,
+         .shout = .10f,
+         .much = 1.95f,
+         .crank = .70f},
+    };
+    return all[size_t(m)];
+}
 void Hear::from(const Car& c, float foot) {
     auto set = [](std::atomic<float>& a, float v) { a.store(v, std::memory_order_relaxed); };
     set(rpm, c.rpm);
@@ -44,8 +116,7 @@ CarSound::CarSound(float rate) : R(rate) {
     headLp[0].set(6200, 0.6f, R);
     headLp[1].set(5800, 0.6f, R);
     pipeLp.set(2600, 0.6f, R);
-    body.set(165, 1.1f, R);
-    boom.set(82, 1.6f, R);
+    fit(Motor::Six);
     tick.set(5200, 0.8f, R);
     roadLr[0].set(250, 0.6f, R);
     roadLr[1].set(290, 0.6f, R);
@@ -96,6 +167,20 @@ CarSound::CarSound(float rate) : R(rate) {
     grav.set(1500, 0.7f, R);
     rumble.set(60, 0.8f, R);
 }
+void CarSound::fit(Motor m) {
+    motor = m;
+    const Engine& e = engine(m);
+    body.set(e.body, e.bodyQ, R);
+    boom.set(e.boom, e.boomQ, R);
+    starter.set(1250, 1.2f, R);
+    shield.set(2750, 7, R);
+    sheet.set(1050, .5f, R);
+    spray[0].set(3300, .45f, R);
+    spray[1].set(3900, .45f, R);
+    damp.time(.4f, R);
+    cyl = {};
+    last = -1;
+}
 void CarSound::crack(Hear& h, float size) {
     Bang& b = bang[nextBang];
     nextBang = (nextBang + 1) % bang.size();
@@ -115,10 +200,18 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
                 tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
                 tSirRush = get(h.sirenRush), tOwn = get(h.music);
+    if (const Motor m = h.motor.load(std::memory_order_relaxed); m != motor)
+        fit(m);
+    const Engine& E = engine(motor);
+    const float spools = std::max(E.spool, get(h.turbo) * (1 - E.spool) * .7f) * (E.spool > 0 ? get(h.turbo) : 1),
+                tWet = get(h.wet);
+    if (tOn > .5f && !ran)
+        crank = 0; // the key
+    ran = tOn > .5f;
     // Lifting off with the turbo spinning lets the pressure out.
     if (wasThr > 0.5f && tThr < 0.35f && boost.y > 0.42f && blowAge > 0.25f) {
         blowAge = 0;
-        blowSize = boost.y;
+        blowSize = boost.y * spools;
     }
     wasThr = tThr;
     if (tShift > 0.5f && wasShift < 0.5f) {
@@ -128,37 +221,39 @@ void CarSound::render(Hear& h, float* out, int frames) {
         }
     }
     wasShift = tShift;
-    static constexpr float kSize[6] = {1.00f, 0.93f, 1.05f, 0.96f, 1.07f, 0.91f},
-                           kLate[6] = {0, 0.006f, -0.004f, 0.003f, -0.006f, 0.005f}; // no two cylinders are quite alike
+    const float fires = float(E.cylinders);
     for (int f = 0; f < frames; ++f) {
         const float dt = 1 / R;
         wobble += (n4() - wobble) * 0.0006f;
-        const float e = rpm(tRpm) * (1 + wobble * 0.05f * (1 - clamp01((rpm.y - 900) / 2500))), ld = load(tLoad),
+        const float e = rpm(tRpm) * (1 + wobble * E.lope * (1 - clamp01((rpm.y - 900) / 2500))), ld = load(tLoad),
                     th = thr(tThr), bo = boost(tBoost), sp = speed(tSpeed), cu = cut(tCut),
-                    v01 = clamp01((e - 900) / 6400), in = inside(tIn), lives = on(tOn);
-        // --- firing: six times every two turns
+                    v01 = clamp01((e - 900) / 6400), in = inside(tIn),
+                    turning = crank < E.crank ? 1.f : 0.f, // the starter has it
+            lives = on(turning > 0 ? 0.f : tOn);
+        crank += dt;
+        // --- firing: each cylinder once every two turns
         cycle += e / 120 * dt;
         if (cycle >= 1) {
             cycle -= 1;
             last = -1;
         }
-        const int k = std::min(5, int(cycle * 6));
-        if (k != last && cycle * 6 - float(k) >= 0.02f + kLate[k] * 3) {
+        const int k = std::min(E.cylinders - 1, int(cycle * fires));
+        if (k != last && cycle * fires - float(k) >= 0.02f + E.late[size_t(k)] * 3) {
             last = k;
             Fire& c = cyl[size_t(k)];
             const float over = (1 - clamp01(th * 5)) * smooth(2600, 4600, e); // lifted off at revs: rich, lazy burning
             c.age = 0;
-            c.size = kSize[k] * std::min(1.f, 0.20f + 0.80f * v01 + 0.80f * ld) * (1 - 0.92f * cu) *
+            c.size = E.size[size_t(k)] * std::min(1.f, 0.20f + 0.80f * v01 + 0.80f * ld) * (1 - 0.92f * cu) *
                      (1 + 0.07f * n1()) * (over > 0.5f ? 0.55f + 0.5f * n1() : 1);
-            c.tau = (0.00105f - 0.00050f * v01) * (1 + 0.04f * float(k & 1));
+            c.tau = (E.push - E.quick * v01) * (1 + 0.04f * float(k & 1));
             c.dirt = 0.16f + 0.34f * ld + 0.35f * over;
             // Fuel left in the pipe goes off when a stroke lights it, so pops land on the engine's own beat. Most are a
             // soft burble; now and then enough has gathered for a real one, and then it takes a moment to gather again.
-            gap -= 120 / std::max(900.f, e) / 6;
-            if (cu > 0.5f && gap <= 0 && n1.unit() < 0.30f) {
+            gap -= 120 / std::max(900.f, e) / fires;
+            if (cu > 0.5f && gap <= 0 && n1.unit() < 0.30f * E.pops) {
                 crack(h, 0.6f + 0.5f * n1.unit());
                 gap = 0.09f;
-            } else if (th < 0.12f && e > 2100 && gap <= 0 && n5.unit() < fuel * (0.10f + 0.30f * heat)) {
+            } else if (th < 0.12f && e > 2100 && gap <= 0 && n5.unit() < fuel * (0.10f + 0.30f * heat) * E.pops) {
                 const float luck = n5.unit(), size = (0.10f + 0.22f * luck + 0.75f * luck * luck * luck * luck * luck) *
                                                      (0.45f + 0.55f * heat);
                 crack(h, size);
@@ -175,14 +270,14 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 continue;
             const float p = x * std::exp(1 - x) * c.size;
             const float suck = std::exp(-0.30f * (x - 7) * (x - 7));
-            bank[i & 1] += p * (1 + c.dirt * n1()) - 0.22f * suck * c.size;
+            bank[E.cylinders > 3 ? i & 1 : 0] += p * (1 + c.dirt * n1()) - 0.22f * suck * c.size;
             breathe += p;
         }
         // --- headers: each three share a pipe, open at the far end, so the pulse comes back upside down
         float sum = 0;
         for (int b = 0; b < 2; ++b) {
-            const float len2 = R * (b ? 0.00196f : 0.00183f), back = headLp[size_t(b)].lp(header[size_t(b)].get(len2));
-            const float y = bank[b] - 0.50f * back;
+            const float len2 = R * (b ? E.header2 : E.header), back = headLp[size_t(b)].lp(header[size_t(b)].get(len2));
+            const float y = bank[b] - E.back * back;
             header[size_t(b)].put(y);
             sum += y;
         }
@@ -210,13 +305,13 @@ void CarSound::render(Hear& h, float* out, int frames) {
             br += q * (0.5f + x.pan);
         }
         const float pop = bangBody.lp(drive(body2 * 1.6f) + snap * 0.8f), crackL = bangSnap.hp(bl + br) * lives;
-        const float down = pipeLp.lp(pipe.get(R * 0.0097f));
-        const float tail = sum * 0.55f + pop * 1.5f - 0.40f * down;
+        const float down = pipeLp.lp(pipe.get(R * E.pipe));
+        const float tail = sum * 0.55f + pop * 1.5f - E.pipeBack * down;
         pipe.put(tail);
         // --- muffler: opens up with throttle and revs; two resonances give it a chest
         if ((f & 15) == 0) {
-            muffle.set(620 + 5200 * ld * (0.25f + 0.75f * v01) + (1100 + 1300 * (1 - ld)) * v01, 0.8f, R);
-            sing.set(620 + 900 * v01, 1.1f, R);
+            muffle.set(E.shut + E.open * ld * (0.25f + 0.75f * v01) + (1100 + 1300 * (1 - ld)) * v01, 0.8f, R);
+            sing.set(E.sing + E.singTop * v01, 1.1f, R);
             intake.set(330 + 900 * v01, 1.6f, R);
             airLr[0].set(330 + sp * 13 + 90 * gust, 0.55f, R);
             airLr[1].set(370 + sp * 13 - 90 * gust, 0.55f, R);
@@ -230,14 +325,21 @@ void CarSound::render(Hear& h, float* out, int frames) {
             }
         }
         const float t0 = drive(tail * (0.9f + 0.9f * ld));
-        float eng = (muffle.lp(t0) + sing.bp(t0) * (0.5f + 1.1f * v01) * (0.4f + 0.6f * ld)) * 0.80f +
-                    body.bp(t0) * 0.45f * (1 - 0.7f * v01 * (1 - 0.8f * ld)) +
-                    boom.bp(t0) * 0.6f * (1 - 0.8f * v01) * (1 + 1.6f * ld); // pulling, it is felt in the chest
-        eng = dc(eng) * (1 + 0.95f * smooth(4600, 7000, e)); // it should shout at the top, not run out of breath
+        float eng = (muffle.lp(t0) + sing.bp(t0) * E.voice * (0.5f + 1.1f * v01) * (0.4f + 0.6f * ld)) * 0.80f +
+                    body.bp(t0) * E.bodyMuch * (1 - 0.7f * v01 * (1 - 0.8f * ld)) +
+                    boom.bp(t0) * E.boomMuch * (1 - 0.8f * v01) * (1 + 1.6f * ld); // pulling, it is felt in the chest
+        eng = dc(eng) * E.much *
+              (1 + E.shout * smooth(4600, 7000, e)); // it should shout at the top, not run out of breath
         // --- the front of the car
-        const float suckN = intake.bp(n1() * (0.10f + breathe * 0.55f)) * th * (0.4f + 0.6f * v01) * (0.5f + 0.5f * in),
-                    valve = tick.bp(n2()) * breathe * 0.05f * (0.4f + 0.6f * v01);
-        const float spool = bo * (0.35f + 0.65f * v01);
+        const float suckN = intake.bp(n1() * (0.10f + breathe * 0.55f)) * E.breath * th * (0.4f + 0.6f * v01) *
+                            (0.5f + 0.5f * in),
+                    valve = tick.bp(n2()) * breathe * E.tick * (0.4f + 0.6f * v01),
+                    // the loose shield answers only some revs, and a hard pull
+            tin = E.tin > 0 ? shield.bp(n6() * breathe + tail * .25f) * E.tin * .30f *
+                                  (smooth(1900, 2250, e) * smooth(2850, 2500, e) +
+                                   .6f * smooth(4300, 4700, e) * smooth(5500, 5000, e) + .10f)
+                            : 0;
+        const float spool = bo * (0.35f + 0.65f * v01) * spools;
         const float tur = (turbo(2300 + 6900 * spool, R) + 0.5f * turbo2(2300 * 1.502f + 6900 * 1.502f * spool, R)) *
                               spool * spool * 0.018f +
                           n2() * spool * 0.004f;
@@ -245,7 +347,7 @@ void CarSound::render(Hear& h, float* out, int frames) {
         const float bov =
             blowAge < 0.9f ? blow.bp(n3()) * blowSize * std::exp(-blowAge * 5.2f) * smooth(0, 0.018f, blowAge) * 0.42f
                            : 0;
-        const float gear = whine(sp * 23 + e * 0.02f, R) * 0.010f * smooth(8, 40, sp) * (0.3f + 0.7f * ld);
+        const float gear = whine(sp * E.gears + e * 0.02f, R) * E.gearsMuch * smooth(8, 40, sp) * (0.3f + 0.7f * ld);
         shiftAge += dt;
         const float clunk = shiftAge < 0.12f ? std::sin(2 * kPi * 74 * shiftAge) * std::exp(-shiftAge * 55) * 0.22f +
                                                    (shiftAge < 0.01f ? n2() * 0.05f : 0)
@@ -259,6 +361,25 @@ void CarSound::render(Hear& h, float* out, int frames) {
                     rR = roadLr[1].lp(n5()) * roadA,
                     airA = (0.14f * s01 + 0.62f * s01 * s01) * (1 - 0.35f * in) * (1 + 0.25f * gust),
                     aL = airLr[0].bp(n2()) * airA, aR = airLr[1].bp(n6()) * airA;
+        // Water: the tread throws it up, and it tears off in a sheet behind you. Gone the moment you slow down
+        const float sea = damp(tWet) * (1 - ro) * smooth(3, 26, sp), sp1 = n3(), sp2 = n5(),
+                    wash2 = sheet.bp(sp1) * sea * .075f,
+                    wetL = spray[0].bp(sp1) * sea * .085f * (1 - .45f * in) + wash2,
+                    wetR = spray[1].bp(sp2) * sea * .085f * (1 - .45f * in) + wash2;
+        // The starter: a small motor leaning on a big one, slower each time it meets a full cylinder
+        float churn = 0;
+        if (turning > 0) {
+            // One note, give or take: it hardly slows at all, so what you hear of the engine is the push against
+            // each full cylinder, a soft chug under the chatter of the teeth
+            const float beat = crank * 9.5f - std::floor(crank * 9.5f),
+                        hard = std::exp(-beat * 5) * smooth(0, .06f, beat),
+                        hz = 540 * smooth(-.05f, .09f, crank) * (1 - .025f * hard),
+                        w = smooth(0, .02f, crank) * smooth(E.crank, E.crank - .06f, crank);
+            churn = (starter.bp(.35f * drive(3 * whirr(hz, R)) + .20f * whirr2(hz * 2.03f, R) + 1.5f * n1()) *
+                         (.75f + .35f * hard) +
+                     2.2f * boom.bp(n3() * .5f + hard * .5f) * hard) *
+                    w * .17f;
+        }
         const float dirt =
             ro > 0.01f ? (grav.bp(n1()) * (0.35f + 0.8f * std::max(0.f, n4() - 0.55f) * 2) + rumble.lp(n3()) * 2.2f) *
                              ro * clamp01(sp / 18) * 0.55f
@@ -385,8 +506,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
         // street, and the song, come back through it. What is new is a shove: that is what makes it strong
         const float effort = ld * (0.45f + 0.55f * v01);
         used += (effort - used) * dt * (effort > used ? 0.40f : 0.9f);
-        const float mid = (eng * (1.05f - 0.25f * in) + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov + gear +
-                           clunk + pop * 0.62f) *
+        const float mid = (eng * (1.05f - 0.25f * in) + tin + (suckN * 0.8f + valve) * (0.6f + 0.9f * in) + tur + bov +
+                           gear + clunk + pop * 0.62f) *
                           lives * (0.36f + 0.42f * effort + 0.42f * (1 - ld) * smooth(2500, 4400, e)) *
                           (1 - 0.34f * used) * (1 + 0.75f * std::max(0.f, effort - used) + 0.22f * effort),
                     tyre = drive(front + rear) * 0.42f, pan = side(tSide) * 0.45f;
@@ -432,14 +553,15 @@ void CarSound::render(Hear& h, float* out, int frames) {
             sirR = s * (1 + 0.6f * spn);
         }
         const float g = vol(tVol) * 0.46f, wide = 0.20f + 0.10f * vi;
-        out[f * 2] = drive(
-            ((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL + hL * wide) * kCar +
-             nL * still * 3.6f + oL + sirL) *
-            g);
-        out[f * 2 + 1] = drive(
-            ((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f + wR + hR * wide) *
-                 kCar +
-             nR * still * 3.6f + oR + sirR) *
-            g);
+        out[f * 2] = drive(((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + churn + wetL + rL + aL +
+                             dirt + wL + hL * wide) *
+                                kCar +
+                            nL * still * 3.6f + oL + sirL) *
+                           g);
+        out[f * 2 + 1] = drive(((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + churn + wetR + rR + aR +
+                                 dirt * 0.94f + wR + hR * wide) *
+                                    kCar +
+                                nR * still * 3.6f + oR + sirR) *
+                               g);
     }
 }

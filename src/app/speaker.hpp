@@ -101,6 +101,10 @@ inline void listen(Streets& w, const Game& g, V3 ear, V3 right, bool inside) {
 inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     const Car& car = g.car;
     h.from(car, g.gas);
+    const Owned& mine = g.me.mine();
+    h.motor = mine.model == Model::Kifaru ? Motor::Six : Motor::Three;
+    h.turbo = mine.model == Model::Kifaru ? 1.f : float(mine.parts[size_t(Part::Turbo)]) / float(kTop);
+    h.wet = g.sky.wet;
     h.inside = inside ? 1.f : 0.f;
     h.volume = volume;
     h.running = g.foot.out() ? 0.f : 1.f;
