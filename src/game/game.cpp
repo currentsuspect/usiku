@@ -1,5 +1,5 @@
 #include "game/game.hpp"
-Game::Game(const World& w) : world(w) {
+Game::Game(const World& w) : world(w), spots(places(w)), guide(w) {
     for (const Event& e : events()) {
         const Route r = raceRoute(w, e);
         starts.push_back(r.p.empty() ? V3{} : r.at(kStartLine).p);
@@ -78,6 +78,11 @@ void Game::run(const Keys& keys, float dt) {
     }
     if (!std::isfinite(car.pos.x + car.rpm) || (car.up().y < .2f && car.speed() < 1.5f))
         putBack();
+    if (mode == Mode::Drive) {
+        guide.update(car.pos, car.fwd(), dt);
+        if (guide.on() && std::hypot(car.pos.x - guide.goal.x, car.pos.z - guide.goal.z) < 22)
+            guide.clear();
+    }
     lookWait -= dt;
     if (lookWait > 0)
         return;

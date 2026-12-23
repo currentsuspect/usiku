@@ -1,3 +1,4 @@
+#include "app/atlas.hpp"
 #include "app/camera.hpp"
 #include "app/menu.hpp"
 #include "app/speaker.hpp"
@@ -11,7 +12,7 @@ struct Options {
     bool demo = false, windowed = false, empty = false;
     int skill = 0, cam = 0, quality = -1, at = 0, width = 1366;
     float bench = 0, shotAt = 0, scale = 0, night = -1;
-    const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr;
+    const char *shot = nullptr, *race = nullptr, *route = nullptr, *page = nullptr, *guide = nullptr;
     bool offline() const { return shot || bench > 0; }
 };
 Options read(int argc, char** argv) {
@@ -32,6 +33,8 @@ Options read(int argc, char** argv) {
             o.at = int(number()) / 2; // metres along it
         else if (a == "--page")
             o.page = text();
+        else if (a == "--guide")
+            o.guide = text(); // shows the way to a place
         else if (a == "--bench")
             o.bench = number();
         else if (a == "--shot")
@@ -147,6 +150,7 @@ int main(int argc, char** argv) {
     game.home();
     if (o.empty)
         game.traffic.density = 0;
+    auto mapComing = std::async(std::launch::async, [&] { return Atlas::paint(*world); });
     Menu menu;
     Route demoRoute;
     Autopilot robot{.skill = o.skill, .push = .72f};
@@ -172,6 +176,10 @@ int main(int argc, char** argv) {
                   : p == "result"   ? Menu::Page::Result
                                     : Menu::Page::Main);
     }
+    if (o.guide)
+        for (const Place& p : game.spots)
+            if (!strcmp(p.id, o.guide))
+                game.guide.to(game.car.pos, game.car.fwd(), p.door, p.name);
     for (float d = 0; run && d < 1;) {
         d = scene.tiles.load(game.car.pos);
         waitScreen(.4f + .6f * d, "Lighting the streets");
@@ -180,11 +188,16 @@ int main(int argc, char** argv) {
     while (run && !offline && !o.demo && since() < 2.2f)
         waitScreen(1, "Lighting the streets");
     std::unique_ptr<Speaker> speaker = offline ? nullptr : std::make_unique<Speaker>();
+    Atlas atlas(*world, mapComing.get());
     Camera camera;
     camera.seat = o.cam;
     camera.cut(Pose(game.car, 0));
+    if (o.page && !strcmp(o.page, "map")) {
+        menu.show(Menu::Page::None);
+        atlas.open(game);
+    }
     std::vector<float> frames, handed; // whole frames, and the processor's share of them
-    float t = 0, sinceSave = 0, fade = 1, over = 0;
+    float t = 0, shown = 0, sinceSave = 0, fade = 1, over = 0;
     unsigned bangs = 0;
     Game::Mode was = game.mode;
     Uint64 prev = SDL_GetTicksNS();
@@ -242,6 +255,18 @@ int main(int argc, char** argv) {
             if (c == SDL_SCANCODE_F11) {
                 game.me.fullscreen = !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN);
                 SDL_SetWindowFullscreen(win, game.me.fullscreen);
+            } else if (atlas.showing()) {
+                if (c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_KP_ENTER || c == SDL_SCANCODE_SPACE) {
+                    atlas.choose(game);
+                    atlas.close();
+                } else if (c == SDL_SCANCODE_X || c == SDL_SCANCODE_BACKSPACE)
+                    game.guide.clear();
+                else if (c == SDL_SCANCODE_ESCAPE || c == SDL_SCANCODE_M)
+                    atlas.close();
+                else
+                    continue;
+                if (speaker)
+                    speaker->foley.play(c == SDL_SCANCODE_RETURN ? Sfx::Accept : Sfx::Move);
             } else if (menu.page != Menu::Page::None) {
                 if (speaker)
                     speaker->foley.play(c == SDL_SCANCODE_RETURN || c == SDL_SCANCODE_SPACE ? Sfx::Accept : Sfx::Move);
@@ -264,9 +289,10 @@ int main(int argc, char** argv) {
                 moved();
             } else if (c == SDL_SCANCODE_C)
                 camera.seat = (camera.seat + 1) % Camera::Seats;
-            else if (c == SDL_SCANCODE_M) {
-                game.hands.automatic = game.me.automatic = !game.hands.automatic;
-                game.hands.gear = std::max(1, game.car.gear);
+            else if (c == SDL_SCANCODE_M && game.mode == Game::Mode::Drive) {
+                atlas.open(game);
+                if (speaker)
+                    speaker->foley.play(Sfx::Accept);
             } else if (c == SDL_SCANCODE_RETURN && game.nearby() && game.open(*game.nearby())) {
                 game.enter(*game.nearby());
                 moved();
@@ -281,14 +307,20 @@ int main(int argc, char** argv) {
                      k[SDL_SCANCODE_LSHIFT] || k[SDL_SCANCODE_RSHIFT] || k[SDL_SCANCODE_E],
                      k[SDL_SCANCODE_LCTRL] || k[SDL_SCANCODE_RCTRL] || k[SDL_SCANCODE_Q]};
         const bool still =
-            menu.page != Menu::Page::None && menu.page != Menu::Page::Result && game.mode != Game::Mode::Menu;
+            (menu.page != Menu::Page::None && menu.page != Menu::Page::Result && game.mode != Game::Mode::Menu) ||
+            atlas.showing();
         const float real = offline ? 1 / 60.f : std::clamp(float(double(frameStart - prev) * 1e-9), .0005f, .05f),
                     dt = still ? 0 : real;
         prev = frameStart;
         t += dt;
+        shown += real;
         if (o.demo && game.mode != Game::Mode::Menu)
             keys = robot(demoRoute, game.car, dt);
-        if (menu.page != Menu::Page::None)
+        Atlas::Push push;
+        if (atlas.showing())
+            push = {float(keys.right) - float(keys.left), float(keys.brake) - float(keys.gas),
+                    float(k[SDL_SCANCODE_E]) - float(k[SDL_SCANCODE_Q])};
+        if (menu.page != Menu::Page::None || atlas.showing())
             keys = {};
         game.run(keys, dt);
         if (o.empty)
@@ -341,6 +373,13 @@ int main(int argc, char** argv) {
                                                (game.open(e) ? V3{.62f, .34f, 1} : V3{.22f, .22f, .26f}) * beat,
                                                2.6f});
                     }
+        if (game.guide.on() && game.mode == Game::Mode::Drive) // a string of small lights along the way ahead
+            for (int i = 6; i < 90; i += 7) {
+                const RoadPoint& p = game.guide.route.at(game.guide.at + i);
+                const float near = smooth(6, 14, float(i)) * smooth(90, 40, float(i));
+                if (game.guide.at + i < int(game.guide.route.p.size()))
+                    now.beacons.push_back({p.p + V3{0, .35f, 0}, V3{.95f, .40f, .12f} * (.55f * near), .55f});
+            }
         if (game.race && game.mode == Game::Mode::Race) { // and where it ends
             const Route& r = game.race->route;
             const RoadPoint& p = r.at(r.loop ? kStartLine : int(r.p.size()) - 12);
@@ -361,16 +400,20 @@ int main(int argc, char** argv) {
         }
         scene.effects.update(*world, now.cars, scene.tiles.fires, dt, t);
         scene.tiles.update(me.p, game.car.vel);
-        scene.draw(now, W, H);
+        if (atlas.covers())
+            glViewport(0, 0, W, H);
+        else
+            scene.draw(now, W, H);
         hud->begin();
-        if (!showing && menu.page == Menu::Page::None)
+        atlas.draw(*hud, game, push, real);
+        if (!showing && menu.page == Menu::Page::None && !atlas.showing())
             hud->driving(game, camera.aim, me.p, me.f, dt);
         fade = std::max(0.f, fade - real * 2.2f);
         if (fade > 0)
             hud->t.rect(0, 0, float(W), float(H), ink::Night.fade(smooth(0, 1, fade)));
         menu.draw(*hud, game, real);
         hud->end();
-        if (o.shot && t >= o.shotAt) {
+        if (o.shot && shown >= o.shotAt) {
             run = false;
             if (!photograph(o.shot, W, H))
                 fprintf(stderr, "could not write %s\n", o.shot);
@@ -384,7 +427,7 @@ int main(int argc, char** argv) {
             frames.push_back(float(double(SDL_GetTicksNS() - frameStart) * 1e-6));
             if (getenv("SLOW") && frames.back() > 18)
                 printf("  %.2fs %.1f ms, %d triangles\n", double(t), double(frames.back()), scene.triangles);
-            if (t >= o.bench)
+            if (shown >= o.bench)
                 run = false;
         }
         SDL_GL_SwapWindow(win);

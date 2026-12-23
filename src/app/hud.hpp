@@ -24,6 +24,8 @@ public:
     Text t;
     void quad(V3 a, V3 b, V3 c, V3 d, const Ink& i);
     void line(V3 a, V3 b, float width, const Ink& i);
+    void ribbon(V3 a, V3 b, float width, const Ink& i, float fromAlpha = 1, float toAlpha = 1);
+    void shade(float x, float y, float halfWidth, float halfHeight, float dark);
     void disc(V3 at, float r, const Ink& i);
     void slab(float x, float y, float w, float h, const Ink& i); // a leaning box, the shape everything here is cut from
     /// The roads inside a rectangle of world, for the race page. `route` is drawn on top.
@@ -37,5 +39,6 @@ private:
     float message = 8;
     void minimap(const Game& g, V3 at, V3 heading, V3 facing);
     void dial(const Game& g);
+    void turning(const Game& g);
     void racing(const Game& g);
 };

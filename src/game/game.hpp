@@ -1,4 +1,6 @@
 #pragma once
+#include "game/guide.hpp"
+#include "game/places.hpp"
 #include "game/race.hpp"
 #include "sim/traffic.hpp"
 /// A whole evening: the land, the car, everyone on the road, and the race if there is one. No graphics in here.
@@ -11,6 +13,8 @@ public:
     Car car;
     Hands hands;
     Traffic traffic;
+    std::vector<Place> spots;
+    Guide guide;
     std::unique_ptr<Race> race;
     Mode mode = Mode::Menu;
     /// Moves everything on by `dt`; call it often with whatever time has passed.
