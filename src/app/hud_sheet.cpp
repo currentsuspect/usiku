@@ -57,18 +57,18 @@ void Hud::paper(float x, float y, float w, float h, float age) {
 float Hud::arrive(int row, float age) const {
     return settle((age - .08f - .022f * float(row)) / .26f);
 }
-void Hud::keys(float x, float y, std::initializer_list<std::pair<const char*, const char*>> all, float align,
-               float solid) {
-    auto after = [&](const char* does) {
-        return (*does ? 24 : 5) * k;
-    }; // a key with nothing to say belongs to the next
-    float w = 0;
+float Hud::keysWide(const Keycaps& all) const {
+    float w = -24 * k;
     for (auto& [cap, does] : all)
-        w += std::max(24 * k, t.width(t.small, cap) + 14 * k) + (*does ? 14 * k + t.width(t.small, does) : 5.3f * k) +
-             after(does);
-    x -= (w - 24 * k) * align;
+        w += std::max(24 * k, t.width(t.small, cap) + 14 * k) +
+             (*does ? 14 * k + t.width(t.small, does) + 24 * k : 10.3f * k);
+    return w;
+}
+void Hud::keys(float x, float y, const Keycaps& all, float align, float solid) {
+    const float w = keysWide(all);
+    x -= w * align;
     for (auto& [cap, does] : all)
-        x += key(x, y, cap, does, solid) + after(does);
+        x += key(x, y, cap, does, solid) + (*does ? 24 : 5) * k; // a key with nothing to say belongs to the next
 }
 void Hud::stat(float x, float y, const char* name, const std::string& value, const Ink& c, float a) {
     t.text(t.small, x, y, name, ink::Dim.fade(a));

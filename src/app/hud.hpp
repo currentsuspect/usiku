@@ -2,6 +2,7 @@
 #include "game/game.hpp"
 #include "render/text.hpp"
 #include "render/view.hpp"
+enum class Icon : uint8_t;
 struct Ink { // colours for flat drawing; `a` is how solid
     float c[4];
     operator const float*() const { return c; }
@@ -12,29 +13,64 @@ constexpr Ink Paper{{.96f, .94f, .90f, 1}}, Dim{{.96f, .94f, .90f, .58f}}, Faint
     Hot{{1, .54f, .24f, 1}}, Red{{1, .24f, .16f, 1}}, Teal{{.30f, .84f, .80f, 1}}, Night{{.03f, .025f, .04f, 1}},
     Violet{{.545f, .361f, .965f, 1}}, Rose{{.98f, .45f, .60f, 1}};
 }
+inline Ink mix(const Ink& a, const Ink& b, float k) {
+    return {{mix(a.c[0], b.c[0], k), mix(a.c[1], b.c[1], k), mix(a.c[2], b.c[2], k), mix(a.c[3], b.c[3], k)}};
+}
+using Keycaps = std::vector<std::pair<const char*, const char*>>; // a key, and what it does
+struct Box { // room given to a board, in pixels; a: how solid it is by now
+    float x, y, w, h, a;
+};
+/// Something that happened, said once. No head: a word in passing instead of a sign.
+struct Notice {
+    std::string head, line, prize;
+    Ink board = ink::Hot;
+    float lasts = 4;
+    int sign = -1;
+    std::string extra;
+    int pips = -1; // races won against a rival
+    float age = 0;
+    Notice(std::string h, std::string l, std::string p, const Ink& b, float s = 4, Icon i = Icon(-1),
+           std::string e = "", int n = -1)
+        : head(std::move(h)), line(std::move(l)), prize(std::move(p)), board(b), lasts(s), sign(int(int8_t(i))),
+          extra(std::move(e)), pips(n) {}
+};
 /// Everything drawn flat over the picture while driving.
+enum class Side : uint8_t { Left, Right, Top, Foot, Low }; // Low: up from the corner at the right
 class Hud {
 public:
-    Hud(int width, int height, const std::string& assets);
-    void begin();
+    Hud(int width, int height, const std::string& assets, bool screen = true); // screen: false only measures
+    void begin(float dt = 1 / 60.f);
     void end(); // sends it all to the screen
-    void driving(const Game& g, V3 heading, V3 at, V3 facing, float dt);
-    void afoot(const Game& g, const View& view, float time, float dt); // hud_foot.cpp, with the next three
+    void driving(const Game& g, V3 heading, V3 at, V3 facing);
+    void afoot(const Game& g, const View& view, float time); // hud_foot.cpp, with the next two
     void working(const Game& g, float time);
     void talking(const Game& g, float dt);
+    // hud_boards.cpp: room for a board, w by h, in one of the columns. `id` tells one from another between frames
+    Box board(Side side, const char* id, float w, float h, const Ink& accent, float solid = 1);
+    void advice(const char* id, const Keycaps& all, const Ink& accent, float solid = 1);
+    void advice(const char* id, const std::string& words, const Ink& accent, float solid = 1);
+    void slats(float x, float y, float w, float h, int n, float share, const Ink& c, float solid);
+    std::vector<std::string> wrapped(const Font& f, const std::string& s, float width) const;
+    void tell(Notice n);
+    struct Used { // what stands where this frame, for the test
+        std::string id;
+        float x, y, w, h;
+    };
+    std::vector<Used> used;
     float key(float x, float y, const char* cap, const std::string& does, float solid = 1);
     // hud_sheet.cpp: what every page is built from. `age`: seconds since the page opened
     void wall(float age, bool whole);
     float sign(float x, float y, const std::string& what, const Ink& board, float age);
     void paper(float x, float y, float w, float h, float age);
     float arrive(int row, float age) const; // 0..1, each row a moment after the one above
-    void keys(float x, float y, std::initializer_list<std::pair<const char*, const char*>> all, float align = 0,
-              float solid = 1);
+    void keys(float x, float y, const Keycaps& all, float align = 0, float solid = 1);
+    float keysWide(const Keycaps& all) const;
     void stat(float x, float y, const char* name, const std::string& value, const Ink& c, float solid);
     void purse(const Career& me, float age);
     void cassette(float x, float y, float w, float turn, const Ink& body, float solid);
     void loading(float done, float time, const char* what);
-    float X, Y, k; // size of the screen, and pixels per design unit (768 high)
+    static constexpr float kFoot = 500; // how wide a board at the foot may be
+    float X, Y, k;                      // size of the screen, and pixels per design unit (768 high)
     Text t;
     void quad(V3 a, V3 b, V3 c, V3 d, const Ink& i);
     void line(V3 a, V3 b, float width, const Ink& i);
@@ -42,6 +78,7 @@ public:
     void shade(float x, float y, float halfWidth, float halfHeight, float dark);
     void fall(float from, float to, float dark);
     void disc(V3 at, float r, const Ink& i);
+    void dish(V3 at, float r, const Ink& i);
     void slab(float x, float y, float w, float h, const Ink& i); // a leaning box, the shape everything here is cut from
     /// The roads inside a rectangle of world, for the race page. `route` is drawn on top.
     void chart(const World& w, const Route& route, float x, float y, float width, float height);
@@ -56,18 +93,32 @@ public:
 private:
     Prog flat;
     Glyph mark;
-    float message = 8, seenHealth = 1, taught = 0, said = 0;
-    void minimap(const Game& g, V3 at, V3 heading, V3 facing);
+    struct Seen {
+        float on = 0, y = 0;
+        long frame = -9;
+    };
+    std::map<std::string, Seen> seen;
+    std::array<float, 5> taken{}; // where each column has got to
+    std::vector<Notice> news;
+    std::array<float, 5> heard{99, 99, 99, 99, 99};
+    long frame = 0, gained = 0;
+    int known = 0;
+    bool raced = false;
+    float step = 0, message = 12, seenHealth = 1, taught = 0, said = 0, throb = 0, reel = 0, mapAge = 0;
+    float purseShown = -1, purseWas = 0, gainAge = 9, nameShown = 0;
+    Police::News told{};
+    void listen(const Game& g);
+    void notice();
+    void count(float left, const std::string& under);
+    void minimap(const Game& g, V3 at, V3 heading, V3 facing); // hud_map.cpp
+    // hud_drive.cpp
+    void wallet(const Game& g);
+    void where(const Game& g, V3 at);
+    void offer(const Game& g, const Event& e);
     void dial(const Game& g);
     void turning(const Game& g);
     void racing(const Game& g);
-    void rival(const Game& g);           // hud_rival.cpp
-    void law(const Game& g, float dt);   // hud_law.cpp
-    void tapes(const Game& g, float dt); // hud_tapes.cpp
-    void finished(const Game& g);        // hud_finish.cpp
-    float reel = 0, lit = 0;
-    std::string clue;
-    Police::News told{};
-    float toldAge = 9, throb = 0;
-    std::string word, under;
+    void rival(const Game& g); // hud_rival.cpp
+    void law(const Game& g);   // hud_law.cpp
+    void tapes(const Game& g); // hud_tapes.cpp
 };

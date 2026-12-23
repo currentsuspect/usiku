@@ -17,7 +17,7 @@ struct Text {
     Stream<HudV> s;
     GLuint tex = 0;
     Font big, title, mid, small;
-    void load(float k) {
+    void load(float k, bool screen = true) { // without a screen: only how wide everything is
         FT_Library ft;
         FT_Init_FreeType(&ft);
         std::vector<unsigned char> px(kAtlas * kAtlas);
@@ -64,6 +64,8 @@ struct Text {
         add(title, "Archivo-Bold.ttf", 58 * k, all);
         add(small, "Archivo-Medium.ttf", 16 * k, all);
         FT_Done_FreeType(ft);
+        if (!screen)
+            return;
         glGenTextures(1, &tex);
         glBindTexture(GL_TEXTURE_2D, tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);

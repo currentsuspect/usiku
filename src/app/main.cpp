@@ -580,14 +580,14 @@ int main(int argc, char** argv) {
             glViewport(0, 0, W, H);
         else
             scene.draw(now, W, H);
-        hud->begin();
+        hud->begin(dt);
         atlas.draw(*hud, game, push, real);
         if (!showing && menu.page == Menu::Page::None && !atlas.showing()) {
             if (!game.work.offer)
                 hud->driving(game, game.foot.out() ? game.foot.facing() : camera.aim, now.middle,
-                             game.foot.out() ? game.foot.folk.me().forward() : me.f, dt);
+                             game.foot.out() ? game.foot.folk.me().forward() : me.f);
             if (game.foot.out() && !game.work.offer)
-                hud->afoot(game, now.view, t, dt);
+                hud->afoot(game, now.view, t);
             if (game.mode == Game::Mode::Drive && !game.work.offer)
                 hud->working(game, t);
             hud->talking(game, real);
