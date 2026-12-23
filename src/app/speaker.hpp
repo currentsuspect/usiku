@@ -1,5 +1,6 @@
 #pragma once
 #include "audio/foley.hpp"
+#include "audio/impact.hpp"
 #include "audio/sound.hpp"
 #include "game/game.hpp"
 
@@ -7,7 +8,7 @@
 /// The loudspeaker side: SDL asks for sound on its own thread, and the car answers from the last numbers it was given.
 class Speaker {
 public:
-    Speaker() : foley(48000), car(48000) {
+    Speaker() : foley(48000), impacts(48000), car(48000) {
         const SDL_AudioSpec want{SDL_AUDIO_F32, 2, 48000};
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
         out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, feed, this);
@@ -24,6 +25,7 @@ public:
     Speaker& operator=(const Speaker&) = delete;
     Hear hear;
     Foley foley;
+    Impacts impacts;
     std::atomic<float> loud{1}; // for the short sounds, which the menu makes too
 
 private:
@@ -33,7 +35,9 @@ private:
         while (need > 0) {
             const int f = std::min(1024, need / 8 + (need % 8 ? 1 : 0));
             me.car.render(me.hear, block, f);
-            me.foley.render(block, f, me.loud.load(std::memory_order_relaxed));
+            const float loud = me.loud.load(std::memory_order_relaxed);
+            me.foley.render(block, f, loud);
+            me.impacts.render(block, f, loud);
             SDL_PutAudioStreamData(s, block, f * 8);
             need -= f * 8;
         }
@@ -64,7 +68,6 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     h.wallL = left;
     h.wallR = right;
     h.scrape = car.scrape * clamp01(car.speed() / 12);
-    h.thump = std::max(g.traffic.hit, car.crash);
     float cry = 0, pan = 0, rush = 0;
     if (g.police.state != Police::State::Quiet)
         for (auto& c : g.police.cops) {

@@ -8,16 +8,12 @@ enum class Sfx : uint8_t {
     StepHard, // on paving
     StepSoft, // on earth and grass
     Swing,
-    Punch,
-    Kick,
     Grunt,
-    Fall,
     Pistol,
     Shotgun,
     Dry, // the click of an empty gun
     Reload,
     Shell, // brass on the road
-    Hit,   // a round into a wall
     Zip,   // one going past your ear
     Door,
     Pickup,
@@ -28,9 +24,7 @@ enum class Sfx : uint8_t {
     Accept,
     Splash,
     Thunder,
-    Clatter, // plastic and wood across the paving
-    Bong,    // something hollow
-    Static,  // the radio, near a tape
+    Static, // the radio, near a tape
     Count
 };
 class Foley {

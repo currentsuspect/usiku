@@ -263,6 +263,8 @@ void Traffic::meet(Mover& m, Car& c) {
     const float hard = std::min(1.f, -vn / 11);
     c.crash = std::max(c.crash, hard);
     c.crashAt = c.pos - n * .95f;
+    if (hard > .04f)
+        c.struck(hard, Stuff::Panel, c.crashAt);
     if (m.calm < 6) {
         m.horn = .7f;
         m.calm = 9;

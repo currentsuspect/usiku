@@ -17,10 +17,12 @@ public:
     struct Knock {
         V3 at;
         Kind kind{};
-        float hard = 0; // 0..1
+        float hard = 0;   // 0..1
+        bool car = false; // a car did it
     };
     static V3 half(Kind k); // half its size, metres
     static float mass(Kind k);
+    static Stuff stuff(Kind k);
     std::vector<Item> items;
     std::vector<Mover> parked;
     std::vector<int> parkedIn; // the square each of them belongs to

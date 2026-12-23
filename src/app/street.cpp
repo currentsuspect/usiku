@@ -16,6 +16,18 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         const float l = len(d);
         speaker->foley.play(s, size, l > .5f ? std::clamp(dot(d, right) / l, -1.f, 1.f) * .8f : 0, l);
     };
+    auto from = [&](V3 at, float& pan) {
+        const V3 d = at - ear;
+        const float l = len(d);
+        pan = l > .5f ? std::clamp(dot(d, right) / l, -1.f, 1.f) * .8f : 0;
+        return l;
+    };
+    auto hit = [&](Stuff on, V3 at, float hard, float wait = 0) {
+        float pan;
+        const float gap = from(at, pan);
+        if (speaker)
+            speaker->impacts.hit(on, hard, pan, gap, wait);
+    };
     for (const News& n : folk.news) {
         const bool mine = n.who == 0, soft = n.on != Surface::Tarmac && n.on != Surface::Paving;
         const float tint = n.on == Surface::Salt ? 1.f : soft ? .55f : .8f;
@@ -41,7 +53,8 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             break;
         case News::Hit: {
             const bool heavy = n.size > .82f;
-            play(heavy ? Sfx::Kick : Sfx::Punch, n.at, .7f + .5f * n.size);
+            hit(Stuff::Flesh, n.at, (heavy ? .55f : .3f) + .45f * n.size);
+            hit(Stuff::Soft, n.at, .2f + .3f * n.size, .012f); // cloth
             play(Sfx::Grunt, n.at, .4f + .5f * n.size);
             fx.star(n.at, heavy ? Effects::Star::Heavy : Effects::Star::Hit);
             fx.dust(n.at, n.to, 2, .9f, .09f);
@@ -49,20 +62,22 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             break;
         }
         case News::Blocked:
-            play(Sfx::Punch, n.at, .45f);
+            hit(Stuff::Flesh, n.at, .30f);
             fx.star(n.at, Effects::Star::Block);
             shake = std::max(shake, .35f);
             break;
         case News::Parried:
-            play(Sfx::Punch, n.at, .5f);
-            play(Sfx::Hit, n.at, .5f);
+            hit(Stuff::Flesh, n.at, .5f);
+            hit(Stuff::Wood, n.at, .25f); // bone on bone
             fx.star(n.at, Effects::Star::Parry);
             if (mine)
                 slow = std::max(slow, .24f);
             shake = std::max(shake, .5f);
             break;
         case News::Down:
-            play(Sfx::Fall, n.at, 1);
+            hit(Stuff::Flesh, n.at, .8f);
+            hit(Stuff::Soft, n.at, .7f, .02f);
+            hit(Stuff::Flesh, n.at, .4f, .13f);
             fx.dust(n.at, n.to * .4f, 6, tint, .20f);
             break;
         case News::Shot: {
@@ -82,7 +97,8 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
             break;
         }
         case News::Struck:
-            play(Sfx::Hit, n.at, .7f);
+            hit(Stuff::Stone, n.at, .7f);
+            hit(Stuff::Gravel, n.at, .4f, .03f);
             fx.dust(n.at, n.to * -1.1f, 2, tint, .10f);
             fx.chips(n.at, n.to, 3);
             break;
@@ -102,15 +118,19 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         play(Sfx::Grunt, scene.dodge.leapt[i], .55f);
     scene.dodge.leapt.clear();
     int heard = 0;
+    Loose::Kind last = Loose::Kind::Count;
     for (const Loose::Knock& n : g.loose.news) {
-        if (n.hard < .06f || ++heard > 5) // a whole stall going over is one noise, not thirty
+        if (n.hard < .06f || (n.kind == last && heard > 1) || ++heard > 5) // a whole stall going over is one noise
             continue;
-        const bool hollow = n.kind == Loose::Kind::Bin || n.kind == Loose::Kind::Can || n.kind == Loose::Kind::Tyre;
-        play(hollow ? Sfx::Bong : Sfx::Clatter, n.at, .25f + .75f * n.hard);
+        last = n.kind;
+        hit(Loose::stuff(n.kind), n.at, n.hard);
+        if (n.car && n.hard > .15f) // and what the bumper says to that
+            hit(Stuff::Panel, n.at, n.hard * .35f);
         if (n.hard > .35f)
             fx.dust(n.at, {}, 2, .9f, .12f);
     }
     g.loose.news.clear();
+    knocks(g, speaker, ear, right, dt);
     // The closer the tape, the harder the radio tries
     if (g.tapes.near && g.mode == Game::Mode::Drive && (crackle -= dt) < 0) {
         crackle = mix(1.9f, .30f, g.tapes.signal * g.tapes.signal);
@@ -122,6 +142,42 @@ void Street::tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 right, flo
         speaker->foley.play(Sfx::Done);
     }
     heldFor = g.tapes.since;
+}
+/// Cars running into things: each new blow once, and two cars in one crash as one.
+void Street::knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt) {
+    std::vector<V3> done;
+    auto listen = [&](const Car& c) {
+        const auto [seen, fresh] = blows.try_emplace(&c, c.blow.count);
+        const bool news = !fresh && seen->second != c.blow.count;
+        seen->second = c.blow.count;
+        if (!news || !speaker)
+            return;
+        for (V3 p : done)
+            if (len(p - c.blow.at) < 5)
+                return;
+        done.push_back(c.blow.at);
+        const V3 d = c.blow.at - ear;
+        const float l = len(d), gap = &c == &g.car ? std::min(l, 2.f) : l;
+        if (gap < 160)
+            speaker->impacts.crash(c.blow.on, c.blow.hard, clamp01(l) * dot(d, right) / std::max(l, .5f), gap);
+    };
+    if (blows.size() > 40) // cars that are long gone
+        blows.clear();
+    listen(g.car);
+    for (const auto& c : g.police.cops)
+        listen(c->car);
+    if (g.race)
+        for (const auto& r : g.race->rivals)
+            listen(r->car);
+    // The springs run out of room: felt in the seat
+    bottomed -= dt;
+    float most = 0;
+    for (const Wheel& w : g.car.w)
+        most = std::max(most, w.load);
+    if (speaker && !g.foot.out() && bottomed < 0 && most > kHeavy) {
+        bottomed = .16f;
+        speaker->impacts.hit(Stuff::Thud, std::clamp((most - kHeavy) / 14000 + .08f, 0.f, .6f), 0, 1);
+    }
 }
 void Street::show(const Game& g, Moment& now, float dt) {
     now.folk = &g.foot.folk;

@@ -24,13 +24,13 @@ find_package(Threads REQUIRED)
 
 # The car, the world and the sound know nothing about graphics, so tests can drive without a window.
 add_library(usiku_core STATIC src/world/world.cpp src/world/heights.cpp src/world/route.cpp
-  src/world/scatter.cpp src/world/weather.cpp src/sim/car.cpp src/sim/traffic.cpp src/sim/loose.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp
+  src/world/scatter.cpp src/world/weather.cpp src/sim/car.cpp src/sim/traffic.cpp src/sim/loose.cpp src/sim/folk.cpp src/sim/fight.cpp src/sim/minds.cpp src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp
   src/game/career.cpp src/game/events.cpp src/game/race.cpp
   src/game/game.cpp src/game/places.cpp src/game/guide.cpp src/game/foot.cpp src/game/jobs.cpp src/game/police.cpp
   src/game/tapes.cpp src/game/rivalry.cpp)
 target_include_directories(usiku_core PUBLIC src libs/aestra-sound/include)
 target_link_libraries(usiku_core PUBLIC Threads::Threads)
-set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
+set_source_files_properties(src/audio/sound.cpp src/audio/foley.cpp src/audio/impact.cpp PROPERTIES COMPILE_OPTIONS "-ffast-math;-fno-finite-math-only")
 # Making the land's shapes needs no graphics card either, so it is tested with the rest.
 add_library(usiku_shapes STATIC src/render/shapes.cpp src/render/carshape.cpp src/render/buildings.cpp src/render/yards.cpp src/render/landmarks.cpp
   src/render/nature.cpp src/render/ground.cpp src/render/stance.cpp src/render/figure.cpp)
@@ -44,7 +44,7 @@ target_link_libraries(film usiku_shapes)
 add_executable(sharp_check tools/sharp_check.cpp)
 target_include_directories(sharp_check PRIVATE src)
 
-foreach(tool drive corners listen world_check weather_check race_check guide_check job_check fight_check police_check roll_check loose_check dodge_check tape_check rival_check)
+foreach(tool drive corners listen impact_check world_check weather_check race_check guide_check job_check fight_check police_check roll_check loose_check dodge_check tape_check rival_check)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} usiku_core)
 endforeach()
@@ -72,7 +72,8 @@ if(USIKU_GAME)
   add_test(NAME menu COMMAND menu_check)
 endif()
 add_test(NAME world COMMAND world_check)
-foreach(part feel weight laps town wall)
+add_test(NAME impacts COMMAND impact_check)
+foreach(part feel weight laps town wall blows)
   add_test(NAME drive_${part} COMMAND drive ${part})
 endforeach()
 foreach(way 0 1 2)

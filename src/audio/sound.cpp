@@ -108,15 +108,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tSpeed = get(h.speed), tF = get(h.slideF), tR = get(h.slideR), tSide = get(h.side),
                 tRough = get(h.rough), tCut = get(h.cut), tIn = get(h.inside), tVol = get(h.volume),
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
-                tRain = get(h.rain), tDark = get(h.dark), tScr = get(h.scrape), tTh = get(h.thump),
-                tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
-                tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
-                tSirRush = get(h.sirenRush);
-    if (tTh > wasThump + 0.08f) {
-        thumpAge = 0;
-        thumpSize = tTh;
-    }
-    wasThump = tTh;
+                tRain = get(h.rain), tDark = get(h.dark), tScr = get(h.scrape), tNear = get(h.nearGap),
+                tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind), tHorn = get(h.horn),
+                tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan), tSirRush = get(h.sirenRush);
     // Lifting off with the turbo spinning lets the pressure out.
     if (wasThr > 0.5f && tThr < 0.35f && boost.y > 0.42f && blowAge > 0.25f) {
         blowAge = 0;
@@ -425,18 +419,12 @@ void CarSound::render(Hear& h, float* out, int frames) {
             sirL = s * (1 - 0.6f * spn);
             sirR = s * (1 + 0.6f * spn);
         }
-        thumpAge += dt;
-        const float hitS = thumpAge < 0.5f ? (std::sin(2 * kPi * 58 * thumpAge) * std::exp(-thumpAge * 16) * 1.1f +
-                                              metal2.bp(n2()) * std::exp(-thumpAge * 26) * 1.6f +
-                                              n6() * std::exp(-thumpAge * 70) * 0.6f) *
-                                                 thumpSize
-                                           : 0;
         const float g = vol(tVol) * 0.46f, wide = 0.20f + 0.10f * vi;
         out[f * 2] = drive((mid + crackL * 0.55f + bl * 0.25f + tyre * (1 - pan) + grind + rL + aL + dirt + wL +
-                            hL * wide + nL * still * 2.6f + oL + sirL + hitS) *
+                            hL * wide + nL * still * 2.6f + oL + sirL) *
                            g);
         out[f * 2 + 1] = drive((mid + crackL * 0.55f + br * 0.25f + tyre * (1 + pan) + grind + rR + aR + dirt * 0.94f +
-                                wR + hR * wide + nR * still * 2.6f + oR + sirR + hitS) *
+                                wR + hR * wide + nR * still * 2.6f + oR + sirR) *
                                g);
     }
 }

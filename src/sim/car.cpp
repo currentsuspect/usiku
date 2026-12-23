@@ -204,6 +204,7 @@ void Car::step(const World& world, const Controls& c, float dt) {
     q.spin(om, dt);
     here = world.nearest(pos.x, pos.z, 40);
     crash = std::max(0.f, crash - dt * 5);
+    ringing = std::max(0.f, ringing - dt * 4);
     walls(world);
 }
 /// The steel beside the road: it pushes back and grates, but never catches you from behind.
@@ -235,6 +236,8 @@ void Car::rails(const World& world, V3& force, V3& torque) {
         const float vn = dot(cv, nn), push = std::max(0.f, in * 110000 - vn * 9000);
         V3 along = cv - nn * vn;
         along.y = 0;
+        if (vn < -1.2f)
+            struck(std::min(1.f, -vn / 14), Stuff::Steel, p);
         const V3 f = nn * push - norm(along) * (push * 0.16f * std::min(1.f, len(along)));
         force += f;
         torque += cross(V3{a.x, a.y * 0.3f, a.z}, f);
@@ -244,8 +247,14 @@ void Car::rails(const World& world, V3& force, V3& torque) {
         }
     }
 }
+void Car::struck(float hard, Stuff on, V3 at) {
+    if (hard < ringing + .05f)
+        return;
+    ringing = hard;
+    blow = {hard, on, at, blow.count + 1};
+}
 /// One knock at a point on the body: stops it going further in, and spins the car by how far off centre it was.
-void Car::knock(V3 arm, V3 n, float depth, float bounce) {
+void Car::knock(V3 arm, V3 n, float depth, float bounce, Stuff on) {
     pos += n * depth;
     arm.y *= .25f;
     const V3 cv = vel + cross(om, arm);
@@ -265,6 +274,7 @@ void Car::knock(V3 arm, V3 n, float depth, float bounce) {
     if (-vn > 1.2f) {
         crash = std::max(crash, std::min(1.f, -vn / 14));
         crashAt = pos + arm;
+        struck(std::min(1.f, -vn / 14), on, crashAt);
     } else if (len(along) > 2) {
         scrape = std::max(scrape, .5f);
         scrapeAt = pos + arm;
@@ -291,7 +301,7 @@ void Car::walls(const World& world) {
                 continue;
             if (d < 1e-3f)
                 n = norm(to) * -1.f, d = 1;
-            knock(R * cx + F * cz, n * (1 / d), std::min(.2f, o.w - d), .12f);
+            knock(R * cx + F * cz, n * (1 / d), std::min(.2f, o.w - d), .12f, o.stuff);
             continue;
         }
         const V3 spots[] = {F * longSide + R * wide,
@@ -308,7 +318,7 @@ void Car::walls(const World& world) {
             if (dx <= 0 || dz <= 0)
                 continue;
             const V3 n = dx < dz ? o.x * (x < 0 ? -1.f : 1.f) : o.z * (z < 0 ? -1.f : 1.f);
-            knock(a, n, std::min(.25f, std::min(dx, dz)), .1f);
+            knock(a, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
         }
         for (float sx : {-1.f, 1.f})
             for (float sz : {-1.f, 1.f}) { // corners of the building inside the car
@@ -317,7 +327,7 @@ void Car::walls(const World& world) {
                 if (dx <= 0 || dz <= 0)
                     continue;
                 const V3 n = dx < dz ? R * (x < 0 ? 1.f : -1.f) : F * (z < 0 ? 1.f : -1.f);
-                knock(c, n, std::min(.25f, std::min(dx, dz)), .1f);
+                knock(c, n, std::min(.25f, std::min(dx, dz)), .1f, o.stuff);
             }
     }
 }
@@ -351,6 +361,8 @@ void collide(Car& a, Car& b) {
                 p.om.y += ta * j / p.s.iy;
                 o.om.y -= tb * j / o.s.iy;
                 const float hard = std::min(1.f, -vn / 11);
+                if (hard > .04f)
+                    p.struck(hard, Stuff::Panel, p.pos + arm), o.struck(hard, Stuff::Panel, p.pos + arm);
                 for (Car* c : {&p, &o})
                     if (hard > c->crash) {
                         c->crash = hard;

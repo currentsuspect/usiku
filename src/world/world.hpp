@@ -1,5 +1,6 @@
 #pragma once
 #include "core/vec.hpp"
+#include "world/stuff.hpp"
 
 #include <cstdint>
 #include <string>
@@ -89,6 +90,7 @@ struct Solid {
     V3 o, x, z; // middle, and the directions of its width and depth
     float w = 1, d = 1, top = 1e9f;
     bool round = false;
+    Stuff stuff = Stuff::Stone;
 };
 struct Spot {
     int road = -1, i = -1;

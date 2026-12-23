@@ -1,6 +1,8 @@
 #pragma once
 #include "app/speaker.hpp"
 #include "render/scene.hpp"
+
+#include <unordered_map>
 /// Turns what happens to people on foot into what is seen, heard and felt.
 class Street {
 public:
@@ -11,6 +13,10 @@ public:
     float pace() const { return slow <= 0 ? 1 : slow < .15f ? mix(1, .28f, slow / .15f) : .28f; }
 
 private:
+    void knocks(const Game& g, Speaker* speaker, V3 ear, V3 right, float dt);
+    static constexpr float kHeavy = 8000;           // newtons on one wheel
+    std::unordered_map<const Car*, unsigned> blows; // how many of each car's knocks have been heard
+    float bottomed = 0;
     Alarm alarm;
     struct Flash {
         V3 p;

@@ -616,12 +616,37 @@ void World::bake() {
         q.join();
 }
 
+static Stuff stuffOf(ThingKind k) {
+    switch (k) {
+    case ThingKind::Pole:
+    case ThingKind::Lamp:
+    case ThingKind::Billboard:
+    case ThingKind::Fuel:
+    case ThingKind::Container:
+    case ThingKind::Tank:
+        return Stuff::Steel;
+    case ThingKind::Shed:
+    case ThingKind::Warehouse: // sheets of iron
+        return Stuff::Panel;
+    case ThingKind::Fence:
+        return Stuff::Wood;
+    case ThingKind::Acacia:
+    case ThingKind::Palm:
+    case ThingKind::Baobab:
+    case ThingKind::Cactus:
+    case ThingKind::Mango:
+        return Stuff::Tree;
+    default:
+        return Stuff::Stone;
+    }
+}
 void World::solids(V3 at, float within, std::vector<Solid>& out) const {
     out.clear();
     for (int tz = tileOf(at.z - within - 26); tz <= tileOf(at.z + within + 26); ++tz)
         for (int tx = tileOf(at.x - within - 26); tx <= tileOf(at.x + within + 26); ++tx)
             for (const Thing& t : things(tx, tz)) {
                 Solid s;
+                s.stuff = stuffOf(t.kind);
                 if (t.kind == ThingKind::Landmark) { // several things in one, each solid by itself
                     s.z = {std::sin(t.face), 0, std::cos(t.face)};
                     s.x = {s.z.z, 0, -s.z.x};
