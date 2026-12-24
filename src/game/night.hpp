@@ -32,19 +32,19 @@ struct Night {
     /// Seconds of the tape still to come. Whoever plays it keeps this true; with nobody playing it runs down by itself.
     float left = 0;
     static constexpr float kTape = 182;
-    // Back in the garage with the engine off, and nobody else there
-    static constexpr float kStir = 5, kLasts = 13, kAfter = 3.2f;
-    float ended = 0;    // how old this part of it was when that was over, 0 while it is not
-    bool apart = false; // you had walked away from the car by then
+    // Back in the garage with the engine off. From kStir on it is a scene: nobody walks out of it or cuts it short
+    static constexpr float kStir = 3, kDark = 1.8f, kLasts = 13.5f, kAfter = 2.6f;
+    float ended = 0; // how old this part of it was when that was over, 0 while it is not
+    bool seized() const { return beat == Beat::Still && age >= kStir; }
     bool late() const { return beat == Beat::Home || beat == Beat::Still || beat == Beat::Page; }
-    bool stirs() const { return beat == Beat::Still && age >= kStir && ended <= 0; }
+    bool stirs() const { return beat == Beat::Still && age >= kStir + kDark && ended <= 0; }
     /// F, Enter, Space or Escape while there is only something to look at. False when there is nothing of the kind.
     bool pass(bool on) {
         if (on && watching())
             age = kArrive;
         else if (on && beat == Beat::Page && age > .8f)
             read = true;
-        return watching() || beat == Beat::Page;
+        return watching() || seized() || beat == Beat::Page;
     }
     bool read = false;
 };

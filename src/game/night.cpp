@@ -286,7 +286,7 @@ Chat asking(const Job& j) {
     return c;
 }
 /// Tonight, from the start. What you own stays where it is until you come back from it.
-void Game::firstNight() {
+void Game::firstNight(bool tape) {
     home();
     Career mine;
     mine.quality = me.quality, mine.volume = me.volume, mine.automatic = me.automatic;
@@ -307,6 +307,16 @@ void Game::firstNight() {
     talk.them = p.door;
     talk.idle = Say::Fold;
     first = {Night::Beat::Arrive, 0};
+    if (tape) { // or from the best of it: at the wheel, a few streets from the back of the shops
+        first = {Night::Beat::Crackle, 0};
+        const V3 shops = tapes.all[0].at;
+        const RoadPoint& q = world.at(world.nearest(mix(p.door, shops, .6f).x, mix(p.door, shops, .6f).z, 400));
+        const float way = dot(shops - q.p, q.dir) < 0 ? -1.f : 1.f;
+        car.place(world, q.p - q.right * (way * 2), q.dir * way);
+        foot.reset();
+        if (const Spot s = world.nearest(shops.x, shops.z, 200); s.road >= 0)
+            guide.to(at(), facing(), world.at(s).p, "the back of the shops");
+    }
 }
 /// From here there is nothing to do and nowhere to be. It stops raining, the last matatus go home, and a song plays.
 bool Game::load() {
@@ -343,19 +353,16 @@ void Game::homeward(float dt) {
         }
     }
     if (first.beat == Beat::Still) {
-        const float gap = foot.out() ? len(at() - car.pos) : 0;
-        if (first.age < Night::kStir) {
-            if (!foot.out())
-                first = {Beat::Home, 0};
-            else if (gap > 14)
-                first.age = std::min(first.age, Night::kStir - 1.5f); // it waits until you are there
+        if (!foot.out())
+            first = {Beat::Home, 0};
+        else if (first.age < Night::kStir) {
+            if (len(at() - car.pos) > 14)
+                first.age = 0; // it waits until you are there
         } else if (first.ended <= 0) {
-            first.apart |= gap > 3.6f;
-            const bool touched = !foot.out() || (first.apart && gap < 2.3f);
-            if (touched || first.age > Night::kStir + Night::kLasts) {
-                first.ended = first.age;
-                ++me.said[touched ? "went-to-car" : "heard-car"];
-            }
+            const V3 to = car.pos - at();
+            foot.folk.me().face = foot.yaw = std::atan2(-to.x, -to.z); // you turn round to it
+            if (first.age > Night::kStir + Night::kDark + Night::kLasts)
+                first.ended = first.age, ++me.said["heard-car"];
         } else if (first.age > first.ended + Night::kAfter)
             first = {Beat::Page, 0};
     }
@@ -384,11 +391,9 @@ std::vector<std::string> page(const Career& me) {
     else if (did("met-ignored"))
         all.push_back("Somebody pulled up next to me and she knew this car. I should have talked to her.");
     all.push_back("I found a tape behind the shops. It says Usiku Mwema on it, and it still plays.");
-    all.push_back("Then I parked, and after a minute the lights and the radio came on. The car was off, and I had the "
-                  "keys and the tape in my "
-                  "pocket.");
-    all.push_back(did("went-to-car") ? "I went to look at it, and it stopped."
-                                     : "It played for a while, and it stopped.");
+    all.push_back("When I had parked, the light in the garage went out. Then the car's lights came on, and the radio.");
+    all.push_back(
+        "The engine was off, and I had the keys and the tape in my pocket. It stopped in the middle of the song.");
     return all;
 }
 void Game::tonight(float dt) {

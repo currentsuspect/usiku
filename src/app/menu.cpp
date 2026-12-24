@@ -13,7 +13,7 @@ std::vector<std::string> Menu::lines(const Game& g) const {
     case Page::Main:
         if (g.me.fresh()) // it begins there, and everything else comes after it
             return {"First night", "Settings", "Leave"};
-        return {"Drive", "First night", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
+        return {"Drive", "First night", "The first tape", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
     case Page::Pause:
         return g.race     ? std::vector<std::string>{"Keep going", "Start again", "Settings", "Main menu"}
                : g.busy() ? std::vector<std::string>{"Keep going", "Settings", "Main menu"} // finish what you started
@@ -151,9 +151,9 @@ Menu::Ask Menu::key(Key k, Game& g) {
             show(Page::Main);
             return Ask::Home;
         }
-        if (at == "First night") {
+        if (at == "First night" || at == "The first tape") {
             show(Page::None);
-            return Ask::First;
+            return at == "First night" ? Ask::First : Ask::Tape;
         }
         const bool pause = page == Page::Pause;
         show(Page::None);

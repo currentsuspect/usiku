@@ -42,14 +42,15 @@ public:
     Work work;
     Talk talk;
     Night first;
-    std::optional<Career> kept; // your own life, put aside while the first night is told again
-    void firstNight();          // night.cpp
+    std::optional<Career> kept;         // your own life, put aside while the first night is told again
+    void firstNight(bool tape = false); // night.cpp
     bool load(); // the tape goes into the player; false when there is none to put in, or you are not there
     /// What belongs in the save: never what happens in a night that is only being told.
     Career lasting() const;
     /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
     bool held() const {
-        return (talk.on() && !talk.chat.rolling) || first.watching() || first.beat == Night::Beat::Page;
+        return (talk.on() && !talk.chat.rolling) || first.watching() || first.seized() ||
+               first.beat == Night::Beat::Page;
     }
     /// In the middle of something: until it is done there are no other races, no dares, no tapes and nowhere else to
     /// go.
