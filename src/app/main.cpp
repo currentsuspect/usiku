@@ -2,6 +2,7 @@
 #include "app/camera.hpp"
 #include "app/deck.hpp"
 #include "app/director.hpp"
+#include "app/join.hpp"
 #include "app/menu.hpp"
 #include "app/moments.hpp"
 #include "app/speaker.hpp"
@@ -280,6 +281,7 @@ int main(int argc, char** argv) {
     Atlas atlas(*world, mapComing.get());
     Camera camera;
     Director director;
+    Join join;
     Street street;
     FootKeys walk;
     bool mouseHeld = false;
@@ -490,8 +492,8 @@ int main(int argc, char** argv) {
         shown += real;
         if (o.demo && game.mode != Game::Mode::Menu)
             keys = game.race && game.race->stage == Race::Stage::Grid ? Keys{} : robot(demoRoute, game.car, dt);
-        if (o.scene && !strncmp(o.scene, "turn:", 5)) // turn:<km/h>: one long bend, for looking at the camera
-            keys = {.gas = game.car.speed() * 3.6f < float(atoi(o.scene + 5)), .right = t > .5f};
+        if (o.scene)
+            stage::drive(o.scene, game.car, t, keys);
         Atlas::Push push;
         if (atlas.showing())
             push = {float(keys.right) - float(keys.left), float(keys.brake) - float(keys.gas),
@@ -621,13 +623,18 @@ int main(int argc, char** argv) {
             into = std::max(0.f, into - real / 1.1f);
             now.view = Camera::between(now.view, scenery(), into, aspect);
         }
+        const int shot = menu.page == Menu::Page::Yard ? Join::Yard
+                         : showing                     ? Join::Menu
+                         : grid                        ? Join::Grid
+                                                       : Join::Play + camera.seat;
+        now.view = join.step(shot, now.view, me.p, real, aspect);
         now.view = director.frame(game, now.view, real, aspect);
         if (o.patrol && now.police)
             now.view = Camera::round(*world, now.cars.back(), .9f + t * .3f, 5.2f, 1.3f, 0, aspect);
         if (o.scene)
             stage::frame(game, o.scene, now.view, aspect);
         street.show(game, now, dt);
-        now.hideOwnCar = camera.seat == Camera::Bonnet && !showing && !grid && !game.foot.out();
+        now.hideOwnCar = camera.seat == Camera::Bonnet && join.done() > .7f && !showing && !grid && !game.foot.out();
         if (game.mode == Game::Mode::Drive)
             for (const Event& e : events()) // two flares stand where a race starts
                 if (const V3 p = game.startOf(e); len(p - me.p) < 500)

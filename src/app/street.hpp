@@ -2,6 +2,7 @@
 #include "app/speaker.hpp"
 #include "audio/cooling.hpp"
 #include "render/scene.hpp"
+#include "sim/rock.hpp"
 
 #include <unordered_map>
 /// The lights that can go under the car; the first is none.
@@ -28,6 +29,7 @@ private:
     float cough = 0, bottomed = 0, passed = 0;
     V3 wasAt;
     Cooling cooling;
+    Rock rock; // the car on its engine
     float breath = 0, soot = 0;
     std::array<int, 4> under{1, 1, 1, 1}; // whether each wheel was on something hard
     std::array<float, 2> edge{};          // seconds until each axle may be heard again

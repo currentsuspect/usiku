@@ -1,5 +1,6 @@
 // Other people's vehicles: they lie into bends or lean out of them, dip for the brakes, and say where they are going.
 #include "sim/litter.hpp"
+#include "sim/rock.hpp"
 #include "sim/traffic.hpp"
 
 #include <cstdio>
@@ -66,6 +67,28 @@ int main() {
     need(quick < 2.5f, "nobody is thrown about, radians a second", quick);
     need(turns > 100 && told == turns, "they indicate twenty metres before they turn", double(told) / turns);
     need(straight > 100 && idle == 0, "and not when they are going straight on", idle);
+    { // The body moves on its engine: a kick when it catches, a tremble at idle, a shoulder down for the pedal
+        Rock b;
+        const float tick = 1 / 60.f;
+        auto run = [&](bool on, float from, float to, float speed, float seconds) {
+            float most = 0;
+            for (float t = 0; t < seconds; t += tick)
+                b.step(on, mix(from, to, t / seconds), 900, speed, tick), most = std::max(most, std::fabs(b.roll));
+            return most;
+        };
+        need(run(false, 0, 0, 0, 1) == 0, "a car that is off stands still", 0);
+        const float starts = run(true, 900, 900, 0, .5f);
+        run(true, 900, 900, 0, 2);
+        const float idles = run(true, 900, 900, 0, 2), blip = run(true, 900, 5000, 0, .4f);
+        run(true, 5000, 3000, 30, 2);
+        const float cruise = run(true, 3000, 3000, 30, 2);
+        run(false, 0, 0, 0, 3);
+        need(starts > .006f && starts < .03f, "it catches with a kick, radians", starts);
+        need(idles > .002f && idles < .008f, "trembles while it idles", idles);
+        need(blip > idles * 1.7f && blip <= .035f, "dips a shoulder when you touch the pedal", blip);
+        need(cruise < .0006f, "is quiet on the move", cruise);
+        need(std::fabs(b.roll) < 1e-4f, "and is still again when it is off", b.roll);
+    }
     { // A lorry coming the other way is felt once, away from it; one you overtake is not
         auto meets = [&](float theirs, float side, int& times) {
             Traffic f;

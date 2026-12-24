@@ -8,6 +8,7 @@ void Street::little(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 rig
         return;
     const Car& car = g.car;
     const bool runs = !g.foot.out();
+    rock.step(runs, runs ? car.rpm : 0, car.s.idle, car.speed(), dt);
     auto chance = [&](int k) { return hash2(int(g.time * 1000), k); };
     if (cooling.step(runs, clamp01((car.rpm - 1500) / 4000) * (.4f + .6f * car.load), chance(3), dt) && speaker) {
         const V3 d = car.pos + car.fwd() * (car.s.front * .8f) - ear;
