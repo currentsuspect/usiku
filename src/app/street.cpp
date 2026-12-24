@@ -250,6 +250,7 @@ void Street::show(const Game& g, Moment& now, float dt) {
     now.dt = dt;
     now.leaf = Foot::angle(g.foot.leaf);
     now.leafSide = g.foot.side;
+    now.rock = rock.roll, now.lift = rock.lift;
     now.swing = g.foot.out() || g.foot.leaf > 0 ? std::max(.001f, g.foot.swing) : 0; // seen until the door is shut
     now.props = g.foot.props;
     now.middle = g.at();

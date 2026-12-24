@@ -285,6 +285,11 @@ inline void back(Game& g, float until) {
     }
 }
 inline V3 stall; // the market stall being looked at or driven through
+/// turn:<km/h>: one long bend, backwards below 0.
+inline void drive(const char* scene, const Car& car, float t, Keys& keys) {
+    if (!strncmp(scene, "turn:", 5))
+        keys = {.gas = car.speed() * 3.6f < float(atoi(scene + 5)), .brake = scene[5] == '-', .right = t > .5f};
+}
 inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
     if (what.rfind("night", 0) == 0) {
         static bool there = false;

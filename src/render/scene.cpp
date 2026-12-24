@@ -634,6 +634,11 @@ void Scene::lightsInTheAir(const Moment& now) {
                 const V3 b = c.p + c.r * (e * on.tail.x) + c.u * on.tail.y - c.f * on.tail.z;
                 glow(v, b, .42f, {k, .012f, .008f}, 0);
                 streak(v, b, c.p.y - .48f, .26f, {k * .5f, .01f, .006f});
+                if (c.car->gear < 0) { // white, just inside the red: it is about to come your way
+                    const V3 w = b - c.r * (e * .16f);
+                    glow(v, w, .34f, {.50f, .48f, .42f}, .7f);
+                    streak(v, w, c.p.y - .48f, .18f, {.26f, .25f, .21f});
+                }
             } else {
                 const V3 b = c.p + c.r * (e * on.head.x) + c.u * on.head.y + c.f * on.head.z;
                 glow(v, b, much * ahead, {.5f, .42f, .3f}, .6f);

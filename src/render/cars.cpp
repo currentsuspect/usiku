@@ -43,7 +43,9 @@ void Scene::drawCar(const Moment& now, const Shown& s) {
     const Moment::Look look = s.look;
     const size_t m = size_t(look.model);
     Prog& with = paint(look.model);
-    const M4 place = basis(at.r, at.u, -at.f, at.p);
+    const float rock = s.mine ? now.rock : 0;
+    const V3 over = at.r * std::cos(rock) + at.u * std::sin(rock);
+    const M4 place = basis(over, cross(at.f, -over), -at.f, at.p + at.u * (s.mine ? now.lift : 0));
     float dents[Wear::kDents * 4] = {}, hurt = 0;
     for (int i = 0; look.wear && i < Wear::kDents; ++i) {
         const V3 p = Wear::place(i, c.s);
