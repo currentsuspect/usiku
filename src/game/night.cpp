@@ -318,6 +318,73 @@ bool Game::load() {
     sky.held = 0;
     return true;
 }
+/// The song is over: back to the garage, which is where you sleep.
+void Game::homeward(float dt) {
+    using Beat = Night::Beat;
+    const Place& p = *work.place("garage");
+    if (first.beat == Beat::Tape && (first.left -= dt) <= 0) {
+        first = {Beat::Home, 0};
+        traffic.density = .25f;
+    }
+    if (first.beat == Beat::Home) {
+        if (!guide.on() && len(p.door - at()) > 60)
+            guide.to(at(), facing(), p.door, p.name);
+        if (foot.out() && foot.steady() && foot.leaf <= 0 && car.speed() < .5f && world.bay.in(car.pos)) {
+            first = {Beat::Still, 0};
+            guide.clear();
+        }
+    }
+    if (first.beat == Beat::Still) {
+        const float gap = foot.out() ? len(at() - car.pos) : 0;
+        if (first.age < Night::kStir) {
+            if (!foot.out())
+                first = {Beat::Home, 0};
+            else if (gap > 14)
+                first.age = std::min(first.age, Night::kStir - 1.5f); // it waits until you are there
+        } else if (first.ended <= 0) {
+            first.apart |= gap > 3.6f;
+            const bool touched = !foot.out() || (first.apart && gap < 2.3f);
+            if (touched || first.age > Night::kStir + Night::kLasts) {
+                first.ended = first.age;
+                ++me.said[touched ? "went-to-car" : "heard-car"];
+            }
+        } else if (first.age > first.ended + Night::kAfter)
+            first = {Beat::Page, 0};
+    }
+    if (first.beat == Beat::Page && first.read) { // and the town is open
+        first = {};
+        traffic.density = 1;
+        sky.held = -1;
+        point();
+        if (lead) // the first time, the way there as well
+            guide.to(at(), facing(), work.place(lead->from)->door, work.place(lead->from)->name);
+    }
+}
+std::vector<std::string> page(const Career& me) {
+    auto did = [&](const char* what) { return me.said.contains(what); };
+    std::vector<std::string> all;
+    all.push_back(did("asked-where")
+                      ? "Mama Wanjiru gave me the keys. She doesn't know where my aunt is, and she hasn't called."
+                      : "Mama Wanjiru gave me the keys. My aunt left the car with her nine days ago.");
+    all.push_back(did("tea-hot")    ? "I got the gearbox back before the tea was cold, so she added a thousand."
+                  : did("tea-cold") ? "The tea was cold when I got back with the gearbox, and she took off a thousand."
+                                    : "I went to get a gearbox for her in the rain, and she paid me for it.");
+    if (did("met-won"))
+        all.push_back("I met Wanjiku on the way back. We raced and I won, so she's paying for the chapati.");
+    else if (did("met-lost"))
+        all.push_back("I met Wanjiku on the way back. She won, and I owe her two chapatis. Soft ones.");
+    else if (did("met-refused"))
+        all.push_back("I met Wanjiku on the way back. She wanted to race, and I told her not tonight.");
+    else if (did("met-ignored"))
+        all.push_back("Somebody pulled up next to me and she knew this car. I should have talked to her.");
+    all.push_back("I found a tape behind the shops. It says Usiku Mwema on it, and it still plays.");
+    all.push_back("Then I parked, and after a minute the lights and the radio came on. The car was off, and I had the "
+                  "keys and the tape in my "
+                  "pocket.");
+    all.push_back(did("went-to-car") ? "I went to look at it, and it stopped."
+                                     : "It played for a while, and it stopped.");
+    return all;
+}
 void Game::tonight(float dt) {
     talk.step(dt);
     company(dt);
@@ -342,6 +409,12 @@ void Game::tonight(float dt) {
             if (first.met == Met::Racing) // left the car and walked the last of it
                 first.met = rivalry.mine < rivalry.theirs ? Met::Won : Met::Lost;
             const Met met = first.met;
+            if (tea != Tea::None)
+                ++me.said[tea == Tea::Hot ? "tea-hot" : "tea-cold"];
+            static const char* const how[] = {"",         "met-ignored", "met-ignored", "met-won",
+                                              "met-lost", "met-refused", "met-ignored"};
+            if (met != Met::Nobody)
+                ++me.said[how[size_t(met)]];
             rivalry.clear();
             me.money += tea == Tea::Hot ? 1000 : tea == Tea::Cold ? -1000 : 0;
             first = {Night::Beat::Brought, 0};
@@ -353,14 +426,7 @@ void Game::tonight(float dt) {
         first = {Night::Beat::Deck, 0}; // found: the car has a player in it
         guide.clear();
     }
-    if (first.beat == Night::Beat::Tape && (first.left -= dt) <= 0) { // it has played out, and the town is open
-        first = {};
-        traffic.density = 1;
-        sky.held = -1;
-        point();
-        if (lead) // the first time, the way there as well
-            guide.to(at(), facing(), work.place(lead->from)->door, work.place(lead->from)->name);
-    }
+    homeward(dt);
     if (work.offer && !talk.on() && talk.end == Talk::End::None)
         talk.begin(asking(*work.offer), work.stands(*work.offer));
     if (talk.end == Talk::End::None)

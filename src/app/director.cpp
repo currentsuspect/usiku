@@ -74,7 +74,7 @@ View Director::arrive(const Game& g, float aspect) const {
                 mid + up(1.28f), 38, aspect);
 }
 View Director::frame(const Game& g, const View& play, float real, float aspect) {
-    const bool on = g.held();
+    const bool on = g.held() && g.first.beat != Night::Beat::Page;
     time += real;
     in += ((on ? 1.f : 0.f) - in) * (1 - std::exp(-real * 6));
     if (in < .001f)

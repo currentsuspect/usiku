@@ -56,7 +56,10 @@ int main() {
                 }
                 g.first.beat = Night::Beat::None;
                 if (!g.race && !g.work.now && roll(3) == 0) // the first tape, before it goes in and just after
-                    g.first.beat = roll(2) ? Night::Beat::Deck : Night::Beat::Tape, g.first.age = float(roll(4));
+                    g.first.beat = roll(3) == 0 ? Night::Beat::Home
+                                   : roll(2)    ? Night::Beat::Deck
+                                                : Night::Beat::Tape,
+                    g.first.age = float(roll(4));
                 g.tapes.near = roll(2) ? &g.tapes.all[size_t(roll(int(g.tapes.all.size())))] : nullptr;
                 g.tapes.signal = .6f;
                 g.dares.ahead = roll(2) ? &g.dares.all[size_t(roll(20))] : nullptr;

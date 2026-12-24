@@ -83,7 +83,8 @@ inline void listen(Cabin& c, const Game& g, V3 ear, V3 right, float volume) {
     const V3 d = g.car.pos - ear;
     const float l = std::max(.5f, len(d)), out = g.foot.out() ? g.foot.swing : 0;
     c.volume = volume;
-    c.inside = 1 - out * (1 - .7f * g.foot.leaf);
+    c.inside = std::max(1 - out * (1 - .7f * g.foot.leaf),
+                        g.first.beat == Night::Beat::Still ? .62f : 0.f); // its window is down
     c.far = g.foot.out() ? l : 0;
     c.pan = out * std::clamp(dot(d, right) / l, -1.f, 1.f);
     c.worn = smooth(.40f, .85f, g.me.mine().wear.all());

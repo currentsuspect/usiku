@@ -33,6 +33,7 @@ public:
         if (single)
             stop();
     }
+    void rest();   // off, until `resume`
     void resume(); // back to the station there was before
     /// Something is about to happen, in so many seconds: let the music hit just then. It stays with the song that plays
     /// if that has it in it, and otherwise takes one kept for this. `gently`: only if it is not about to hit anyway.
@@ -54,6 +55,7 @@ public:
     float at() const;               // seconds into the song
     std::string trouble;            // why it is silent, when it is
     float tape = 0;                 // 0..1: how near a hidden tape is, which the radio does not like
+    float stray = 0;                // 0..1: noise on the line, whatever is on or off
     const std::string folder;
 
 private:

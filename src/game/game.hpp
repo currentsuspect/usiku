@@ -48,7 +48,9 @@ public:
     /// What belongs in the save: never what happens in a night that is only being told.
     Career lasting() const;
     /// Somebody is talking, or there is only something to look at: the hands have nothing to do.
-    bool held() const { return (talk.on() && !talk.chat.rolling) || first.watching(); }
+    bool held() const {
+        return (talk.on() && !talk.chat.rolling) || first.watching() || first.beat == Night::Beat::Page;
+    }
     /// In the middle of something: until it is done there are no other races, no dares, no tapes and nowhere else to
     /// go.
     bool busy() const { return race || work.now || rivalry.on() || first.on(); }
@@ -126,9 +128,10 @@ private:
     void law();
     void score();
     void close();
-    void tonight(float dt); // night.cpp
-    void keeper();          // home.cpp: where Mama Wanjiru stands
-    bool withHer() const;   // near enough to talk, about nothing in particular
+    void tonight(float dt);  // night.cpp
+    void keeper();           // home.cpp: where Mama Wanjiru stands
+    void homeward(float dt); // night.cpp: from the end of the tape to the end of the night
+    bool withHer() const;    // near enough to talk, about nothing in particular
     void company(float dt);
     void point();                      // to whoever has work you have not done
     CarSpec asBuilt;                   // the car outside before wear

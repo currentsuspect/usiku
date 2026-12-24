@@ -1,5 +1,6 @@
 // The radio itself, with music: a pretend link on the other side, real files, and an impatient listener. The
 // loudspeaker is this program, which listens faster than time passes. Nothing is played aloud.
+#include "app/deck.hpp"
 #include "app/moments.hpp"
 #include "app/radio.hpp"
 
@@ -236,6 +237,43 @@ int count(const fs::path& file, const std::string& what) {
     return n;
 }
 } // namespace
+/// The end of the first night: the radio goes off with the engine, and what it does after that is not your doing.
+void lateAt(const std::string& own, const std::string& self) {
+    Listener l(own, self);
+    const World w;
+    Game g(w);
+    g.drive();
+    TapeDeck deck;
+    l.radio.tune("b");
+    auto goes = [&](float seconds) {
+        for (float t = 0; t < seconds; t += .1f) {
+            deck.step(g, l.radio);
+            l.until(.1f, [] { return false; });
+        }
+    };
+    goes(3);
+    check(l.radio.tuned() == "b" && l.radio.song >= 0, "your own station plays on the way home");
+    g.first = {Night::Beat::Still, 0};
+    goes(1);
+    check(!l.radio.on() && l.radio.song < 0 && l.cabin.hunting < .01f, "with the engine off it is off");
+    g.first.age = Night::kStir + .4f;
+    goes(.3f);
+    check(l.cabin.hunting > .7f, "noise on the line, though nobody touched it", l.cabin.hunting);
+    g.first.age = Night::kStir + 4;
+    goes(1.5f);
+    check(l.radio.alone() && l.radio.song >= 0 && l.radio.songs.all[size_t(l.radio.song)].title == "Usiku Mwema",
+          "then the one song it has no business playing");
+    check(l.cabin.hunting < .3f, "clear enough to know it", l.cabin.hunting);
+    g.first.ended = g.first.age;
+    goes(.5f);
+    check(!l.radio.on() && l.radio.song < 0 && l.cabin.hunting < .01f, "and it stops at once");
+    g.first = {Night::Beat::Page, 0};
+    goes(1);
+    check(!l.radio.on(), "it stays quiet while you write");
+    g.first = {};
+    goes(2);
+    check(l.radio.tuned() == "b" && l.radio.song >= 0, "and in the morning it is an ordinary radio again");
+}
 int main(int, char** argv) {
     if (getenv("FAKE"))
         return link();
@@ -363,6 +401,7 @@ int main(int, char** argv) {
     check(count(dir / "said", "bye") == 0, "nobody says goodbye to somebody who has left");
     moments();
     hits(dir, self);
+    lateAt(own.string(), self);
     {
         Listener l(own.string(), "/nowhere/at/all");
         check(l.until(8, [&] { return l.radio.song >= 0; }) && l.radio.songs.all[size_t(l.radio.song)].title == "Mine",
@@ -376,7 +415,7 @@ int main(int, char** argv) {
         l.until(1, [] { return false; });
         check(!l.radio.on(), "off last time is off this time");
     }
-    check(count(dir / "said", "bye") == 2, "and it does say goodbye");
+    check(count(dir / "said", "bye") == 3, "and it does say goodbye");
     fs::remove_all(dir);
     puts(failed ? "the player is broken" : "ok");
     return failed;
