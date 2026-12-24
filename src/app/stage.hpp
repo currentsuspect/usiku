@@ -325,6 +325,20 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
             g.load();
         return;
     }
+    if (what.rfind("late", 0) == 0) { // late:<seconds in the garage after the drive>; late:page
+        static int put = 0;
+        if (put++)
+            return;
+        g.talk = {}, g.sky.held = 0, g.sky.rain = 0;
+        g.first = {Night::Beat::Still, float(atoi(what.c_str() + 5))};
+        g.car.place(g.world, g.world.bay.at(Game::kLane, 1.2f), g.world.bay.z);
+        g.foot.stand(g.world.bay.at(1.2f, 5.4f), std::atan2(-3.f * g.world.bay.x.x, -3.f * g.world.bay.x.z));
+        for (const char* s : {"asked-where", "tea-hot", "met-won", "went-to-car"})
+            ++g.me.said[s];
+        if (what == "late:page")
+            g.first = {Night::Beat::Page, 60};
+        return;
+    }
     if (what.rfind("home", 0) == 0) { // home: three cars of yours, one of them hurt; home:talk, on foot with her
         static int put = 0;
         if (!put++) {

@@ -226,8 +226,14 @@ void Radio::lone(int which, float wait) {
     silence();
     station = songs.station(Songs::kTapes);
     off = false, hoped.clear(), trouble.clear();
-    single = true, inside = which, soon = wait;
+    single = true, inside = which, soon = std::max(wait, .001f); // none at all would be never
     touched = 99;
+}
+void Radio::rest() {
+    if (behind.empty())
+        behind = tuned().empty() ? "?" : tuned();
+    stop();
+    hoped.clear();
 }
 void Radio::stop() {
     leave(false);
@@ -367,10 +373,8 @@ void Radio::step(float dt) {
     // Near a hidden tape the music comes and goes, more so the closer it is
     flicker += dt;
     const float torn = tape * swell(.1f, .8f, std::sin(flicker * 7.3f) * std::sin(flicker * 2.1f + 1));
-    cabin.hunting.store(!on() || empty() || single ? 0
-                        : song < 0 && !cueing      ? 1
-                                                   : .75f * torn,
-                        std::memory_order_relaxed);
+    const float lost = !on() || empty() || single ? 0 : song < 0 && !cueing ? 1 : .75f * torn;
+    cabin.hunting.store(std::max(lost, stray), std::memory_order_relaxed);
 }
 void Radio::unpack() {
     SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);

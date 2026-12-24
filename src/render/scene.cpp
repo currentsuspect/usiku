@@ -246,8 +246,9 @@ void Scene::draw(const Moment& now, int width, int height) {
         glUniform1i(p["uWalls"], 2);
         glUniformMatrix4fv(p["uVP"], 1, GL_FALSE, v.vp.m);
         glUniformMatrix4fv(p["uCar"], 1, GL_FALSE, mine.m);
-        glUniform3f(p["uLampL"], left.x, left.y, left.z);
-        glUniform3f(p["uLampR"], right.x, right.y, right.z);
+        const float off = now.lit ? 0.f : 4000.f; // they shine on nothing from down there
+        glUniform3f(p["uLampL"], left.x, left.y - off, left.z);
+        glUniform3f(p["uLampR"], right.x, right.y - off, right.z);
         glUniform3f(p["uLampDir"], beam.x, beam.y, beam.z);
         glUniform1f(p["uBrake"], now.brakes[0]);
         glUniform1f(p["uWet"], wet);
@@ -625,7 +626,7 @@ void Scene::lightsInTheAir(const Moment& now) {
             }
         }
     }
-    for (size_t n = now.hideOwnCar ? 1 : 0; n < now.cars.size(); ++n) {
+    for (size_t n = now.hideOwnCar || !now.lit ? 1 : 0; n < now.cars.size(); ++n) {
         const Pose& c = now.cars[n];
         const Fittings& on = fittings(now.look(n).model);
         const float ahead = dot(norm(v.eye - c.p), c.f), k = .16f + .5f * now.brakes[n], much = n ? 1.8f : .8f;

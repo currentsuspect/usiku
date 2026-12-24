@@ -211,7 +211,44 @@ int main() {
         run(g, 3);
         want(g.first.beat == Night::Beat::Tape, tag + "and it goes on");
         run(g, Night::kTape - 62);
-        want(!g.first.on() && !g.busy() && g.traffic.density == 1, tag + "when it is over the town is yours");
+        want(g.first.beat == Night::Beat::Home && g.busy() && g.guide.on() && !g.lead, tag + "when it is over, home");
+        const Place& hers = *g.work.place("garage");
+        want(std::hypot(g.guide.goal.x - hers.door.x, g.guide.goal.z - hers.door.z) < 1, tag + "which is the garage");
+        run(g, 5);
+        want(g.first.beat == Night::Beat::Home, tag + "stopping anywhere else is not home");
+        const Bay& bay = w.bay;
+        auto parks = [&] {
+            g.foot.folk.me().away = true, g.foot.door = Foot::Door::In;
+            g.car.place(w, bay.at(Game::kLane, 1.2f), bay.z);
+            run(g, 1);
+            want(!g.foot.out() && g.first.beat == Night::Beat::Home, tag + "nor is sitting in it");
+            want(g.use(), tag + "you get out");
+            run(g, 4);
+        };
+        parks();
+        want(g.first.beat == Night::Beat::Still && !g.guide.on() && !g.first.stirs(), tag + "it is quiet");
+        want(len(g.work.keeper - g.at()) > 100 && g.prompt(), tag + "and she has gone, but the car is there");
+        const bool walks = tea == Tea::Hot; // away from it, and back to see
+        if (walks)
+            g.foot.stand(bay.at(Game::kLane, 7.5f), 0);
+        run(g, Night::kStir);
+        want(g.first.stirs() && !g.held(), tag + "not for long");
+        if (walks)
+            g.foot.stand(g.car.pos + g.car.right() * 1.9f, 0);
+        run(g, walks ? .3f : Night::kLasts);
+        want(g.first.beat == Night::Beat::Still && !g.first.stirs() && g.first.ended > 0, tag + "and then it is over");
+        want(g.me.said.contains(walks ? "went-to-car" : "heard-car"), tag + "which is remembered as it was");
+        run(g, Night::kAfter + .2f);
+        want(g.first.beat == Night::Beat::Page && g.held() && g.busy(), tag + "there is something to read");
+        const auto lines = page(g.me);
+        want(lines.size() >= 5 && (lines[1].find("added") != std::string::npos) == (tea == Tea::Hot) &&
+                 (lines[1].find("took off") != std::string::npos) == (tea == Tea::Cold),
+             tag + "about this night and no other");
+        run(g, 20);
+        want(g.first.beat == Night::Beat::Page, tag + "for as long as it takes");
+        want(g.first.pass(true), tag + "a key turns it");
+        run(g, .1f);
+        want(!g.first.on() && !g.busy() && !g.held() && g.traffic.density == 1, tag + "and the town is yours");
         want(g.lead && g.guide.on() && g.leadSince < 1, tag + "with somebody to go and see");
         g.guide.clear();
         const Place& home = *g.work.place("garage");

@@ -413,8 +413,8 @@ int main(int argc, char** argv) {
                                 c == SDL_SCANCODE_SPACE,
                            asked = game.talk.asks(), up = c == SDL_SCANCODE_UP || c == SDL_SCANCODE_W,
                            down = c == SDL_SCANCODE_DOWN || c == SDL_SCANCODE_S;
-                if (game.first.watching())
-                    game.first.age = go || c == SDL_SCANCODE_ESCAPE ? Night::kArrive : game.first.age;
+                if (game.first.pass(go || c == SDL_SCANCODE_ESCAPE))
+                    ;
                 else if (go || up || down || c == SDL_SCANCODE_ESCAPE)
                     game.talk.key(go ? T::Go : up ? T::Up : down ? T::Down : T::Leave);
                 if (speaker && asked && (go || up || down))
@@ -684,7 +684,7 @@ int main(int argc, char** argv) {
             listen(speaker->country, game, now.view.eye, now.view.right, now.hideOwnCar);
             // The radio goes on while the game waits, only further back; the page of the radio is there to be listened
             // to
-            const float set = turned(float(game.me.radio) / 10);
+            const float set = turned(float(game.first.stirs() ? std::max(5, game.me.radio) : game.me.radio) / 10);
             listen(speaker->cabin, game, now.view.eye, now.view.right,
                    set * float(game.me.volume) / 10 *
                        (tuner.showing()                 ? 1.f
@@ -730,6 +730,7 @@ int main(int argc, char** argv) {
             if (game.first.watching())
                 hud->arriving(game);
             hud->talking(game);
+            hud->notes(game);
         }
         fade = std::max(0.f, fade - real * 2.2f);
         if (fade > 0)

@@ -21,7 +21,7 @@ public:
             for (const Tape& t : g.tapes.all)
                 if (const auto k = g.me.tapes.find(t.id); k != g.me.tapes.end() && k->second == 2)
                     shelf(t, radio);
-        if (!playing)
+        if (late(g, radio) || !playing)
             return;
         const bool drive = g.first.beat == Night::Beat::Tape;
         if (drive && radio.alone()) {
@@ -35,7 +35,28 @@ public:
 
 private:
     static constexpr float kQuiet = 4; // seconds of nothing after a song, before anybody wants something of you
-    bool playing = false;
+    bool playing = false, resting = false, again = false;
+    /// In the garage, when the engine is off and nobody is at the wheel. True while the dial is not for anybody.
+    bool late(const Game& g, Radio& radio) {
+        const Night& n = g.first;
+        const bool still = n.beat == Night::Beat::Still;
+        if (still && !resting)
+            radio.rest(), resting = true, playing = false;
+        if (n.stirs()) {
+            const float on = n.age - Night::kStir;
+            radio.stray = smooth(0, .15f, on) * mix(1, .16f, smooth(1.2f, 3.6f, on));
+            if (on > 1 && !again)
+                if (const int s = shelf(g.tapes.all[0], radio); s >= 0)
+                    radio.lone(s, 0);
+            again |= on > 1;
+        } else if (still || resting)
+            radio.stray = 0, radio.halt();
+        if (still || (resting && n.beat == Night::Beat::Page))
+            return true;
+        if (resting)
+            radio.resume(), resting = again = false;
+        return false;
+    }
     std::set<std::string> none; // tapes there is no song for yet
     /// On the station Tapes from now on; -1 when nobody has made that song. A finished one goes in assets/tapes and is
     /// taken before the sketch that is made with the game.

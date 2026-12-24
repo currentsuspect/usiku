@@ -53,6 +53,10 @@ const Place* Game::doorstep() const {
 /// are too far away to see it.
 void Game::keeper() {
     const Place& p = *work.place("garage");
+    if (first.late()) { // she has gone to bed
+        work.keeper = {0, -900, 0};
+        return;
+    }
     bool waits = first.on() || work.now || !world.bay.on;
     for (const Job& j : jobs())
         waits |= hers(j) && work.open(j, me) && !done(me, j);

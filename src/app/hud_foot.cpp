@@ -156,6 +156,18 @@ void Hud::working(const Game& g, float time) {
         for (size_t i = 0; i < lines.size(); ++i)
             t.text(t.small, b.x, b.y + (48 + 22 * float(i)) * k, lines[i], ink::Paper.fade(b.a));
     }
+    if (g.first.beat == Night::Beat::Home) {
+        const bool in = g.world.bay.in(g.car.pos) && !g.foot.out();
+        const auto lines = wrapped(t.small,
+                                   in ? "Mama Wanjiru has gone home. Switch it off and get out."
+                                      : "It's late. Take the car back to the garage, your room is upstairs.",
+                                   256 * k);
+        const Box b = board(Side::Left, "job", 256 * k, (44 + 22 * float(lines.size())) * k, ink::Hot);
+        icon(*this, Icon::Garage, b.x + 9 * k, b.y + 21 * k, 18 * k, ink::Hot.fade(b.a));
+        t.text(t.small, b.x + 28 * k, b.y + 26 * k, "Home", ink::Hot.fade(b.a));
+        for (size_t i = 0; i < lines.size(); ++i)
+            t.text(t.small, b.x, b.y + (48 + 22 * float(i)) * k, lines[i], ink::Paper.fade(b.a));
+    }
     deck(g);
     if (!w.now)
         return;

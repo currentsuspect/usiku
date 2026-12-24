@@ -58,6 +58,7 @@ public:
     void pointed(const Game& g, const View& view); // a small mark over the door or the thing you were sent to
     void shouted(const Game& g);
     void talking(const Game& g);
+    void notes(const Game& g); // hud_notes.cpp: the page you write before you sleep
     // hud_boards.cpp: room for a board, w by h, in one of the columns. `id` tells one from another between frames
     Box board(Side side, const char* id, float w, float h, const Ink& accent, float solid = 1);
     void advice(const char* id, const Keycaps& all, const Ink& accent, float solid = 1);

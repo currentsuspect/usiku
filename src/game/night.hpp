@@ -7,7 +7,19 @@ enum class Tea : uint8_t { None, Hot, Cold };
 enum class Met : uint8_t { Nobody, Talking, Racing, Won, Lost, Refused, Ignored };
 /// The first night, told in order: src/game/night.cpp. Whoever steps the game calls this; it only says what comes next.
 struct Night {
-    enum class Beat : uint8_t { None, Arrive, Keys, Errand, Brought, Crackle, Deck, Tape } beat = Beat::None;
+    enum class Beat : uint8_t {
+        None,
+        Arrive,
+        Keys,
+        Errand,
+        Brought,
+        Crackle,
+        Deck,
+        Tape,
+        Home,
+        Still,
+        Page
+    } beat = Beat::None;
     float age = 0;             // seconds into this part of it
     float tea = 0, waited = 0; // how long a cup stays hot, 0 when nobody promised anything, and how long it has been
     Tea cup() const { return tea <= 0 ? Tea::None : waited < tea ? Tea::Hot : Tea::Cold; }
@@ -20,12 +32,28 @@ struct Night {
     /// Seconds of the tape still to come. Whoever plays it keeps this true; with nobody playing it runs down by itself.
     float left = 0;
     static constexpr float kTape = 182;
+    // Back in the garage with the engine off, and nobody else there
+    static constexpr float kStir = 5, kLasts = 13, kAfter = 3.2f;
+    float ended = 0;    // how old this part of it was when that was over, 0 while it is not
+    bool apart = false; // you had walked away from the car by then
+    bool late() const { return beat == Beat::Home || beat == Beat::Still || beat == Beat::Page; }
+    bool stirs() const { return beat == Beat::Still && age >= kStir && ended <= 0; }
+    /// F, Enter, Space or Escape while there is only something to look at. False when there is nothing of the kind.
+    bool pass(bool on) {
+        if (on && watching())
+            age = kArrive;
+        else if (on && beat == Beat::Page && age > .8f)
+            read = true;
+        return watching() || beat == Beat::Page;
+    }
+    bool read = false;
 };
 Chat keys();                                  // Mama Wanjiru has something for you
 Chat pulled();                                // Wanjiku, through the window of her car
 Chat after(bool won);                         // and at the other end of the race
 Chat brought(Tea tea, Met met = Met::Nobody); // and what she says when you are back
 struct Career;
-Chat visit(const Career& me, bool work); // Mama Wanjiru, on any other night: src/game/home.cpp
-const Job* usual(const Career& me);      // something she has asked for before, and can use once more
-Chat asking(const Job&);                 // anybody with work, in their own words
+std::vector<std::string> page(const Career& me); // what you wrote down before you slept
+Chat visit(const Career& me, bool work);         // Mama Wanjiru, on any other night: src/game/home.cpp
+const Job* usual(const Career& me);              // something she has asked for before, and can use once more
+Chat asking(const Job&);                         // anybody with work, in their own words
