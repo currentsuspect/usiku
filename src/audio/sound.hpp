@@ -26,6 +26,7 @@ struct Hear {
         rough{0}, shift{0}, inside{0}, volume{1}, wallL{0}, wallR{0}, village{0}, scrape{0}, nearGap{99}, running{1},
         nearPan{0}, nearRush{0}, nearKind{0}, horn{0}, rain{0}, wood{0}, dark{1}, siren{0}, sirenPan{0}, sirenRush{0},
         music{0}, // 1 while the car's own radio is what you hear: the shops' radios keep out of it
+        bare{0},  // desert: nothing to rustle, and little to chirp
         wet{0},   // the road under it, 0 dry .. 1 running with water
         turbo{1}; // how much of one has been fitted
     std::atomic<Motor> motor{Motor::Six};
@@ -86,7 +87,7 @@ private:
     std::array<asnd::Sine, 5> crV;
     asnd::Sine bird;
     float birdT = 9, birdWait = 6, birdPan = 0, birdHz = 900, gust = 0.3f, gustTo = 0.3f, gustWait = 0;
-    asnd::Smooth pour, dark, wood, own;
+    asnd::Smooth pour, dark, wood, dry, own;
     asnd::Svf pat, patLow;
     float drop = 0, dropLow = 0;
     std::array<asnd::Svf, 2> hiss, wash, leaf, low, cicada, airLr, roadLr;

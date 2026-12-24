@@ -319,3 +319,18 @@ void Effects::strokes(const View& v, const Pose& me, std::vector<FxV>& out) cons
         stroke(p, 5, .04f, i ? paper : hot);
     }
 }
+void drawLitter(const Litter& litter, const View& v, float light, std::vector<FxV>& out) {
+    for (const Litter::Scrap& s : litter.all) {
+        if (s.down > Litter::kLies || s.age > 20 || len(s.p - v.eye) > 70 || !v.sees(s.p, .2f))
+            continue;
+        // Lying, it is flat; in the air it turns over, and shows its edge twice each time round
+        const float over = s.down > 0 ? 1.45f : s.turn,
+                    a = smooth(Litter::kLies, Litter::kLies - 1.5f, s.down) * smooth(.8f, 2.2f, len(s.p - v.eye));
+        const V3 x{std::cos(s.turn * .3f), 0, std::sin(s.turn * .3f)}, flat{-x.z, 0, x.x},
+            y = flat * std::sin(over) + V3{0, std::cos(over), 0};
+        const V3 q[4] = {s.p - x * s.size, s.p + y * (s.size * .55f), s.p + x * s.size, s.p - y * (s.size * .55f)};
+        const V3 c = s.colour * (light * (.75f + .35f * std::fabs(std::sin(over))));
+        for (int k : {0, 1, 2, 0, 2, 3})
+            out.push_back({q[k], {c.x, c.y, c.z, a}, 0, 0});
+    }
+}

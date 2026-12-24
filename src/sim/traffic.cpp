@@ -333,3 +333,19 @@ void Traffic::step(const World& world, std::vector<Car*>& cars, float dt, const 
     hit = std::max(hit, player.crash);
     hitAt = player.crashAt;
 }
+V3 Traffic::air(const Car& car, float dt) const {
+    V3 push;
+    for (const Mover& m : all) {
+        const V3 d = m.pos - car.pos;
+        const float ahead = dot(d, car.fwd()), by = dot(m.vel - car.vel, car.fwd()), aside = dot(d, car.right()),
+                    gap = std::fabs(aside) - m.half - car.s.wide;
+        if (ahead > 0 || ahead - by * dt <= 0 || gap > 4 || gap < 0)
+            continue;
+        const float big = m.ride == Ride::Lorry    ? 1.f
+                          : m.ride == Ride::Matatu ? .55f
+                          : m.ride == Ride::Saloon ? .25f
+                                                   : 0;
+        push += car.right() * ((aside > 0 ? -1.3f : 1.3f) * big * smooth(16, 55, -by) * (1 - gap / 4));
+    }
+    return push;
+}

@@ -2,6 +2,7 @@
 #include "render/gpu.hpp"
 #include "render/view.hpp"
 #include "sim/car.hpp"
+#include "sim/litter.hpp"
 
 #include <array>
 /// Everything that flies off a car: smoke, dust, spray, tyre marks, sparks, exhaust flames, and the drawn strokes that
@@ -83,3 +84,4 @@ private:
     float rnd();
     void puff(V3 p, V3 v, float life, float size, float heavy, float tint);
 };
+void drawLitter(const Litter& litter, const View& v, float light, std::vector<FxV>& out);

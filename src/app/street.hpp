@@ -12,6 +12,7 @@ public:
     void tell(Game& g, Scene& scene, Speaker* speaker, V3 ear, V3 earRight, float dt);
     void show(const Game& g, Moment& now, float dt); // fills in the people, the things and the flashes
     float shake = 0, kick = 0;                       // for the eye: a jolt, and the climb of a gun
+    V3 push;                                         // and what the air of a lorry does to it, metres a second
     float slow = 0;                                  // real seconds of slowed time still to come
     float pace() const { return slow <= 0 ? 1 : slow < .15f ? mix(1, .28f, slow / .15f) : .28f; }
 

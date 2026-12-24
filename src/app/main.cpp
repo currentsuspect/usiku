@@ -609,6 +609,7 @@ int main(int argc, char** argv) {
         else {
             camera.behind = o.behind || k[SDL_SCANCODE_B];
             camera.look(glance.x, glance.y, game.car.speed(), dt);
+            camera.sway.rate += std::exchange(street.push, {});
             now.view = camera.chase(*world, me, dt, t, aspect);
             now.rush = Camera::rush(game.car.speed()) * (game.foot.out() ? 0 : 1);
         }
@@ -673,6 +674,7 @@ int main(int argc, char** argv) {
                    still ? 0 : float(game.me.volume) / 10 * (game.mode == Game::Mode::Menu ? .5f : 1));
             listen(speaker->woods, game, now.view.eye, now.view.right, now.hideOwnCar);
             listen(speaker->streets, game, now.view.eye, now.view.right, now.hideOwnCar);
+            listen(speaker->country, game, now.view.eye, now.view.right, now.hideOwnCar);
             // The radio goes on while the game waits, only further back; the page of the radio is there to be listened
             // to
             const float set = turned(float(game.me.radio) / 10);
@@ -689,7 +691,7 @@ int main(int argc, char** argv) {
             if (game.mode == Game::Mode::Menu)
                 speaker->cabin.play = false;
             if (still || game.mode == Game::Mode::Menu)
-                speaker->woods.deep = 0, speaker->streets.busy = 0;
+                speaker->woods.deep = 0, speaker->streets.busy = 0, speaker->country.hush();
             const unsigned b = speaker->hear.bangs.load(std::memory_order_relaxed);
             if (b != bangs)
                 scene.effects.bang();

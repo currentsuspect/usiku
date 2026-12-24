@@ -129,6 +129,7 @@ CarSound::CarSound(float rate) : R(rate) {
     pour.time(0.8f, R);
     dark.time(2, R);
     wood.time(1.5f, R);
+    dry.time(1.5f, R);
     leaf[0].set(2100, 0.5f, R);
     leaf[1].set(2500, 0.5f, R);
     low[0].set(210, 0.6f, R);
@@ -196,10 +197,10 @@ void CarSound::render(Hear& h, float* out, int frames) {
                 tSpeed = get(h.speed), tF = get(h.slideF), tR = get(h.slideR), tSide = get(h.side),
                 tRough = get(h.rough), tCut = get(h.cut), tIn = get(h.inside), tVol = get(h.volume),
                 tShift = get(h.shift), tWl = get(h.wallL), tWr = get(h.wallR), tVil = get(h.village),
-                tRain = get(h.rain), tDark = get(h.dark), tWood = get(h.wood), tScr = get(h.scrape),
-                tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush), tKind = get(h.nearKind),
-                tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren), tSirPan = get(h.sirenPan),
-                tSirRush = get(h.sirenRush), tOwn = get(h.music);
+                tRain = get(h.rain), tDark = get(h.dark), tWood = get(h.wood), tBare = get(h.bare),
+                tScr = get(h.scrape), tNear = get(h.nearGap), tPan = get(h.nearPan), tRush = get(h.nearRush),
+                tKind = get(h.nearKind), tHorn = get(h.horn), tOn = get(h.running), tSir = get(h.siren),
+                tSirPan = get(h.sirenPan), tSirRush = get(h.sirenRush), tOwn = get(h.music);
     if (const Motor m = h.motor.load(std::memory_order_relaxed); m != motor)
         fit(m);
     const Engine& E = engine(motor);
@@ -413,7 +414,8 @@ void CarSound::render(Hear& h, float* out, int frames) {
             }
         }
         // --- rain: a wide hiss off the road, a deeper wash off everything else, and drops on the roof overhead
-        const float po = pour(tRain), open = 1 - wood(tWood),               // a forest has its own voices: see Wild
+        const float po = pour(tRain), grows = 1 - dry(tBare),
+                    open = (1 - wood(tWood)) * (.15f + .85f * grows),       // a forest has its own voices: see Wild
             hush = (1 - 0.85f * po) * (0.25f + 0.75f * dark(tDark)) * open; // crickets wait it out
         nL *= hush;
         nR *= hush;
@@ -441,9 +443,9 @@ void CarSound::render(Hear& h, float* out, int frames) {
         slow += dt;
         const float cic = 0.5f + 0.5f * std::sin(slow * 0.37f);
         const float w1 = n5(), w2 = n6();
-        nL += leaf[0].bp(w1) * (0.020f + 0.085f * gust) + low[0].lp(w1) * 0.24f * gust +
+        nL += leaf[0].bp(w1) * (0.020f + 0.085f * gust) * grows + low[0].lp(w1) * 0.24f * gust +
               cicada[0].bp(w2) * 0.020f * cic * open;
-        nR += leaf[1].bp(w2) * (0.020f + 0.075f * gust) + low[1].lp(w2) * 0.24f * gust +
+        nR += leaf[1].bp(w2) * (0.020f + 0.075f * gust) * grows + low[1].lp(w2) * 0.24f * gust +
               cicada[1].bp(w1) * 0.024f * (1 - cic) * open;
         birdWait -= dt;
         if (birdWait <= 0) {
