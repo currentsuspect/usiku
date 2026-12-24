@@ -333,7 +333,7 @@ inline void act(Game& g, const std::string& what, FootKeys& k, float t) {
         g.first = {Night::Beat::Still, float(atoi(what.c_str() + 5))};
         g.car.place(g.world, g.world.bay.at(Game::kLane, 1.2f), g.world.bay.z);
         g.foot.stand(g.world.bay.at(1.2f, 5.4f), std::atan2(-3.f * g.world.bay.x.x, -3.f * g.world.bay.x.z));
-        for (const char* s : {"asked-where", "tea-hot", "met-won", "went-to-car"})
+        for (const char* s : {"asked-where", "tea-hot", "met-won", "heard-car"})
             ++g.me.said[s];
         if (what == "late:page")
             g.first = {Night::Beat::Page, 60};

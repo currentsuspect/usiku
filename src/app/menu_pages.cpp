@@ -122,6 +122,10 @@ void Menu::list(Hud& h, const Game& g) {
     if (at == "Drive" || at == "Keep driving")
         about = std::string(g.world.placeName(g.car.pos.x, g.car.pos.z)) + ". " + Hud::money(long(g.me.km)) +
                 " km behind you.";
+    else if (at == "First night")
+        about = "The whole of it, about twenty minutes.";
+    else if (at == "The first tape")
+        about = "The same night, from the drive to the back of the shops.";
     else if (at == "Races")
         about = std::to_string(open) + " open, " + std::to_string(won) + " won.";
     else if (at == "Dares")

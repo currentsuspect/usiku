@@ -256,10 +256,10 @@ void lateAt(const std::string& own, const std::string& self) {
     g.first = {Night::Beat::Still, 0};
     goes(1);
     check(!l.radio.on() && l.radio.song < 0 && l.cabin.hunting < .01f, "with the engine off it is off");
-    g.first.age = Night::kStir + .4f;
+    g.first.age = Night::kStir + Night::kDark + .3f;
     goes(.3f);
     check(l.cabin.hunting > .7f, "noise on the line, though nobody touched it", l.cabin.hunting);
-    g.first.age = Night::kStir + 4;
+    g.first.age = Night::kStir + Night::kDark + 4;
     goes(1.5f);
     check(l.radio.alone() && l.radio.song >= 0 && l.radio.songs.all[size_t(l.radio.song)].title == "Usiku Mwema",
           "then the one song it has no business playing");

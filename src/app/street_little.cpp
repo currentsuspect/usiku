@@ -7,6 +7,8 @@ void Street::little(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 rig
     if (dt <= 0)
         return;
     const Car& car = g.car;
+    if (const bool now = g.first.seized() && g.first.ended <= 0; std::exchange(gone, now) != now && speaker)
+        speaker->foley.play(Sfx::Handbrake, 1, 0, 3); // the switch, somewhere at the back
     const bool runs = !g.foot.out();
     rock.step(runs, runs ? car.rpm : 0, car.s.idle, car.speed(), dt);
     auto chance = [&](int k) { return hash2(int(g.time * 1000), k); };

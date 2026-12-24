@@ -69,6 +69,7 @@ struct Moment {
     V3 rim;            // the light in the player's wheels
     bool blue = false; // and what comes out of the exhaust
     bool hideOwnCar = false;
+    const Bay* dark = nullptr;          // the lamps in there are off
     bool lit = true;                    // the lights of the player's car
     float rock = 0, lift = 0;           // the player's car on its engine: radians and metres
     float rush = 0;                     // 0..1, how fast it should feel

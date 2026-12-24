@@ -27,7 +27,8 @@ public:
     void play(int song); // one you asked for by name; the station goes on after it
     /// One song and nothing after it, from `wait` seconds on: a cassette. Turning the dial or skipping takes it out.
     /// The radio is quiet when it is over, until `resume` or a hand on the knobs.
-    void lone(int song, float wait);
+    /// `from`: how far into it, in seconds.
+    void lone(int song, float wait, float from = 0);
     bool alone() const { return single; }
     void halt() { // takes the cassette out, if one is in
         if (single)
@@ -91,6 +92,7 @@ private:
     float beg = 0;
     int fetching = -1;                // a song asked for by name
     bool single = false;              // a cassette is in
+    float into = 0;                   // from here on
     float soon = 0;                   // and it starts in so many seconds
     int inside = -1;                  // which one
     std::string behind;               // the station that was on when it went in, or "off"

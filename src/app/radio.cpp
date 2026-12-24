@@ -219,7 +219,8 @@ void Radio::tune(const std::string& id) {
     off = id == "off";
     hoped = off ? "" : id;
 }
-void Radio::lone(int which, float wait) {
+void Radio::lone(int which, float wait, float from) {
+    into = from;
     if (behind.empty())
         behind = tuned().empty() ? "?" : tuned(); // "?": nobody has chosen one yet
     leave(false);
@@ -356,7 +357,7 @@ void Radio::step(float dt) {
         }
     }
     if (single && soon > 0 && (soon -= dt) <= 0)
-        give({inside, songs.all[size_t(inside)].file, 0});
+        give({inside, songs.all[size_t(inside)].file, 0, int(into * 1000), into > 0 ? SDL_GetTicksNS() : 0});
     if (single && soon <= 0 && !coming && (song < 0 || (ran && cabin.deck.waiting() == 0)))
         stop(); // played out, or it would not play
     patience = std::max(0.f, patience - dt);

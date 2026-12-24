@@ -322,8 +322,8 @@ int main(int argc, char** argv) {
             const Event& e = game.race->event;
             game.enter(e);
             moved();
-        } else if (a == Menu::Ask::First) {
-            game.firstNight();
+        } else if (a == Menu::Ask::First || a == Menu::Ask::Tape) {
+            game.firstNight(a == Menu::Ask::Tape);
             moved();
             scene.figures.forget();
         } else if (a == Menu::Ask::Home) {

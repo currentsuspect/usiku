@@ -14,6 +14,9 @@ float blink(float t, float side) {
     return a < .10f || (a > .18f && a < .28f) ? 1.f : a > .28f && a < .42f ? (.42f - a) / .14f * .6f : 0.f;
 }
 constexpr float kFire = 2.2f; // the size that marks a lamp as a flickering fire
+bool off(const Moment& now, const Lamp& l) {
+    return now.dark && now.dark->in({l.p.x, l.p.y, l.p.z});
+}
 float flicker(const Lamp& l, float t) {
     return l.size == kFire ? .72f + .28f * std::sin(t * 13 + l.p.x) * std::sin(t * 7.1f) : 1;
 }
@@ -132,7 +135,7 @@ void Scene::lampMap(const Moment& now, const std::vector<Lamp>& more, float much
             }
     };
     for (const Lamp* l : tiles.lamps)
-        if (std::fabs(l->p.x - lampsAt.x) < 135 && std::fabs(l->p.z - lampsAt.z) < 135)
+        if (!off(now, *l) && std::fabs(l->p.x - lampsAt.x) < 135 && std::fabs(l->p.z - lampsAt.z) < 135)
             paint(*l);
     for (const Lamp& l : more)
         paint(l);
@@ -215,9 +218,11 @@ void Scene::draw(const Moment& now, int width, int height) {
             best[k] = {d, &l};
         };
         for (const Lamp* l : tiles.lamps)
-            offer(*l);
+            if (!off(now, *l))
+                offer(*l);
         for (const Lamp& l : flames)
-            offer(l);
+            if (!now.dark) // a light held up to the paint would only show as a disc in it
+                offer(l);
         for (int i = 0; i < 3; ++i) {
             pool[i][3] = .0001f;
             pool[i][1] = -9999;
@@ -268,9 +273,10 @@ void Scene::draw(const Moment& now, int width, int height) {
         lo = mix(lo, V3{lo.x * dim.x, lo.y * dim.y, lo.z * dim.z} + town, night),
         hi = mix(hi, V3{hi.x * dim.x, hi.y * dim.y, hi.z * dim.z} + town, night),
         key = mix(key, V3{key.x * dim.x, key.y * dim.y, key.z * dim.z}, night);
-        give("uLo", mix(lo, V3{.095f, .072f, .075f}, day) + bolt * mix(.5f, .3f, day));
-        give("uHi", mix(hi, V3{.155f, .200f, .320f}, day) + bolt * mix(.5f, .3f, day));
-        give("uKey", mix(key, V3{1, .68f, .36f} * (1.25f * (1 - .9f * rain)), day));
+        const float room = now.dark ? .13f : 1.f; // only what comes in from the street
+        give("uLo", mix(lo, V3{.095f, .072f, .075f}, day) * room + bolt * mix(.5f, .3f, day));
+        give("uHi", mix(hi, V3{.155f, .200f, .320f}, day) * room + bolt * mix(.5f, .3f, day));
+        give("uKey", mix(key, V3{1, .68f, .36f} * (1.25f * (1 - .9f * rain)), day) * room);
         give("uKeyDir", norm(mix(dusk, sun, day)));
         glUniform1f(p["uPen"], &p == &car || &p == &plain || &p == &finch ? .95f : .55f);
         glUniform1f(p["uCity"], city);
@@ -584,7 +590,8 @@ void Scene::lightsInTheAir(const Moment& now) {
         streak(v, l.p, l.ground, .42f, {l.c[0] * .42f, l.c[1] * .36f, l.c[2] * .36f});
     };
     for (const Lamp* l : tiles.lamps)
-        lamp(*l);
+        if (!off(now, *l))
+            lamp(*l);
     for (const Lamp& l : flames)
         lamp(l);
     if (now.traffic) {
@@ -693,7 +700,8 @@ void Scene::lightsInTheAir(const Moment& now) {
     for (const Beacon& b : now.beacons) {
         const V3 c = b.colour * day;
         glow(v, b.p, b.size, c, 1);
-        streak(v, b.p, b.p.y - 1, .5f, c * .8f);
+        if (b.tall >= 0)
+            streak(v, b.p, b.p.y - 1, .5f, c * .8f);
         if (b.tall <= 0)
             continue;
         const float low = b.p.y - 2.35f;

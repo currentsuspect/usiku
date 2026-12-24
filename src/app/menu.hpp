@@ -4,7 +4,7 @@
 class Menu {
 public:
     enum class Page : uint8_t { None, Main, Races, Garage, Settings, Pause, Tapes, Dares, Yard };
-    enum class Ask : uint8_t { Nothing, Drive, Race, Again, Home, Quit, Changed, First };
+    enum class Ask : uint8_t { Nothing, Drive, Race, Again, Home, Quit, Changed, First, Tape };
     enum class Key : uint8_t { Up, Down, Left, Right, Enter, Back };
     Page page = Page::Main;
     const Event* chosen = nullptr; // with Ask::Race

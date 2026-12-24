@@ -18,5 +18,7 @@ private:
     bool was = false;
     View talk(const Game& g, float aspect);
     View arrive(const Game& g, float aspect) const;
+    View alone(const Game& g, float aspect) const; // you, and the car
+    static int part(const Night& n);
     View look(const Game& g, V3 eye, V3 at, float degrees, float aspect) const;
 };

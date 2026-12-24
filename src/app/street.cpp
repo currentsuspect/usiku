@@ -261,13 +261,14 @@ void Street::show(const Game& g, Moment& now, float dt) {
             now.flashes.push_back({f.p, {1.6f * k, .95f * k, .42f * k}, 2.6f * f.size, f.p.y - 1.4f});
         }
     now.lit = g.first.beat != Night::Beat::Still && g.first.beat != Night::Beat::Page;
+    now.dark = g.first.seized() && g.first.ended <= 0 ? &g.world.bay : nullptr;
     if (g.first.stirs()) { // the dial, through the glass, and as much of the floor as it reaches
-        const float on = g.first.age - Night::kStir,
+        const float on = g.first.age - Night::kStir - Night::kDark,
                     c = smooth(0, .3f, on) * (.75f + .25f * std::sin(on * 23) * std::sin(on * 9.1f + 1));
         // The lamps stutter before they hold, and once more every few seconds
         now.lit = on > 1.1f ? std::fmod(on, 3.7f) > .12f : hash2(int(on * 14), 5) > .55f;
-        const V3 at = g.car.pos + g.car.fwd() * .35f + g.car.up() * .30f;
-        now.beacons.push_back({at, V3{.95f, .48f, .14f} * c, .55f});
+        const V3 at = g.car.pos + g.car.fwd() * .88f + g.car.up() * .62f;
+        now.beacons.push_back({at, V3{1.5f, .74f, .20f} * c, 1.1f, -1});
         now.flashes.push_back({at, {1.5f * c, .72f * c, .22f * c}, 3.2f, at.y - .8f});
     }
     dares(g, now);

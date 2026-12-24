@@ -43,12 +43,12 @@ private:
         if (still && !resting)
             radio.rest(), resting = true, playing = false;
         if (n.stirs()) {
-            const float on = n.age - Night::kStir;
-            radio.stray = smooth(0, .15f, on) * mix(1, .16f, smooth(1.2f, 3.6f, on));
-            if (on > 1 && !again)
+            const float on = n.age - Night::kStir - Night::kDark;
+            radio.stray = smooth(0, .1f, on) * mix(1, .10f, smooth(.9f, 2.2f, on));
+            if (on > .7f && !again)
                 if (const int s = shelf(g.tapes.all[0], radio); s >= 0)
-                    radio.lone(s, 0);
-            again |= on > 1;
+                    radio.lone(s, 0, 62); // from the middle, where it is loudest
+            again |= on > .7f;
         } else if (still || resting)
             radio.stray = 0, radio.halt();
         if (still || (resting && n.beat == Night::Beat::Page))

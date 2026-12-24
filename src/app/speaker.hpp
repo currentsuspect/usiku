@@ -84,7 +84,7 @@ inline void listen(Cabin& c, const Game& g, V3 ear, V3 right, float volume) {
     const float l = std::max(.5f, len(d)), out = g.foot.out() ? g.foot.swing : 0;
     c.volume = volume;
     c.inside = std::max(1 - out * (1 - .7f * g.foot.leaf),
-                        g.first.beat == Night::Beat::Still ? .62f : 0.f); // its window is down
+                        g.first.stirs() ? .9f : 0.f); // the eye is at its window
     c.far = g.foot.out() ? l : 0;
     c.pan = out * std::clamp(dot(d, right) / l, -1.f, 1.f);
     c.worn = smooth(.40f, .85f, g.me.mine().wear.all());
@@ -98,7 +98,7 @@ inline void listen(Streets& w, const Game& g, V3 ear, V3 right, bool inside) {
         const Road& r = g.world.roads[size_t(s.road)];
         town = std::max(r.town[size_t(s.i)], r.isStreet() ? .6f : 0.f) * smooth(60, 15, std::fabs(s.lateral));
     }
-    w.busy = town * (inside ? .5f : 1.f);
+    w.busy = town * (inside ? .5f : 1.f) * (g.first.seized() ? .3f : 1.f);
     w.dark = g.sky.night(), w.rain = g.sky.rain * (g.world.bay.in(ear) ? .45f : 1.f);
     w.x = ear.x, w.z = ear.z, w.rightX = right.x, w.rightZ = right.z;
 }

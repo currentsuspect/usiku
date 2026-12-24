@@ -228,16 +228,22 @@ int main() {
         parks();
         want(g.first.beat == Night::Beat::Still && !g.guide.on() && !g.first.stirs(), tag + "it is quiet");
         want(len(g.work.keeper - g.at()) > 100 && g.prompt(), tag + "and she has gone, but the car is there");
-        const bool walks = tea == Tea::Hot; // away from it, and back to see
-        if (walks)
-            g.foot.stand(bay.at(Game::kLane, 7.5f), 0);
-        run(g, Night::kStir);
-        want(g.first.stirs() && !g.held(), tag + "not for long");
-        if (walks)
-            g.foot.stand(g.car.pos + g.car.right() * 1.9f, 0);
-        run(g, walks ? .3f : Night::kLasts);
+        g.foot.stand(bay.at(Game::kLane, 20), 0);
+        run(g, Night::kStir * 2);
+        want(!g.first.seized(), tag + "nothing happens where nobody sees it");
+        g.foot.stand(tea == Tea::Hot ? bay.at(Game::kLane, 7.5f) : g.car.pos + g.car.right() * 1.9f, 0);
+        run(g, Night::kStir + .2f);
+        want(g.first.seized() && g.held() && !g.first.stirs(), tag + "then you look round");
+        const V3 here = g.at();
+        FootKeys off;
+        off.ahead = off.run = true;
+        for (int i = 0; i < int((Night::kDark + 3) * 60); ++i)
+            g.run({}, off, 1 / 60.f), g.use(), want(g.first.pass(true), tag + "keys do nothing");
+        want(g.first.stirs() && len(g.at() - here) < .3f && g.foot.out(), tag + "you see it whatever you press");
+        want(dot(g.foot.facing(), norm(g.car.pos - g.at())) > .9f, tag + "and you are looking at it");
+        run(g, Night::kLasts - 2.8f);
         want(g.first.beat == Night::Beat::Still && !g.first.stirs() && g.first.ended > 0, tag + "and then it is over");
-        want(g.me.said.contains(walks ? "went-to-car" : "heard-car"), tag + "which is remembered as it was");
+        want(g.me.said.contains("heard-car"), tag + "which is remembered");
         run(g, Night::kAfter + .2f);
         want(g.first.beat == Night::Beat::Page && g.held() && g.busy(), tag + "there is something to read");
         const auto lines = page(g.me);
@@ -278,6 +284,17 @@ int main() {
         n.first.pass(true);
         run(n, .2f);
         want(!n.kept && !n.busy() && n.lasting().money == 19000 && !n.lasting().fresh(), "at the end it is yours");
+        const long rich = n.me.money;
+        n.firstNight(true); // from the tape on, for somebody who has their own life by now
+        run(n, .5f);
+        const float far = len(n.tapes.all[0].at - n.at());
+        want(n.first.beat == Night::Beat::Crackle && !n.held() && !n.foot.out() && n.guide.on(),
+             "straight to the tape");
+        want(far > 40 && far < 700, "a short drive from it");
+        n.me.tapes["mwema"] = 2;
+        run(n, .1f);
+        want(n.first.beat == Night::Beat::Deck && n.lasting().money == rich, "found, and your own life is left alone");
+        n.home();
         n.wake(3);
         want(n.me.money == 19000 && n.me.tapes["mwema"] == 2, "and stays so");
     }

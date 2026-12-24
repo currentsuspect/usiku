@@ -73,6 +73,28 @@ View Director::arrive(const Game& g, float aspect) const {
     return look(g, mid + out * mix(4.6f, 2.0f, k) - left * mix(2.6f, 1.9f, k) + up(mix(1.9f, 1.52f, k)),
                 mid + up(1.28f), 38, aspect);
 }
+int Director::part(const Night& n) {
+    const float on = n.age - Night::kStir - Night::kDark;
+    return on < 0 ? 0 : on < 4.6f ? 1 : on < 9 ? 2 : 3;
+}
+/// In the dark behind you; then low in front of it, looking into its lamps; the dial, through the windscreen; and
+/// both of you from further off, for when it stops.
+View Director::alone(const Game& g, float aspect) const {
+    const V3 me = g.foot.folk.me().pos, c = g.car.pos, f = flat(g.car.fwd()), r{-f.z, 0, f.x}, to = flat(c - me),
+             n{-to.z, 0, to.x};
+    const float slow = held / (held + 7), s = dot(me - c, r) > 0 ? -1.f : 1.f; // across the car from you
+    auto up = [](float y) { return V3{0, y, 0}; };
+    switch (part(g.first)) {
+    case 0:
+        return look(g, me - to * (1.9f - .3f * slow) + n * .55f + up(1.72f), c + up(.12f), 38, aspect);
+    case 1:
+        return look(g, c + f * (5.2f - 1.2f * slow) + r * (s * 1.5f) + up(.05f), c + f * 1.2f + up(.10f), 34, aspect);
+    case 2:
+        return look(g, c + f * (2.7f - .5f * slow) + r * (s * .85f) + up(1.05f), c + f * .3f + up(.38f), 34, aspect);
+    default:
+        return look(g, me - to * (2.6f + .5f * slow) - n * .9f + up(1.62f), mix(c, me, .3f) + up(.30f), 38, aspect);
+    }
+}
 View Director::frame(const Game& g, const View& play, float real, float aspect) {
     const bool on = g.held() && g.first.beat != Night::Beat::Page;
     time += real;
@@ -95,10 +117,11 @@ View Director::frame(const Game& g, const View& play, float real, float aspect) 
     back += real;
     enter += real;
     if (on) {
-        if (const int now = g.first.watching() ? 0 : g.talk.cuts; now != cut)
+        const bool seized = g.first.seized();
+        if (const int now = g.first.watching() ? 0 : seized ? part(g.first) : g.talk.cuts; now != cut)
             cut = now, held = 0;
         held += real;
-        last = g.first.watching() ? arrive(g, aspect) : talk(g, aspect);
+        last = g.first.watching() ? arrive(g, aspect) : seized ? alone(g, aspect) : talk(g, aspect);
         if (enter < .55f)
             return between(from, last, enter / .55f, aspect);
         return last;
