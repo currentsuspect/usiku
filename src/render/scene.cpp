@@ -443,6 +443,16 @@ void Scene::draw(const Moment& now, int width, int height) {
         effects.air(v, me, now.rush, mix(1.f, .5f, night), stream.v);
     if (!now.hideOwnCar)
         effects.strokes(v, me, stream.v);
+    std::vector<Litter::Passing> by;
+    for (const Pose& c : now.cars)
+        if (len(c.p - v.eye) < 70)
+            by.push_back({c.p, c.f, c.r, c.car->vel});
+    if (now.traffic)
+        for (const Mover& m : now.traffic->all)
+            if (len(m.pos - v.eye) < 70)
+                by.push_back({m.pos, m.fwd, norm(cross(m.fwd, m.up)), m.vel, m.longHalf, m.half * .7f});
+    litter.step(w, by, 1 - smooth(.55f, .8f, sky_.wet), dt);
+    drawLitter(litter, v, mix(1.f, .42f, night), stream.v);
     stream.draw();
     glDepthMask(GL_TRUE);
     watch.mark("smoothing");

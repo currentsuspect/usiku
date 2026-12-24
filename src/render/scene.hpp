@@ -95,6 +95,7 @@ public:
     void draw(const Moment& now, int width, int height);
     Tiles tiles;
     Effects effects;
+    Litter litter;
     Figures figures;
     Dodge dodge; // passers-by who have had to jump
     Canvas canvas;

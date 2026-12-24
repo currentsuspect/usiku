@@ -2,6 +2,7 @@
 #include "audio/cabin.hpp"
 #include "audio/foley.hpp"
 #include "audio/impact.hpp"
+#include "audio/land.hpp"
 #include "audio/sound.hpp"
 #include "audio/town.hpp"
 #include "audio/wild.hpp"
@@ -11,7 +12,7 @@
 /// The loudspeaker side: SDL asks for sound on its own thread, and the car answers from the last numbers it was given.
 class Speaker {
 public:
-    Speaker() : foley(48000), impacts(48000), car(48000), wild(48000), town(48000), cabin(48000) {
+    Speaker() : foley(48000), impacts(48000), car(48000), wild(48000), town(48000), land(48000), cabin(48000) {
         const SDL_AudioSpec want{SDL_AUDIO_F32, 2, 48000};
         SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
         out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &want, feed, this);
@@ -29,6 +30,7 @@ public:
     Hear hear;
     Woods woods;
     Streets streets;
+    Country country;
     Foley foley;
     Impacts impacts;
     std::atomic<float> loud{1}; // for the short sounds, which the menu makes too
@@ -43,6 +45,7 @@ private:
             const float loud = me.loud.load(std::memory_order_relaxed);
             me.wild.render(me.woods, block, f, loud);
             me.town.render(me.streets, block, f, loud);
+            me.land.render(me.country, block, f, loud);
             me.foley.render(block, f, loud);
             me.impacts.render(block, f, loud);
             me.cabin.render(block, f);
@@ -54,6 +57,7 @@ private:
     CarSound car;
     Wild wild;
     Town town;
+    Land land;
     Limiter limiter;
 
 public:
@@ -97,6 +101,26 @@ inline void listen(Streets& w, const Game& g, V3 ear, V3 right, bool inside) {
     w.dark = g.sky.night(), w.rain = g.sky.rain * (g.world.bay.in(ear) ? .45f : 1.f);
     w.x = ear.x, w.z = ear.z, w.rightX = right.x, w.rightZ = right.z;
 }
+/// And what is out there where the town stops.
+inline void listen(Country& c, const Game& g, V3 ear, V3 right, bool inside) {
+    const World& w = g.world;
+    const V3 land = w.biome(ear.x, ear.z);
+    const float shut = inside ? .45f : 1.f, hour = g.sky.hour(), wood = w.forest(ear.x, ear.z);
+    const float gap = w.shoreGap(ear.x, ear.z);
+    c.water = smooth(60, 5, gap) * shut;
+    if (gap < 60) {
+        const V3 to = w.toShore(ear.x, ear.z);
+        c.waterX = ear.x + to.x * gap, c.waterZ = ear.z + to.z * gap;
+    }
+    c.bare = land.y * shut;
+    c.grass = (1 - land.x) * (1 - land.y) * (1 - wood) * shut;
+    const Spot s = w.nearest(ear.x, ear.z, 60);
+    const float town = s.road < 0 ? 0 : w.roads[size_t(s.road)].town[size_t(s.i)];
+    c.homes = std::max(town, .35f * (1 - wood)) * (1 - land.y) * (1 - .75f * land.x) * shut;
+    c.dawn = smooth(4.8f, 5.8f, hour) * smooth(8, 6.8f, hour);
+    c.day = g.sky.day(), c.rain = g.sky.rain, c.wind = g.sky.wind;
+    c.x = ear.x, c.z = ear.z, c.rightX = right.x, c.rightZ = right.z;
+}
 /// What the microphone in the car would notice about the world around it.
 inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     const Car& car = g.car;
@@ -120,6 +144,7 @@ inline void listen(Hear& h, const Game& g, bool inside, float volume) {
     }
     h.village = town;
     h.wood = g.world.forest(car.pos.x, car.pos.z);
+    h.bare = g.world.biome(car.pos.x, car.pos.z).y;
     h.rain = g.sky.rain * (g.world.bay.in(car.pos) ? .45f : 1.f);
     h.dark = g.sky.night();
     h.wallL = left;

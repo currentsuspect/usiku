@@ -33,6 +33,8 @@ void Street::little(const Game& g, Effects& fx, Speaker* speaker, V3 ear, V3 rig
                           .42f * smooth(9, 4, m.v));
             }
     }
+    if (runs)
+        push += g.traffic.air(car, dt);
     // Off the edge of the road, or back on to it: first the front wheels, then the back ones
     for (int i = 0; i < 4; ++i) {
         const Wheel& w = car.w[i];

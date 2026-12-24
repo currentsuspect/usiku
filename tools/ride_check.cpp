@@ -1,4 +1,5 @@
 // Other people's vehicles: they lie into bends or lean out of them, dip for the brakes, and say where they are going.
+#include "sim/litter.hpp"
 #include "sim/traffic.hpp"
 
 #include <cstdio>
@@ -65,5 +66,55 @@ int main() {
     need(quick < 2.5f, "nobody is thrown about, radians a second", quick);
     need(turns > 100 && told == turns, "they indicate twenty metres before they turn", double(told) / turns);
     need(straight > 100 && idle == 0, "and not when they are going straight on", idle);
+    { // A lorry coming the other way is felt once, away from it; one you overtake is not
+        auto meets = [&](float theirs, float side, int& times) {
+            Traffic f;
+            Car c;
+            c.place(w, {0, 0, 0}, {0, 0, -1});
+            c.vel = {0, 0, -30};
+            Mover m;
+            m.ride = Ride::Lorry, m.half = 1.15f, m.vel = {0, 0, theirs}, m.pos = c.pos + V3{side, 0, -40};
+            f.all.push_back(m);
+            float sum = 0;
+            times = 0;
+            for (int i = 0; i < 1500; ++i) {
+                f.all[0].pos += f.all[0].vel * dt;
+                c.pos += c.vel * dt;
+                const V3 a = f.air(c, dt);
+                times += len(a) > 0, sum += a.x;
+            }
+            return sum;
+        };
+        int once = 0, never = 0, far = 0;
+        const float push = meets(25, 3, once);
+        meets(-20, 3, never), meets(25, 9, far);
+        need(once == 1 && push < -.5f && push > -1.4f, "a lorry going by pushes you away from it, once", double(push));
+        need(never == 0 && far == 0, "but not one you overtake, or one across the road", never + far);
+    }
+    { // Leaves get up behind a car and lie down again, and never in the rain or for somebody crawling along
+        auto along = [&](float speed, float dry, float after) {
+            Litter l;
+            float high = 0, fast = 0;
+            V3 p = r.at(60).p;
+            int up = 0;
+            for (float t = 0; t < 4 + after; t += dt) {
+                const bool drives = t < 4;
+                p += r.at(60).dir * (drives ? speed * dt : 0);
+                l.step(w, {{p, r.at(60).dir, r.at(60).right, r.at(60).dir * (drives ? speed : 0)}}, dry, dt);
+                for (const Litter::Scrap& s : l.all)
+                    if (s.age < 20 && s.down <= 0)
+                        high = std::max(high, s.p.y - w.height(s.p.x, s.p.z)), fast = std::max(fast, len(s.v));
+                up = drives ? std::max(up, l.up()) : l.up();
+            }
+            return std::array<float, 3>{float(up), high, fast};
+        };
+        const auto quick = along(25, 1, 0), slow = along(5, 1, 0), wet = along(25, 0, 0), later = along(25, 1, 9);
+        need(quick[0] >= 6, "leaves are up behind a car at 90", double(quick[0]));
+        need(quick[1] > .2f && quick[1] < 2, "as high as its boot, metres", double(quick[1]));
+        need(quick[2] < 24, "and they are left behind, metres a second", double(quick[2]));
+        need(slow[0] == 0 && wet[0] == 0, "none for a crawl, and none that stick to a wet road",
+             double(slow[0] + wet[0]));
+        need(later[0] == 0, "and all of them come down", double(later[0]));
+    }
     return bad != 0;
 }

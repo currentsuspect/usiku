@@ -35,6 +35,9 @@ public:
         all.clear();
         holds.clear();
     }
+    /// Something big coming the other way pushes a wall of air in front of it: what that does to whoever sits in `car`,
+    /// metres a second, in the one step in which they pass each other.
+    V3 air(const Car& car, float dt) const;
     bool green(int junction, bool northSouth) const; // what a traffic light shows
     float density = 1, clock = 0;
 

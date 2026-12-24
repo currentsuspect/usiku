@@ -133,6 +133,9 @@ public:
         auto at = [&](float v) { return std::clamp(int((v + kReach) / kCell + .5f), 0, gw - 1); };
         return float(gr[size_t(at(z)) * size_t(gw) + size_t(at(x))]);
     }
+    V3 toShore(float x, float z) const { // which way the nearest river is, within sixty metres of it
+        return norm(V3{shoreGap(x - 12, z) - shoreGap(x + 12, z), 0, shoreGap(x, z - 12) - shoreGap(x, z + 12)});
+    }
     float clear(float x, float z) const;  // metres to the nearest tarmac edge, up to 40
     float forest(float x, float z) const; // 0 open .. 1 under the trees
     V3 biome(float x, float z) const;     // x: city, y: desert, z: highland tea
