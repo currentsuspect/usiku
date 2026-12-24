@@ -11,6 +11,8 @@ void Menu::show(Page p) {
 std::vector<std::string> Menu::lines(const Game& g) const {
     switch (page) {
     case Page::Main:
+        if (g.me.fresh()) // it begins there, and everything else comes after it
+            return {"First night", "Settings", "Leave"};
         return {"Drive", "First night", "Races", "Dares", "Tapes", "Garage", "Settings", "Leave"};
     case Page::Pause:
         return g.race     ? std::vector<std::string>{"Keep going", "Start again", "Settings", "Main menu"}

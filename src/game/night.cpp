@@ -318,6 +318,14 @@ bool Game::load() {
     sky.held = 0;
     return true;
 }
+/// Told again, it leaves your own life alone. The first time it is the beginning of it, and from here on it is saved.
+void Game::opened() {
+    first = {};
+    traffic.density = 1;
+    sky.held = -1;
+    if (kept && kept->fresh())
+        kept.reset();
+}
 /// The song is over: back to the garage, which is where you sleep.
 void Game::homeward(float dt) {
     using Beat = Night::Beat;
@@ -352,9 +360,7 @@ void Game::homeward(float dt) {
             first = {Beat::Page, 0};
     }
     if (first.beat == Beat::Page && first.read) { // and the town is open
-        first = {};
-        traffic.density = 1;
-        sky.held = -1;
+        opened();
         point();
         if (lead) // the first time, the way there as well
             guide.to(at(), facing(), work.place(lead->from)->door, work.place(lead->from)->name);
@@ -420,7 +426,7 @@ void Game::tonight(float dt) {
             first = {Night::Beat::Brought, 0};
             talk.begin(brought(tea, met), work.place("garage")->door);
         } else
-            first = {}, rivalry.clear(); // it came to nothing, and the town is open all the same
+            opened(), rivalry.clear(); // it came to nothing, and the town is open all the same
     }
     if (first.beat == Night::Beat::Crackle && me.tapes.contains(tapes.all[0].id) && me.tapes.at(tapes.all[0].id) == 2) {
         first = {Night::Beat::Deck, 0}; // found: the car has a player in it

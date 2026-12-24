@@ -47,4 +47,9 @@ public:
     bool finish(const std::string& event, const Result& r);
     bool save(const std::string& file) const; // writes beside the old file, then swaps, so a power cut loses nothing
     bool load(const std::string& file);
+    /// Nobody has played this one yet, or not to the end of the first night.
+    bool fresh() const {
+        return rep == 0 && km < 1 && cars.size() == 1 && results.empty() && jobs.empty() && tapes.empty() &&
+               dares.empty() && said.empty() && rivals.empty();
+    }
 };

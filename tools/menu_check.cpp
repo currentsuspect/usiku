@@ -56,6 +56,12 @@ int main() {
             want(m.page == l.from, "Esc leads back to where you were");
         }
     };
+    const Line fresh[] = {{Page::Main, 0, Page::None, Ask::First},
+                          {Page::Main, 1, Page::Settings, Ask::Nothing},
+                          {Page::Main, 2, Page::Main, Ask::Quit}};
+    for (const Line& l : fresh)
+        walk(l);
+    g.me.rep = 1;
     for (const Line& l : idle)
         walk(l);
     g.drive();

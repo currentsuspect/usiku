@@ -130,6 +130,7 @@ private:
     void close();
     void tonight(float dt);  // night.cpp
     void keeper();           // home.cpp: where Mama Wanjiru stands
+    void opened();           // the first night is over, one way or another
     void homeward(float dt); // night.cpp: from the end of the tape to the end of the night
     bool withHer() const;    // near enough to talk, about nothing in particular
     void company(float dt);

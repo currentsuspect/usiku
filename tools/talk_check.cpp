@@ -260,6 +260,27 @@ int main() {
         want(!g.doorstep(), tag + "which no other door does");
     }
 
+    { // Somebody new: left half way it begins again, and once told it is their own life
+        Game n(w);
+        want(n.me.fresh(), "a new save is new");
+        n.me.volume = 4;
+        auto lived = [&] {
+            n.firstNight();
+            n.me.said["asked-where"] = 1, n.me.jobs["spare-parts"] = 1, n.me.tapes["mwema"] = 2, n.me.money = 19000;
+        };
+        lived();
+        want(n.lasting().fresh() && n.lasting().volume == 4, "half a night is not saved, only the settings");
+        n.home();
+        want(n.me.fresh() && n.me.money == 15000, "and it begins again");
+        lived();
+        n.talk = {};
+        n.first = {Night::Beat::Page, 5};
+        n.first.pass(true);
+        run(n, .2f);
+        want(!n.kept && !n.busy() && n.lasting().money == 19000 && !n.lasting().fresh(), "at the end it is yours");
+        n.wake(3);
+        want(n.me.money == 19000 && n.me.tapes["mwema"] == 2, "and stays so");
+    }
     Game g(w); // work is asked for in the same way
     g.drive();
     const Job& j = jobs()[0];
